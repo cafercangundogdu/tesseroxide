@@ -21,11 +21,14 @@ were recorded against Tesseract 5.5.3; the 5.5.3 → 5.5.4 changes were ported a
 and box-format outputs and the exit codes are identical to Tesseract 5.5.4 (Homebrew, macOS arm64). Within that:
 
 - **Line recognition** (network, beam search, dictionaries) is bit-exact with `tessdata_fast` (int8) models on
-  every platform. With `tessdata_best` (float) models it is bit-exact on arm64 when Tesseract is built with
-  clang's default FP contraction (Homebrew / macOS arm64); on x86-64 the text is identical and the network output
-  differs by at most 3e-6. Tesseract's own results depend on how it was compiled (FMA contraction, the C++
-  standard library's `std::sort`, GCC's dot-product code); tesseroxide follows the toolchain Tesseract is
-  normally built with on each target (libc++ on Apple/Android/FreeBSD, libstdc++ on Linux, MSVC STL on Windows).
+  every platform. With `tessdata_best` (float) models it is bit-exact on arm64 (clang and GCC builds) and on
+  x86-64 against GCC builds on the AVX2 path; Tesseract's AVX-512 path has not yet been compared on AVX-512
+  hardware. Tesseract's own results depend on how it was compiled (FMA contraction, the C++ standard library's
+  `std::sort`, GCC's dot-product code, on x86-64 the `-march` level); tesseroxide follows the toolchain Tesseract
+  is normally built with on each target (libc++ on Apple/Android/FreeBSD, libstdc++ on Linux, MSVC STL on
+  Windows; the baseline x86-64 ISA). Against a differently built Tesseract the text stays the same but float
+  outputs (best-model network values, TSV confidences) can differ in the last bits: e.g. a Tesseract compiled
+  for x86-64-v3, as Ubuntu 26.04's `amd64v3` GCC does by default, needs `TESSEROXIDE_X86_MARCH=x86-64-v3`.
 - **Page layout, OSD, image readers and renderers** were compared on the reference sets recorded in
   [roadmap.md](roadmap.md) (e.g. PSM 3/4/6/11 on 304 English and 120 Turkish pages; 283 + 168 + 2883 image
   files against Leptonica dumps; pytesseract's test suite) on macOS arm64 and in Linux arm64/x86-64 Docker
@@ -271,12 +274,15 @@ SIMD kernels are chosen at run time; `-C target-cpu=native` is not needed and ga
 |---|---|---|
 | macOS arm64 | NEON, sdot, i8mm | primary development platform; all reference suites |
 | Linux arm64 | NEON, sdot, i8mm | reference suites in Docker against a GCC-built Tesseract |
-| Linux x86-64 | AVX2, AVX-VNNI, AVX-512 (VNNI), SSE4.1/SSE2 helpers | reference suites in Docker; AVX2/AVX-VNNI on an i9-14900K, AVX-512 on Intel SDE in CI; the AVX-512 tiled f32 path has not yet run on AVX-512 hardware |
+| Linux x86-64 | AVX2, AVX-VNNI, AVX-512 (VNNI), SSE4.1/SSE2 helpers | reference suites in Docker against GCC 13/15 builds for x86-64 and x86-64-v3 (AVX2 path); AVX2/AVX-VNNI on an i9-14900K, AVX-512 on Intel SDE in CI; the AVX-512 tiled f32 path has not yet run against a Tesseract on AVX-512 hardware |
 | Windows x86-64 | as Linux x86-64 | unit tests in the CI matrix (MSVC); output parity with a Windows Tesseract build has not been established, and the C ABI has no Leptonica `Pix*` bridge there |
 
 `TESSEROXIDE_ISA=auto|scalar|avx2|vnni|neon|dotprod|i8mm` forces a GEMM kernel (falls back to `auto` with a
 warning if the CPU lacks it). The x86 float dot-product tail follows the GCC build of Tesseract by default
-(`TESSEROXIDE_X86_DOT_TAIL=fused|gcc-o3|gcc-o2`). Other variables: `TESSEROXIDE_THREADS`, `TESSEROXIDE_JOBS`,
+(`TESSEROXIDE_X86_DOT_TAIL=fused|gcc-o3|gcc-o2`). `TESSEROXIDE_X86_MARCH=x86-64|x86-64-v3` names the ISA level
+the reference Tesseract was compiled for (default `x86-64`): with `x86-64-v3` the FMA contractions GCC makes
+there are reproduced (`gcc -Q --help=target | grep march` shows a compiler's default; Ubuntu 26.04's amd64v3
+`gcc-15` says `x86-64-v3`). Other variables: `TESSEROXIDE_THREADS`, `TESSEROXIDE_JOBS`,
 `TESSEROXIDE_POOL_MAX`, `TESSEROXIDE_THP` (Linux), `TESSEROXIDE_QOS` (macOS), `TESSEROXIDE_PIN`,
 `TESSEROXIDE_NUMA` — described in the sections below and in the module docs (`src/platform.rs`).
 
@@ -493,13 +499,14 @@ The line path (`Engine` / `Session`) stage by stage, with the Tesseract code it 
 | Model reading | `TessdataManager`, `Network::CreateFromFile`, unicharset (including embedded), recoder, dawgs | ✓ | ✓ |
 | Line crop (PSM 7) | Otsu `ThresholdToPix` + textord single line (blobs, flat/spline baseline, x-height, underline, noise rejection, `ROW_RES` word joining) + `LSTMRecognizeWord` + `GetRectImage` | boxes bit-exact on the corpus | identical |
 | Preprocessing | `ImageData::PreScale` + Leptonica `pixScale` (LI/2×/4×/area map/smooth/unsharp; color image scaled in color then converted to gray) + `NetworkIO::FromPix` (color, 1D, variable height, fixed width + noise padding) | bit-exact | bit-exact |
-| Forward | Convolve, FC, Maxpool, LSTM (+summary, +softmax, +encoded), 2D LSTM, Reversed, Parallel, Reconfig | bit-exact | arm64: bit-exact¹, x86: difference ≤3e-6 |
+| Forward | Convolve, FC, Maxpool, LSTM (+summary, +softmax, +encoded), 2D LSTM, Reversed, Parallel, Reconfig | bit-exact | bit-exact¹ |
 | Inverted color attempt | `RecognizeLine` + `OutputStats` (`invert_threshold`) | bit-exact | bit-exact¹ |
 | Beam search + dictionary | `RecodeBeamSearch` + `Dict::def_letter_is_okay` (punc/word/number + user dictionary/patterns) | bit-exact | bit-exact¹ |
 | Words / choices | `ExtractBestPathAsWords`, `lstm_choice_mode` 1/2, word confidence (TSV `conf`) | bit-exact | bit-exact¹ |
 
-¹ When Tesseract is built with default clang FP-contraction (FMA) (Homebrew / macOS arm64). On x86-64 with best
-models the output text is identical, the network output differs by ≤3e-6.
+¹ Against a Tesseract built the way tesseroxide assumes for the target (Homebrew clang on macOS arm64, GCC on
+Linux arm64, GCC for x86-64 or, with `TESSEROXIDE_X86_MARCH=x86-64-v3`, for x86-64-v3; x86-64 measured on the AVX2
+path). Against another build flavor the output text is identical and the network output differs by a few 1e-6.
 
 **PSM 7 crop.** The library's line APIs (`Session::recognize_line` tight crop, `tight_boxes`,
 `MultiSession::recognize_line`) use the same page path as the CLI (`page::recog::line_units`: `api::segment_page`

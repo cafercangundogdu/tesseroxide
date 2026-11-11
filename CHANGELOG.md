@@ -21,7 +21,8 @@ Tesseract 5.5.3; the 5.5.4 changes are listed under "Changed" and in `docs/upstr
   model's config; all 321 models of tessdata_fast and tessdata_best load.
 - Full LSTM network forward pass (convolve, fully connected, maxpool, LSTM incl. 2D/softmax/encoded variants,
   reversed, parallel, reconfig), bit-exact with Tesseract for int8 (fast) models; for float (best) models
-  bit-exact on arm64 and within 3e-6 on x86-64 (text identical).
+  bit-exact on arm64 and, against GCC builds, on x86-64 (AVX2 path; x86-64 and x86-64-v3 builds, the latter
+  with `TESSEROXIDE_X86_MARCH=x86-64-v3`).
 - Beam search with dictionaries (`RecodeBeamSearch`, user words and patterns), `lstm_choice_mode`, word
   confidences, inverted-line retry, multilingual recognition (`-l eng+tur`) with Tesseract's per-word language
   choice, embedded sub-languages, RTL/bidirectional text order.
@@ -101,6 +102,11 @@ Tesseract 5.5.3; the 5.5.4 changes are listed under "Changed" and in `docs/upstr
   inttemp counts in `osd.traineddata`) instead of tesseroxide's own error lines.
 - Paragraph iteration (`RestartParagraph`, paragraph direction at the paragraph start) follows 5.5.4.
 - The reference builds (`docker/build_tesseract.sh`, CI) build Tesseract 5.5.4.
+- CI runs on pinned images instead of `ubuntu-latest`/`windows-latest` (x86-64 reference on both `ubuntu-24.04`,
+  GCC 13, and `ubuntu-26.04`, GCC 15 for x86-64-v3; `macos-14` dropped), the compiler version is part of the
+  Tesseract cache key, and a reference run uploads `env.txt` (compiler and its default `-march`, CPU, the SIMD
+  paths both engines chose), `forward_matrix.tsv` and unified diffs of the first differing pages. The MinGW
+  reference job copies the WIN32 `libtesseract55.a` to the name the harness links and adds `-lws2_32`.
 
 ### Fixed
 - Searchable PDF: 1 bpp pages whose CCITT G4 data has an odd length now include the alignment byte libtiff
@@ -120,6 +126,18 @@ Tesseract 5.5.3; the 5.5.4 changes are listed under "Changed" and in `docs/upstr
   redirect or buffer that stream receive them (gosseract's `Init` error test passed only with Tesseract).
 - C ABI: `TessBaseAPISetImage2` finds Leptonica also when it was loaded with `RTLD_LOCAL` (.NET, Python
   `ctypes` on Linux), where the `Pix*` bridge failed before.
+
+- x86-64: a Tesseract compiled for x86-64-v3 (GCC's default `-ffp-contract=fast` with FMA available) can now
+  be matched: `TESSEROXIDE_X86_MARCH=x86-64-v3` switches the FMA contraction table (activation interpolation,
+  LSTM cell update, word/choice confidences, layout multiply-adds, `LLSQ`) and the DotProductAVX/SSE/Generic
+  tails to that build's code. This is what Ubuntu 26.04's `amd64v3` package variant produces (its `gcc-15` is
+  configured `--with-arch-64=x86-64-v3`; GitHub's `ubuntu-26.04` runners use it): against Tesseract 5.5.4 built
+  there, the default (baseline x86-64) flavor gave TSV 50–51/60 and hOCR 58–59/60 pages per mode and best-model
+  forward 0/88 lines bit-exact; with the v3 flavor everything is identical (details in `roadmap.md`).
+  `docker/ref_suite.sh` selects it when the reference compiler targets FMA by default.
+- `tests/uzn.rs`: the TSV zone-order test compares confidences exactly only where the build rounds them like
+  the macOS arm64 Tesseract that produced the expected file; elsewhere every other column stays byte-exact
+  and `conf` must agree within 0.01 (x86-64 Tesseract itself prints 96.823975 where arm64 prints 96.823967).
 
 ### Security
 - `ruzstd` raised to 0.9.1 (RUSTSEC-2026-0344: a small ZSTD-compressed TIFF strip could expand to gigabytes
