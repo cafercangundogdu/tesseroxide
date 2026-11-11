@@ -75,7 +75,8 @@ fn uzn_tsv_blocks_in_zone_order() {
 /// arm64, clang)? Tesseract's confidences are floats printed with 6 decimals, and whether `100 + 5 * certainty`
 /// and the activation interpolation are contracted into FMA depends on the build target (`act::fused`):
 /// on aarch64 (clang or GCC) they are, on x86-64 (no FMA in the base ISA) and MSVC they are not, so there
-/// a confidence can legitimately end in different digits (x86-64 GCC 15: one word, 96.823975 vs 96.823967).
+/// a confidence can legitimately end in different digits (one word: an x86-64 GCC 15 build of Tesseract prints
+/// 96.823975, macOS arm64 and an x86-64-v3 GCC 15 build print 96.823967).
 fn confidences_exact_here() -> bool {
     use tesseroxide::act::{fused, Site};
     fused(Site::WordConfidence) && fused(Site::ActInterp) && fused(Site::LstmCellAcc)
