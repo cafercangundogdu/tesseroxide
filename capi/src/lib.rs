@@ -256,7 +256,7 @@ unsafe fn c_strings(p: *mut *mut c_char, n: c_int) -> Vec<String> {
 
 // ============================================================ general
 
-/// Version string: "5.5.4+tesseroxide.<version>".
+/// Version string: `5.5.4+tesseroxide.<version>`.
 #[unsafe(no_mangle)]
 pub extern "C" fn TessVersion() -> *const c_char {
     static V: std::sync::OnceLock<CString> = std::sync::OnceLock::new();
