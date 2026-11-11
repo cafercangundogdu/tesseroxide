@@ -63,7 +63,7 @@ and box-format outputs and the exit codes are identical to Tesseract 5.5.4 (Home
 | Input formats | PNG, JPEG (sequential/progressive, Huffman/arithmetic, lossless), TIFF (multi-page, BigTIFF; none, LZW, Deflate, PackBits, CCITT G3/G4, JPEG, ZSTD, LZMA), BMP, PNM/PAM, GIF, WebP, JPEG 2000 (JP2/J2K incl. HTJ2K, 8 bit); image lists |
 | Output formats | txt, TSV, hOCR, ALTO, PAGE XML, box, lstmbox, wordstrbox, searchable PDF |
 | Parameters | the 633 parameters of Tesseract 5.5.4 (`-c name=value`, config files, `--print-parameters` byte-identical) |
-| Interfaces | Rust library, CLI (`tesseroxide` / `tox`), C ABI (124 of the 140 `capi.h` functions), Python |
+| Interfaces | Rust library, CLI (`tesseroxide` / `tox`), C ABI (125 of the 140 `capi.h` functions; the other 15 exported as stubs), Python |
 | Throughput | in-page threads, page-parallel batch mode (`--jobs`), one shared model per process |
 
 **Not supported:**
@@ -126,7 +126,8 @@ tox list.txt out --jobs auto pdf            # image list / multi-page TIFF, page
 ```
 
 Output files, stdout/stderr messages and exit codes match Tesseract's; tools that drive the `tesseract`
-executable, such as pytesseract, work with `tesseroxide` in its place (pytesseract's own test suite passes).
+executable, such as pytesseract and OCRmyPDF, work with `tesseroxide` in its place (see
+[Using tesseroxide with existing Tesseract bindings](#using-tesseroxide-with-existing-tesseract-bindings)).
 tesseroxide additions: `--jobs N|auto` (`TESSEROXIDE_JOBS`) and `--threads N` (`TESSEROXIDE_THREADS`), see
 [Server deployment](#server-deployment-throughput). `--version` reports `5.5.4+tesseroxide.<version>` on its first
 line, followed by the compiled-in image codecs.
@@ -229,6 +230,38 @@ pdfs = tesseroxide.images_to_outputs(["a.png", "b.tiff"], kind="pdf", jobs=0)
 Same function names and arguments as pytesseract, but in-process (no subprocess per image, the GIL is
 released during recognition). Inputs: paths, encoded bytes, numpy arrays, PIL images. See
 [python/README.md](python/README.md).
+
+## Using tesseroxide with existing Tesseract bindings
+
+Bindings that run the `tesseract` executable work with tesseroxide; bindings that load `libtesseract` through
+the C API (`capi.h`) work except for the calls that return Leptonica objects; bindings built on the C++ API
+(`baseapi.h`) do not. Tested against Tesseract 5.5.4 on 2026-11-11 (macOS arm64 and Linux arm64); details,
+versions and the full evidence in [docs/bindings.md](docs/bindings.md).
+
+| binding | how | result |
+|---|---|---|
+| pytesseract 0.3.14 | `tesseract_cmd` or `PATH` | own suite 56 passed / 2 skipped, as with Tesseract; 99/99 outputs identical |
+| OCRmyPDF 17.14.1 | `PATH` | own suite 2258 passed / 251 skipped, as with Tesseract; conversions identical (89/89 files) |
+| node-tesseract-ocr 2.2.1 | `binary` or `PATH` | 46/46 results identical |
+| PHP tesseract_ocr 2.13.0 | `executable()` or `PATH` | own suite identical to Tesseract (53 passed) |
+| Ruby rtesseract 3.1.4 | `command` or `PATH` | 32/33 (one Leptonica stderr message missing); outputs identical |
+| Tess4J 5.21.1-SNAPSHOT (JNA) | `jna.library.path` | 84/93 (Tesseract 90/93); Leptonica results, `AnalyseLayout`, `GetGradient` missing |
+| .NET Tesseract 5.2.0 | `x64/libtesseract50.so` | 44/54 results identical; Leptonica results missing |
+| Rust tesseract 0.15.2, leptess 0.14.0 | `LD_LIBRARY_PATH` or `PKG_CONFIG_PATH` | 7/7; leptess 20/24 (Leptonica results) |
+| gosseract main (C API) | `LD_LIBRARY_PATH` or cgo flags | 14/14 |
+| gosseract 2.4.1, tesserocr, R tesseract | — | C++ API: not swappable |
+
+Executable swap, binding unchanged:
+
+```sh
+mkdir -p ~/.local/tesseroxide-bin && ln -s "$(command -v tesseroxide)" ~/.local/tesseroxide-bin/tesseract
+export PATH=~/.local/tesseroxide-bin:$PATH        # pytesseract, OCRmyPDF, ... now run tesseroxide
+```
+
+Library swap: `scripts/install_capi.sh --prefix PREFIX --compat` installs `libtesseract.so.5` /
+`libtesseract.5.dylib` names, a `tesseract.pc` and the headers under `PREFIX/lib/tesseroxide/compat`; then
+`LD_LIBRARY_PATH` (`DYLD_LIBRARY_PATH` on macOS) for programs already built against Tesseract, or
+`PKG_CONFIG_PATH=PREFIX/lib/tesseroxide/compat/pkgconfig` when building.
 
 ## Platforms and SIMD
 

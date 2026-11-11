@@ -11,7 +11,11 @@ cc prog.c -Icapi/include -Ltarget/release -ltesseroxide_c
 ```
 
 A program compiled against Tesseract's own `capi.h` can also link against libtesseroxide_c (identical ABI:
-enums are `int`, `BOOL` = `int`).
+enums are `int`-sized C enums with Tesseract's names and values, `BOOL` = `int`), or run with it in place of
+`libtesseract` (`LD_LIBRARY_PATH` / `DYLD_LIBRARY_PATH`). `scripts/install_capi.sh --prefix DIR [--compat]`
+installs the library, the header (`include/tesseroxide/tesseract/capi.h`) and `tesseroxide.pc`; `--compat` adds
+the `libtesseract` names, a `tesseract.pc` and a C++ `tesseract/publictypes.h` for bindings that look for
+Tesseract by name. How each Tesseract binding loads it, with test results: [docs/bindings.md](../docs/bindings.md).
 
 ## Example and verification
 
@@ -32,7 +36,7 @@ Page/LTR/ResultIterator); outputs (`GetTsvText`, `GetHOCRText`, `GetAltoText`, `
 types, PDF renderer) `tesseroxide::render`. Word confidences are Tesseract's (e.g. `capi_ocr --words` prints the same
 `conf` values with both libraries).
 
-## Supported functions (124 / 140)
+## Supported functions (125 / 140, all 140 exported)
 
 **General:** TessVersion, TessDeleteText, TessDeleteTextArray, TessDeleteIntArray.
 
@@ -43,7 +47,7 @@ ReadConfigFile, ReadDebugConfigFile, GetInitLanguagesAsString, GetLoadedLanguage
 GetAvailableLanguagesAsVector, SetPageSegMode, GetPageSegMode, Rect, SetImage, SetImage2, SetSourceResolution,
 SetRectangle, Recognize, ProcessPages, ProcessPage, GetIterator, GetMutableIterator (NULL), GetUTF8Text,
 GetHOCRText, GetTsvText, GetBoxText, GetAltoText, GetPAGEText, GetLSTMBoxText, GetWordStrBoxText,
-GetUNLVText, MeanTextConf, AllWordConfidences, Clear, End, Oem, GetUnichar, NumDawgs,
+GetUNLVText, MeanTextConf, AllWordConfidences, Clear, End, Oem, GetUnichar, NumDawgs, IsValidWord,
 ClearAdaptiveClassifier / ClearPersistentCache / SetMinOrientationMargin (no-op), GetTextDirection (FALSE),
 GetGradient (0), GetThresholdedImageScaleFactor (1), AnalyseLayout¹ (NULL).
 
@@ -72,23 +76,33 @@ are not implemented).
 tesseroxide extensions (not in Tesseract's header): `TessBaseAPIGetOsdText`, `TesseroxideBaseAPISetJobs`,
 `TesseroxideBaseAPIGetJobs`.
 
-**Missing (16):** functions RETURNING Leptonica `Boxa`/`Pixa`/`Pix` (GetRegions, GetTextlines,
-GetTextlines1, GetStrips, GetWords, GetConnectedComponents, GetComponentImages, GetComponentImages1,
-GetThresholdedImage, GetInputImage, SetInputImage, TessPageIteratorGetBinaryImage, TessPageIteratorGetImage),
-legacy engine (AdaptToWordStr, TessBaseGetBlockTextOrientations) and
-IsValidWord.
+`IsValidWord` returns the same values as Tesseract 5.5.4 (180/180: 45 words × eng, deu, fra, eng+deu).
+
+**Not implemented (15, exported as stubs):** functions that return or take Leptonica `Boxa`/`Pixa`/`Pix` results
+(GetRegions, GetTextlines, GetTextlines1, GetStrips, GetWords, GetConnectedComponents, GetComponentImages,
+GetComponentImages1, GetThresholdedImage, GetInputImage, SetInputImage, TessPageIteratorGetBinaryImage,
+TessPageIteratorGetImage) and the legacy engine (AdaptToWordStr, TessBaseGetBlockTextOrientations). They exist
+because bindings that resolve every symbol when they load the library (.NET `Tesseract`, Tess4J's `TessAPI1`)
+would otherwise not load it; each call writes `Error: tesseroxide does not implement ...` and returns NULL /
+FALSE with NULL out-parameters (`SetInputImage` is ignored).
 
 ## Leptonica `Pix*`
 
 libtesseroxide_c does not link against Leptonica. When `TessBaseAPISetImage2` / `ProcessPage` receives a `Pix*`,
 Leptonica's accessor functions (`pixGetWidth`, `pixGetData`, ...) are resolved from the process at runtime with `dlsym`
-(a program using Pix already links against Leptonica). Tesseract's `SetImage(Pix*)` conversions are applied:
+(a program using Pix already links against Leptonica). If Leptonica was loaded with `RTLD_LOCAL` (.NET, Python
+`ctypes` on Linux) it is found among the loaded objects instead. Tesseract's `SetImage(Pix*)` conversions are applied:
 the color palette is removed, 2/4/16 bpp is converted to 8 bpp, alpha in PNG-sourced RGBA is blended onto white.
 There is no `Pix*` path on Windows; use the raw `TessBaseAPISetImage`.
 
 ## Differences
 
-- Error/warning messages are written to stderr as in Tesseract (silent when the `debug_file` parameter is `/dev/null`).
+- Error/warning messages are written to the C library's `stderr` stream as in Tesseract (`fprintf(stderr)`), so a
+  caller that redirects or buffers that stream (gosseract collects the `Init` errors this way) sees them; silent
+  when the `debug_file` parameter is `/dev/null`.
+- `SetRectangle` on a colour image: Tesseract recognizes the rectangle from the thresholder's grey image
+  (`Tesseract::BestPix` falls back to it because the original image is wider than the rectangle), tesseroxide
+  from the colour crop. Observed on 2 of 18 rectangle cases (the RGBA `hebrew.png`; grey images identical).
 - For OEM 0/2 `Init*` emits a warning and uses LSTM (no legacy engine).
 - OSD: `TessBaseAPIInit3(api, path, "osd")` + `TessBaseAPIDetectOrientationScript` (same result as Tesseract;
   `examples/capi_osd.c`); additionally `TessBaseAPIGetOsdText(api, page)` (PSM 0 text, freed with `TessDeleteText`).

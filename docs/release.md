@@ -132,7 +132,8 @@ Targets: `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`, `x86_64-unknow
 `aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-pc-windows-msvc`.
 Archive contents: `bin/tesseroxide`, `bin/tox`, `lib/libtesseroxide_c.{so,dylib,dll,a}`,
 `include/tesseract/capi.h`, `LICENSE`, `NOTICE`, `THIRD-PARTY-LICENSES` (step 8), `README.md`;
-`lib/pkgconfig/tesseroxide.pc` is still to be written.
+`lib/pkgconfig/tesseroxide.pc` and the compat layout come from `scripts/install_capi.sh --prefix <staging> --compat`
+(`--destdir` for packaging; see [bindings.md](bindings.md)).
 
 - Profile: `release` (`lto = "fat"`, `codegen-units = 1`, `debug = false`, `strip = "debuginfo"`);
   `--profile profiling` (release + debug info) for profiling/disassembly.
@@ -184,8 +185,9 @@ class Tesseroxide < Formula
     ENV["TESSEROXIDE_TESSDATA_PREFIX"] = HOMEBREW_PREFIX/"share"   # -> share/tessdata/
     system "cargo", "install", *std_cargo_args(path: ".")
     system "cargo", "build", "--release", "-p", "tesseroxide-capi"
-    lib.install Dir["target/release/libtesseroxide_c.{dylib,a}"]
-    include.install "capi/include/tesseract" => "tesseroxide"      # include/tesseroxide/capi.h (does not clash with Tesseract's)
+    # lib/libtesseroxide_c.{dylib,a}, include/tesseroxide/tesseract/capi.h, lib/pkgconfig/tesseroxide.pc and the
+    # compat layout lib/tesseroxide/compat (libtesseract.5.dylib names, tesseract.pc; docs/bindings.md)
+    system "scripts/install_capi.sh", "--prefix", prefix, "--compat"
   end
 
   test do
@@ -194,8 +196,10 @@ class Tesseroxide < Formula
 end
 ```
 - Clash with the `tesseract` formula: the binaries are named `tesseroxide` and `tox` (no clash); the header is
-  installed under `include/tesseroxide/` (side by side with Tesseract's `include/tesseract/capi.h`). A user who
-  wants to drop in for Tesseract compiles with `-I$(brew --prefix)/include/tesseroxide`.
+  installed as `include/tesseroxide/tesseract/capi.h` (side by side with Tesseract's `include/tesseract/capi.h`):
+  `pkg-config --cflags --libs tesseroxide`, or `-I$(brew --prefix)/include/tesseroxide` with
+  `#include <tesseract/capi.h>`. The `libtesseract` compat names stay in `lib/tesseroxide/compat`, which is not
+  on any default search path.
 - Models: the `tesseract` formula installs `eng`/`osd`/`snum`, `tesseract-lang` installs the rest into `share/tessdata`;
   tesseroxide also finds the same directory through its known directory list.
 
@@ -213,7 +217,7 @@ assets = [
   ["target/release/tesseroxide", "usr/bin/", "755"],
   ["target/release/tox", "usr/bin/", "755"],
   ["target/release/libtesseroxide_c.so", "usr/lib/", "644"],
-  ["capi/include/tesseract/capi.h", "usr/include/tesseroxide/", "644"],
+  ["capi/include/tesseract/capi.h", "usr/include/tesseroxide/tesseract/", "644"],
   ["LICENSE", "usr/share/doc/tesseroxide/", "644"],
   ["NOTICE", "usr/share/doc/tesseroxide/", "644"],
   ["THIRD-PARTY-LICENSES", "usr/share/doc/tesseroxide/", "644"],

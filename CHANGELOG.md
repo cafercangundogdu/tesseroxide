@@ -60,10 +60,19 @@ Tesseract 5.5.3; the 5.5.4 changes are listed under "Changed" and in `docs/upstr
   output identical to sequential runs; `--threads N` for in-page threads.
 - Rust library: `Engine`/`Session` line API, `Engine::recognize_page(s)`, `MultiEngine`, and the
   Tesseract-style `compat::TessApi`.
-- C ABI `libtesseroxide_c` with a `capi.h` source-compatible with Tesseract's (124 of its 140 functions) and
+- C ABI `libtesseroxide_c` with a `capi.h` source-compatible with Tesseract's (125 of its 140 functions; the rest exported as stubs) and
   a runtime bridge for Leptonica `Pix*` inputs.
 - Python binding (PyO3) with a pytesseract-like API, batch recognition and the GIL released during work.
 - Tessdata discovery following Tesseract's rules plus the common package directories; models are not bundled.
+- Works with existing Tesseract bindings (`docs/bindings.md`, tested against Tesseract 5.5.4): pytesseract,
+  OCRmyPDF, node-tesseract-ocr, PHP `tesseract_ocr` and Ruby `rtesseract` through the executable; Tess4J,
+  .NET `Tesseract`, Rust `tesseract`/`leptess` and gosseract's C API branch through the library.
+- `scripts/install_capi.sh`: installs the C library, the header and `tesseroxide.pc`; `--compat` adds the
+  `libtesseract.so.5`/`.so.5.5`/`.5.dylib` names, a `tesseract.pc` and a C++ `tesseract/publictypes.h` in
+  `lib/tesseroxide/compat` for bindings that look for Tesseract by name.
+- C ABI: `TessBaseAPIIsValidWord` (same values as Tesseract 5.5.4 on 180/180 word/language cases); the 15
+  functions that return Leptonica objects or need the legacy engine are exported as stubs returning NULL/FALSE
+  with an error message, so that bindings resolving every symbol at load time (.NET `Tesseract`) load the library.
 
 #### Project
 - Reference harness, comparison tools (`--features dev-tools`), fuzz targets, PGO build scripts, CI and
@@ -75,8 +84,12 @@ Tesseract 5.5.3; the 5.5.4 changes are listed under "Changed" and in `docs/upstr
 
 ### Changed
 - Compatibility target moved from Tesseract 5.5.3 to 5.5.4 (`docs/upstream-5.5.4.md` audits every upstream
-  change); `--version` and `TessVersion()` report `5.5.4-tesseroxide-<version>`, and `--version` lists the
-  compiled-in image codecs instead of only the PNG crate.
+  change); `--version` and `TessVersion()` report `5.5.4+tesseroxide.<version>`, and `--version` lists the
+  compiled-in image codecs instead of only the PNG crate. (The `+` label replaces `5.5.4-tesseroxide-<version>`,
+  which OCRmyPDF rejected as an invalid Tesseract version and SemVer orders before 5.5.4.)
+- `capi.h` declares the enums (`TessPageSegMode`, `TessOcrEngineMode`, ...) as C enums like Tesseract's header,
+  instead of `int` typedefs with `#define` constants; bindgen-based bindings (Rust `tesseract-sys`) get the same
+  constant names as with Tesseract. ABI unchanged.
 - ALTO: word confidence `WC` printed as `confidence / 100` with two decimals as in 5.5.4 (`0.05`, `1.00`; was `0.5`, `0.100`).
 - Paragraph bounding boxes (TSV level 3, hOCR `ocr_par`, ALTO `TextBlock`) are the union of the paragraph's
   full row boxes, as in 5.5.4.
@@ -100,6 +113,13 @@ Tesseract 5.5.3; the 5.5.4 changes are listed under "Changed" and in `docs/upstr
   mutations now behave identically).
 - In-memory model loading (`Init` with data, C API `TessBaseAPIInit5`) prints Tesseract 5.5.4's error lines;
   `TessBaseAPIInit5` honours its engine-mode argument.
+- PDF `/CreationDate` is written in local time with the UTC offset, as Leptonica writes it (was UTC), so PDFs
+  are byte-identical to Tesseract's when written in the same second (18/18 runs over 6 time zones); Windows
+  still writes UTC.
+- C ABI: messages go through the C library's `stderr` stream like Tesseract's `fprintf(stderr)`, so callers that
+  redirect or buffer that stream receive them (gosseract's `Init` error test passed only with Tesseract).
+- C ABI: `TessBaseAPISetImage2` finds Leptonica also when it was loaded with `RTLD_LOCAL` (.NET, Python
+  `ctypes` on Linux), where the `Pix*` bridge failed before.
 
 ### Security
 - `ruzstd` raised to 0.9.1 (RUSTSEC-2026-0344: a small ZSTD-compressed TIFF strip could expand to gigabytes
@@ -108,8 +128,12 @@ Tesseract 5.5.3; the 5.5.4 changes are listed under "Changed" and in `docs/upstr
 ### Known limitations
 - No legacy OCR engine (OEM 0/2 fall back to LSTM; only the OSD subset of the legacy classifier is ported) and
   no training tools.
-- C ABI: no layout-only `AnalyseLayout`, no functions returning Leptonica `Boxa`/`Pixa`/`Pix`, no UNLV
-  output, monitor cancel/deadline accepted but not acted on.
+- C ABI: no layout-only `AnalyseLayout`, no functions returning Leptonica `Boxa`/`Pixa`/`Pix` (stubs), no UNLV
+  output, monitor cancel/deadline accepted but not acted on; `SetRectangle` on a colour image recognizes the
+  colour crop where Tesseract uses its grey image. No C++ API: bindings built on `tesseract/baseapi.h`
+  (tesserocr, R `tesseract`, gosseract 2.4.1) cannot use tesseroxide.
+- Leptonica's error lines from page layout (`Error in boxClipToRectangle` / `pixScanForForeground`) are not
+  written to stderr (seen on 1 of 72 images).
 - 16 bpp images are thresholded from the high byte only (Tesseract uses two 8-bit channels); ordinary 16-bit
   scans give identical results, a file whose high bytes are all zero does not.
 - `tessedit_write_images` is not implemented.
