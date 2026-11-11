@@ -67,8 +67,46 @@ fn uzn_tsv_blocks_in_zone_order() {
     let mut api = new_api(&model, &log, 6);
     api.set_input_name(&input_name("zones"));
     let got = String::from_utf8(api.render_document(tesseroxide::compat::adapter::OutputFormat::Tsv).unwrap()).unwrap();
-    assert_eq!(got, expected("zones.psm6.tsv"));
+    assert_tsv_eq(&got, &expected("zones.psm6.tsv"));
     let _ = std::fs::remove_file(&log);
+}
+
+/// Does this build round the word confidences like the Tesseract that produced the expected files (macOS
+/// arm64, clang)? Tesseract's confidences are floats printed with 6 decimals, and whether `100 + 5 * certainty`
+/// and the activation interpolation are contracted into FMA depends on the build target (`act::fused`):
+/// on aarch64 (clang or GCC) they are, on x86-64 (no FMA in the base ISA) and MSVC they are not, so there
+/// a confidence can legitimately end in different digits (x86-64 GCC 15: one word, 96.823975 vs 96.823967).
+fn confidences_exact_here() -> bool {
+    use tesseroxide::act::{fused, Site};
+    fused(Site::WordConfidence) && fused(Site::ActInterp) && fused(Site::LstmCellAcc)
+}
+
+/// TSV equality: byte for byte where [`confidences_exact_here`], otherwise every column except `conf`
+/// byte for byte (levels, block/paragraph/line/word numbers, boxes, text: the zone order) and `conf`
+/// within 0.01.
+fn assert_tsv_eq(got: &str, want: &str) {
+    if confidences_exact_here() {
+        assert_eq!(got, want);
+        return;
+    }
+    let (g, w): (Vec<&str>, Vec<&str>) = (got.lines().collect(), want.lines().collect());
+    assert_eq!(g.len(), w.len(), "row count\n got: {got}\nwant: {want}");
+    assert_eq!(got.ends_with('\n'), want.ends_with('\n'));
+    for (i, (g, w)) in g.iter().zip(&w).enumerate() {
+        let (gc, wc): (Vec<&str>, Vec<&str>) = (g.split('\t').collect(), w.split('\t').collect());
+        assert_eq!(gc.len(), 12, "row {i}: {g:?}");
+        assert_eq!(gc.len(), wc.len(), "row {i}: {g:?} vs {w:?}");
+        for c in (0..12).filter(|&c| c != 10) {
+            assert_eq!(gc[c], wc[c], "row {i} column {c}: {g:?} vs {w:?}");
+        }
+        if i == 0 {
+            assert_eq!(gc[10], wc[10]);
+            continue;
+        }
+        let (a, b): (f64, f64) = (gc[10].parse().unwrap(), wc[10].parse().unwrap());
+        assert!((a - b).abs() <= 0.01, "row {i} conf: {g:?} vs {w:?}");
+        assert_eq!(a == -1.0, b == -1.0, "row {i}: {g:?} vs {w:?}");
+    }
 }
 
 #[test]
