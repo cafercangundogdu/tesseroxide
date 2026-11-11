@@ -21,8 +21,8 @@ Tesseract 5.5.3; the 5.5.4 changes are listed under "Changed" and in `docs/upstr
   model's config; all 321 models of tessdata_fast and tessdata_best load.
 - Full LSTM network forward pass (convolve, fully connected, maxpool, LSTM incl. 2D/softmax/encoded variants,
   reversed, parallel, reconfig), bit-exact with Tesseract for int8 (fast) models; for float (best) models
-  bit-exact on arm64 and, against GCC builds, on x86-64 (AVX2 path; x86-64 and x86-64-v3 builds, the latter
-  with `TESSEROXIDE_X86_MARCH=x86-64-v3`).
+  bit-exact on arm64 and, against GCC builds, on x86-64 (x86-64 builds on the AVX2 and AVX-512 paths;
+  x86-64-v3 builds on the AVX2 path with `TESSEROXIDE_X86_MARCH=x86-64-v3`).
 - Beam search with dictionaries (`RecodeBeamSearch`, user words and patterns), `lstm_choice_mode`, word
   confidences, inverted-line retry, multilingual recognition (`-l eng+tur`) with Tesseract's per-word language
   choice, embedded sub-languages, RTL/bidirectional text order.

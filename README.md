@@ -22,8 +22,8 @@ and box-format outputs and the exit codes are identical to Tesseract 5.5.4 (Home
 
 - **Line recognition** (network, beam search, dictionaries) is bit-exact with `tessdata_fast` (int8) models on
   every platform. With `tessdata_best` (float) models it is bit-exact on arm64 (clang and GCC builds) and on
-  x86-64 against GCC builds on the AVX2 path; Tesseract's AVX-512 path has not yet been compared on AVX-512
-  hardware. Tesseract's own results depend on how it was compiled (FMA contraction, the C++ standard library's
+  x86-64 against GCC builds (x86-64 builds on the AVX2 and AVX-512 paths, x86-64-v3 builds on the AVX2 path;
+  a v3 build has not yet been compared on AVX-512 hardware). Tesseract's own results depend on how it was compiled (FMA contraction, the C++ standard library's
   `std::sort`, GCC's dot-product code, on x86-64 the `-march` level); tesseroxide follows the toolchain Tesseract
   is normally built with on each target (libc++ on Apple/Android/FreeBSD, libstdc++ on Linux, MSVC STL on
   Windows; the baseline x86-64 ISA). Against a differently built Tesseract the text stays the same but float
@@ -274,7 +274,7 @@ SIMD kernels are chosen at run time; `-C target-cpu=native` is not needed and ga
 |---|---|---|
 | macOS arm64 | NEON, sdot, i8mm | primary development platform; all reference suites |
 | Linux arm64 | NEON, sdot, i8mm | reference suites in Docker against a GCC-built Tesseract |
-| Linux x86-64 | AVX2, AVX-VNNI, AVX-512 (VNNI), SSE4.1/SSE2 helpers | reference suites in Docker against GCC 13/15 builds for x86-64 and x86-64-v3 (AVX2 path); AVX2/AVX-VNNI on an i9-14900K, AVX-512 on Intel SDE in CI; the AVX-512 tiled f32 path has not yet run against a Tesseract on AVX-512 hardware |
+| Linux x86-64 | AVX2, AVX-VNNI, AVX-512 (VNNI), SSE4.1/SSE2 helpers | reference suites in CI against GCC 13 (x86-64; AVX-512 VNNI Xeon) and GCC 15 (x86-64-v3; AVX2 EPYC) builds and in Docker (AVX2 path); AVX2/AVX-VNNI on an i9-14900K, AVX-512 on Intel SDE in CI; an x86-64-v3 Tesseract has not yet been compared on AVX-512 hardware |
 | Windows x86-64 | as Linux x86-64 | unit tests in the CI matrix (MSVC); output parity with a Windows Tesseract build has not been established, and the C ABI has no Leptonica `Pix*` bridge there |
 
 `TESSEROXIDE_ISA=auto|scalar|avx2|vnni|neon|dotprod|i8mm` forces a GEMM kernel (falls back to `auto` with a
