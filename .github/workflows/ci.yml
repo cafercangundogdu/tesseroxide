@@ -9,12 +9,25 @@
 #              (docker/build_tesseract.sh; cached) -> reference dumps -> with TESSEROXIDE_FLOAT_TOL=0
 #              TESSEROXIDE_REF tests, PSM 13 corpus text, PSM 7 crop boxes, page end-to-end (PSM 3/4/6/11,
 #              txt/tsv/hocr/box byte by byte) and CLI comparison (docker/ref_suite.sh). OSD, io, langqa and layer
-#              tests need local ref/ assets; skipped in CI (they run locally in Docker).
+#              tests need local ref/ assets; skipped in CI (they run locally in Docker). The artifact also
+#              holds env.txt (OS, compiler + default -march, CPU, the SIMD paths both engines chose),
+#              forward_matrix.tsv (which dot-product variant/tail reproduces the reference when the float
+#              forward differs) and diffs/ (unified diffs of the first differing pages per mode).
+#
+# Runner images are pinned, never `*-latest`: the reference is "Tesseract as the image's default compiler
+# builds it", so an image migration silently changes the reference. `ubuntu-latest` moved from 24.04
+# (GCC 13) to 26.04 (GCC 15) in October 2026; both LTS images are covered on x86_64:
+#   ubuntu-24.04 -> test + reference (linux-x86_64-gcc13)   ubuntu-26.04 -> test + reference (linux-x86_64-gcc15)
 #
 # On push/PR all jobs run. On manual trigger only the requested runners are selected (no need to wait
-# for the 12-job matrix) — e.g. to verify only the Windows test:
-#   gh workflow run ci.yml -f platforms=windows-latest      # test only (windows-latest)
+# for the whole matrix). `platforms` takes runner labels and/or job platform names (space-separated):
+#   runners:   ubuntu-24.04 ubuntu-26.04 ubuntu-24.04-arm macos-15 windows-2025 windows-mingw  (or all)
+#   platforms: linux-x86_64-gcc13 linux-x86_64-gcc15 linux-arm64 macos-15 macos-arm64 windows-x86_64
+#   aliases:   ubuntu-latest = both Ubuntu x86_64 images, windows-latest = windows-2025
+# e.g.
+#   gh workflow run ci.yml -f platforms=windows-2025        # test only (Windows)
 #   gh workflow run ci.yml -f platforms="macos-15 ubuntu-24.04-arm"
+#   gh workflow run ci.yml -f platforms=linux-x86_64-gcc15  # only the GCC 15 x86_64 reference + test job
 #   gh workflow run ci.yml -f platforms=all -f sde=1        # everything + Intel SDE
 #   gh workflow run ci.yml -f platforms=windows-mingw       # only the experimental MinGW reference job
 # Speed claim measurement is in the separate, manual-only bench.yml job (does not run on push).
@@ -26,7 +39,7 @@ on:
   workflow_dispatch:
     inputs:
       platforms:
-        description: "Runners to run (space-separated) or all: ubuntu-latest ubuntu-24.04-arm macos-14 macos-15 windows-latest windows-mingw"
+        description: "Runner labels and/or platform names (space-separated) or all: ubuntu-24.04 ubuntu-26.04 ubuntu-24.04-arm macos-15 windows-2025 windows-mingw (see the ci.yml header)"
         default: "all"
         required: true
       sde:
@@ -44,7 +57,7 @@ jobs:
   # Computes which jobs run on a manual trigger (on push/PR: all of them).
   plan:
     name: plan
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     outputs:
       test: ${{ steps.p.outputs.test }}
       test_run: ${{ steps.p.outputs.test_run }}
@@ -61,13 +74,18 @@ jobs:
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
           import json, os
           sel = os.environ["SEL"].replace(",", " ").split() or ["all"]
+          alias = {"ubuntu-latest": ["ubuntu-24.04", "ubuntu-26.04"], "windows-latest": ["windows-2025"]}
+          sel = [x for s in sel for x in alias.get(s, [s])]
           every = "all" in sel
-          test_all = [("ubuntu-latest", "linux-x86_64"), ("ubuntu-24.04-arm", "linux-arm64"),
-                      ("macos-14", "macos-14"), ("macos-15", "macos-15"), ("windows-latest", "windows-x86_64")]
-          ref_all = [("ubuntu-latest", "linux-x86_64"), ("ubuntu-24.04-arm", "linux-arm64"),
-                     ("macos-15", "macos-arm64")]
-          test = [{"os": o, "plat": p} for o, p in test_all if every or o in sel]
-          ref = [{"os": o, "plat": p} for o, p in ref_all if every or o in sel]
+          # (runner label, platform name): the platform name is the job title and artifact suffix
+          test_all = [("ubuntu-24.04", "linux-x86_64-gcc13"), ("ubuntu-26.04", "linux-x86_64-gcc15"),
+                      ("ubuntu-24.04-arm", "linux-arm64"), ("macos-15", "macos-15"),
+                      ("windows-2025", "windows-x86_64")]
+          ref_all = [("ubuntu-24.04", "linux-x86_64-gcc13"), ("ubuntu-26.04", "linux-x86_64-gcc15"),
+                     ("ubuntu-24.04-arm", "linux-arm64"), ("macos-15", "macos-arm64")]
+          pick = lambda o, p: every or o in sel or p in sel
+          test = [{"os": o, "plat": p} for o, p in test_all if pick(o, p)]
+          ref = [{"os": o, "plat": p} for o, p in ref_all if pick(o, p)]
           print("test=" + json.dumps({"include": test}))
           print("test_run=" + ("true" if test else "false"))
           print("reference=" + json.dumps({"include": ref}))
@@ -77,7 +95,7 @@ jobs:
           PY
 
   test:
-    name: test (${{ matrix.os }})
+    name: test (${{ matrix.plat }})
     needs: plan
     if: needs.plan.outputs.test_run == 'true'
     strategy:
@@ -124,7 +142,7 @@ jobs:
     name: x86 SDE (${{ matrix.cpu }})
     needs: plan
     if: needs.plan.outputs.sde == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
@@ -176,17 +194,21 @@ jobs:
             python3-pil python3-numpy fonts-dejavu-core
           # Distro default: GCC + libstdc++ (the harness tools also use g++)
           echo "CXX=g++" >> "$GITHUB_ENV"
+          g++ --version | head -1; gcc -Q --help=target | grep -E '^ +-march='
       - name: Dependencies (macOS)
         if: runner.os == 'macOS'
         run: |
           brew install libpng jpeg-turbo libtiff webp openjpeg giflib pkgconf || true
           python3 -m pip install --break-system-packages pillow numpy
           xcodebuild -version; c++ --version
+      - name: Compiler version (cache key)
+        run: echo "CXX_ID=$(${CXX:-c++} --version | head -1 | tr -c 'A-Za-z0-9.' '_')" >> "$GITHUB_ENV"
       - name: Tesseract cache
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/tess
-          key: tess-${{ matrix.os }}-${{ matrix.plat }}-${{ env.TESS_VERSION }}-${{ env.LEPT_VERSION }}-${{ env.OPJ_VERSION }}-${{ hashFiles('docker/build_tesseract.sh') }}
+          # the compiler is part of the reference: a toolchain update inside the same image rebuilds it
+          key: tess-${{ matrix.os }}-${{ matrix.plat }}-${{ env.CXX_ID }}-${{ env.TESS_VERSION }}-${{ env.LEPT_VERSION }}-${{ env.OPJ_VERSION }}-${{ hashFiles('docker/build_tesseract.sh') }}
       - name: Leptonica + Tesseract (from source, default flags)
         run: |
           # Linux: OpenJPEG from source with distro flags (macOS: Homebrew openjpeg)
@@ -219,6 +241,8 @@ jobs:
         run: |
           cat "$REF/dumps-$PLAT/suite.tsv" || true
           cat "$REF/dumps-$PLAT/summary.tsv" || true
+          cat "$REF/dumps-$PLAT/forward_matrix.tsv" 2>/dev/null || true
+          ls "$REF/dumps-$PLAT/diffs" 2>/dev/null || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -226,8 +250,11 @@ jobs:
           path: |
             ${{ runner.temp }}/ref/dumps-${{ matrix.plat }}/*.tsv
             ${{ runner.temp }}/ref/dumps-${{ matrix.plat }}/*.log
+            ${{ runner.temp }}/ref/dumps-${{ matrix.plat }}/env.txt
+            ${{ runner.temp }}/ref/dumps-${{ matrix.plat }}/diffs/
             ${{ runner.temp }}/ref/dumps-${{ matrix.plat }}/crop-*/*.txt
             ${{ runner.temp }}/ref/dumps-${{ matrix.plat }}/corpus/*.txt
+            ${{ runner.temp }}/ref/dumps-${{ matrix.plat }}/*/*/*/compare.txt
 
   # Windows: Tesseract's common Windows builds (UB Mannheim) are made with MinGW-w64 GCC + libstdc++;
   # tesseroxide is built with the same toolchain (x86_64-pc-windows-gnu) -> Cxx::Gcc + Stl::Libstdcxx.
@@ -236,7 +263,7 @@ jobs:
     name: reference (windows-x86_64-mingw, experimental)
     needs: plan
     if: needs.plan.outputs.windows_mingw == 'true'
-    runs-on: windows-latest
+    runs-on: windows-2025
     continue-on-error: true
     defaults:
       run:
@@ -261,12 +288,14 @@ jobs:
         run: |
           T=$(cygpath -u "$RUNNER_TEMP")
           { echo "TESS_ROOT=$T/tess"; echo "REF=$T/ref"; echo "CXX=g++"; } >> "$GITHUB_ENV"
+          # MSYS2 is rolling (GCC 16.2 in November 2026): the compiler version is part of the cache key
+          echo "CXX_ID=$(g++ --version | head -1 | tr -c 'A-Za-z0-9.' '_')" >> "$GITHUB_ENV"
           rustc -vV; g++ --version | head -1
       - name: Tesseract cache
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/tess
-          key: tess-windows-mingw-${{ env.TESS_VERSION }}-${{ env.LEPT_VERSION }}-${{ hashFiles('docker/build_tesseract.sh') }}
+          key: tess-windows-mingw-${{ env.CXX_ID }}-${{ env.TESS_VERSION }}-${{ env.LEPT_VERSION }}-${{ hashFiles('docker/build_tesseract.sh') }}
       - name: Leptonica + Tesseract (MinGW GCC, from source)
         run: |
           TESS_CMAKE_EXTRA="-DDISABLE_ARCHIVE=ON -DDISABLE_CURL=ON" JOBS=4 bash docker/build_tesseract.sh "$TESS_ROOT"
@@ -283,8 +312,17 @@ jobs:
           python3 harness/gen_tests.py "$REF/data"
       - name: Reference suite
         run: |
-          export PATH="$TESS_ROOT/lept/bin:$PATH"   # leptonica DLL'i
+          export PATH="$TESS_ROOT/lept/bin:$PATH"   # Leptonica DLLs
           bash docker/ref_suite.sh tools dumps test corpus crop
       - name: Summary
         if: always()
-        run: cat "$REF/dumps-$PLAT/suite.tsv" "$REF/dumps-$PLAT/summary.tsv" || true
+        run: cat "$REF/dumps-$PLAT/suite.tsv" "$REF/dumps-$PLAT/summary.tsv" "$REF/dumps-$PLAT/env.txt" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reference-windows-x86_64-mingw
+          path: |
+            ${{ runner.temp }}/tess/tess-build.*.log
+            ${{ runner.temp }}/ref/dumps-windows-x86_64-mingw/*.tsv
+            ${{ runner.temp }}/ref/dumps-windows-x86_64-mingw/*.log
+            ${{ runner.temp }}/ref/dumps-windows-x86_64-mingw/env.txt

@@ -40,7 +40,7 @@ env:
 jobs:
   plan:
     name: plan
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     outputs:
       matrix: ${{ steps.p.outputs.matrix }}
       run: ${{ steps.p.outputs.run }}
@@ -54,7 +54,7 @@ jobs:
           sel = os.environ["SEL"].replace(",", " ").split() or ["all"]
           every = "all" in sel
           all_ = [("macos-arm64", "macos-15"), ("linux-arm64", "ubuntu-24.04-arm"),
-                  ("linux-x86_64", "ubuntu-latest")]
+                  ("linux-x86_64", "ubuntu-24.04")]
           include = [{"plat": p, "os": o} for p, o in all_ if every or p in sel]
           print("matrix=" + json.dumps({"include": include}))
           print("run=" + ("true" if include else "false"))
