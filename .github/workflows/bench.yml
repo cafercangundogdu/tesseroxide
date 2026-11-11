@@ -1,0 +1,147 @@
+# Speed claim measurement (roadmap 5.x): "tesseroxide is many times faster than Tesseract".
+#
+# Triggered MANUALLY only; it does not run on push/PR (the accuracy suite is in ci.yml). So for a single measurement
+# there is no need to wait for the 12-job matrix:
+#   gh workflow run bench.yml -f platforms=macos-arm64
+#   gh workflow run bench.yml -f platforms="macos-arm64 linux-x86_64" -f reps=5
+#   gh workflow run bench.yml -f platforms=all -f min_speedup=2.5
+#
+# The measurement is taken on an identical machine, identical corpus and identical Tesseract build (shared cache
+# key with the ci.yml reference job); the numbers are written to the job summary and the artifact. If it stays below MIN_SPEEDUP the job turns red.
+name: bench
+
+on:
+  workflow_dispatch:
+    inputs:
+      platforms:
+        description: "Platforms to measure (space-separated) or all: macos-arm64 linux-arm64 linux-x86_64"
+        default: "macos-arm64"
+        required: true
+      langs:
+        description: "Languages"
+        default: "eng tur"
+      reps:
+        description: "Latency repeats"
+        default: "3"
+      threads:
+        description: "Thread count for the multi-thread column"
+        default: "4"
+      min_speedup:
+        description: "Threshold: tesseroxide must be at least this many times faster than Tesseract PSM 7 (0 = check off)"
+        default: "2.0"
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_VERSION: "1.94.0"
+  TESS_VERSION: "5.5.4"
+  LEPT_VERSION: "1.87.0"
+  OPJ_VERSION: "2.5.4"
+
+jobs:
+  plan:
+    name: plan
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.p.outputs.matrix }}
+      run: ${{ steps.p.outputs.run }}
+    steps:
+      - id: p
+        env:
+          SEL: ${{ inputs.platforms }}
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os
+          sel = os.environ["SEL"].replace(",", " ").split() or ["all"]
+          every = "all" in sel
+          all_ = [("macos-arm64", "macos-15"), ("linux-arm64", "ubuntu-24.04-arm"),
+                  ("linux-x86_64", "ubuntu-latest")]
+          include = [{"plat": p, "os": o} for p, o in all_ if every or p in sel]
+          print("matrix=" + json.dumps({"include": include}))
+          print("run=" + ("true" if include else "false"))
+          PY
+
+  bench:
+    name: bench (${{ matrix.plat }})
+    needs: plan
+    if: needs.plan.outputs.run == 'true'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    env:
+      PLAT: ${{ matrix.plat }}
+      MIN_SPEEDUP: ${{ inputs.min_speedup }}
+      BENCH_THREADS: ${{ inputs.threads }}
+      BENCH_REPS: ${{ inputs.reps }}
+      LANGS: ${{ inputs.langs }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Environment
+        run: |
+          echo "TESS_ROOT=$RUNNER_TEMP/tess" >> "$GITHUB_ENV"
+          echo "REF=$RUNNER_TEMP/ref" >> "$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+      - uses: Swatinem/rust-cache@v2
+      - name: Dependencies (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake pkg-config libpng-dev libjpeg-dev libtiff-dev \
+            zlib1g-dev libwebp-dev libopenjp2-7-dev libgif-dev libarchive-dev libcurl4-openssl-dev \
+            python3-pil python3-numpy fonts-dejavu-core
+          echo "CXX=g++" >> "$GITHUB_ENV"
+      - name: Dependencies (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          brew install libpng jpeg-turbo libtiff webp openjpeg giflib pkgconf || true
+          python3 -m pip install --break-system-packages pillow numpy
+      # SAME key as the ci.yml reference job: the Tesseract built there comes from the cache
+      - name: Tesseract cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/tess
+          key: tess-${{ matrix.os }}-${{ matrix.plat }}-${{ env.TESS_VERSION }}-${{ env.LEPT_VERSION }}-${{ env.OPJ_VERSION }}-${{ hashFiles('docker/build_tesseract.sh') }}
+      - name: Leptonica + Tesseract (from source, default flags)
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then export OPJ_VERSION; fi
+          JOBS=4 bash docker/build_tesseract.sh "$TESS_ROOT"
+          PC=$(dirname "$(find "$TESS_ROOT/lept" -name lept.pc | head -1)")
+          {
+            echo "PKG_CONFIG_PATH=$PC"
+            echo "LD_LIBRARY_PATH=$(dirname "$PC")"
+            echo "DYLD_LIBRARY_PATH=$(dirname "$PC")"
+            echo "TESS_SRC=$TESS_ROOT/tesseract"
+            echo "TESS_BUILD=$TESS_ROOT/tess-build"
+          } >> "$GITHUB_ENV"
+      - name: Model cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/ref/tessdata
+          key: tessdata-fast-best-eng-tur-v1
+      - name: Models and test data
+        run: |
+          bash scripts/fetch_models.sh "$REF/tessdata"
+          python3 harness/gen.py "$REF/data"
+          python3 harness/gen_tests.py "$REF/data"
+      - name: Measurement (tesseroxide ↔ Tesseract)
+        run: bash docker/ref_suite.sh tools bench
+      - name: Summary
+        if: always()
+        run: |
+          cat "$REF/dumps-$PLAT/suite.tsv" || true
+          {
+            echo "### Speed — tesseroxide ↔ Tesseract ($PLAT)"
+            echo '```'
+            cat "$REF/dumps-$PLAT/bench.tsv" 2>/dev/null || echo "(bench did not run)"
+            grep '^speedup' "$REF/dumps-$PLAT/bench.log" 2>/dev/null || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bench-${{ matrix.plat }}
+          path: |
+            ${{ runner.temp }}/ref/dumps-${{ matrix.plat }}/bench.tsv
+            ${{ runner.temp }}/ref/dumps-${{ matrix.plat }}/bench.log

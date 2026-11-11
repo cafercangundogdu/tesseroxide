@@ -1,0 +1,910 @@
+//! Tesseract's table+linear interpolation based tanh/logistic (functions.h), bit-exact.
+//!
+//! It also defines the **FMA contraction (fp-contract) policy**: C++ compilers can contract expressions
+//! of the form `a + b * c` into a single-rounding `fmadd`. Which expression gets contracted depends on
+//! the compiler (clang `-ffp-contract=on`: only within a single expression; GCC
+//! `-ffp-contract=fast`: across expressions too, plus vectorization differences) and on the target (no
+//! FMA on the base x86_64 target). Every such place in Tesseract's inference path is named a [`Site`];
+//! the [`fused`] table says whether Tesseract contracts that place on this build target. Vector versions
+//! are bit-identical to the scalar version of their own architecture.
+use crate::tables::{LOGISTIC, TANH};
+
+const TABLE_SIZE: usize = 4096;
+const SCALE: f32 = 256.0;
+
+/// The (default) C++ compiler that builds Tesseract on this target. The platform assumption is the
+/// same as [`crate::cxxsort::STL`]: Apple/Android/FreeBSD -> clang, MSVC target -> MSVC,
+/// the rest (Linux distributions, MinGW) -> GCC.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Cxx {
+    Clang,
+    Gcc,
+    Msvc,
+}
+
+pub const CXX: Cxx = if cfg!(any(target_vendor = "apple", target_os = "android", target_os = "freebsd")) {
+    Cxx::Clang
+} else if cfg!(target_env = "msvc") {
+    Cxx::Msvc
+} else {
+    Cxx::Gcc
+};
+
+/// Float expressions in Tesseract's inference path that the compiler can contract into FMA.
+/// Every place was verified by disassembly (macOS: Apple clang 17 / Xcode 26; Linux arm64: Ubuntu 24.04
+/// GCC 13.3, default cmake Release; docker/Dockerfile environment). When a new place is added it is recorded in [`fused`].
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Site {
+    /// functions.h:56/71 `Tanh`/`Logistic`: `i0 + (i1 - i0) * (x - index)`
+    ActInterp,
+    /// functions.h:231 `MultiplyAccumulate` (lstm.cpp cell state): `out[i] += u[i] * v[i]`
+    LstmCellAcc,
+    /// ltrresultiterator.cpp:139 `Confidence`: `100 + 5 * certainty`
+    WordConfidence,
+    /// hocrrenderer.cpp (lstm_choice_mode=2): `100 - lstm_rating_coefficient * rating` (double)
+    ChoiceConfidence,
+    /// dotproductneon.cpp:47 tail loop `total += *u++ * *v++`: the first 4-lane group of the
+    /// remaining (k % 8) elements. clang vectorizes this group with ordered sums (fmul + fadd, no FMA); GCC
+    /// does not vectorize it and does an fmadd per element.
+    NeonDotTail4,
+    /// dotproductneon.cpp:47 tail loop, the (< 4) elements remaining after the 4-lane group
+    NeonDotTail,
+    /// simddetect.cpp:130 `DotProductGeneric`: `total += u[k] * v[k]` (only `dotproduct=generic`)
+    DotGeneric,
+    /// dotproductfma.cpp / dotproductavx512.cpp tail `result += *u++ * *v++` (these files are compiled
+    /// with `-mfma` / `-mavx512f`, which also enables FMA). This entry is only the *default* of the
+    /// scalar remainder; the exact shape of the tail depends on the compiler AND the optimization
+    /// level and is selected at runtime by [`crate::gemm::x86_tail`] (disassembly, GCC 11–15 / clang 18–21):
+    /// clang: every element fused; GCC `-O3` (cmake Release): an unfused 8-wide (`vmulps`) block,
+    /// for DotProductFMA also an unfused 4-wide block, the rest fused; GCC `-O2` (autotools /
+    /// distribution packages, e.g. Ubuntu `libtesseract5`): vectorized but never contracted -> all unfused.
+    X86DotTail,
+    /// linlsq.cpp:53-64 `LLSQ::add(x, y[, w])`: `sigxx += x * x` etc. clang contracts each one into an fmadd;
+    /// GCC 13 (-O3) computes the products scalar and puts the sums into 2-wide vectors (SLP) -> no contraction.
+    LlsqAdd,
+    /// linlsq.cpp:89-91 `LLSQ::remove`: `sigxx -= x * x` etc. GCC contracts into fmsub; clang
+    /// (with the same SLP vectorization) does not contract.
+    LlsqRemove,
+    /// General rule: `a * b + c` within a single expression (see [`ContractFma`]); the places where page layout,
+    /// OSD, libtiff colour conversion etc. behave the same under clang and GCC.
+    Contract,
+}
+
+/// Does Tesseract built on this target (with the default compiler) contract `site` into FMA?
+///
+/// | target | ActInterp, LstmCellAcc, *Confidence, NeonDotTail, DotGeneric, Contract | NeonDotTail4 | LlsqAdd | LlsqRemove | X86DotTail |
+/// |---|---|---|---|---|---|
+/// | aarch64 + clang (macOS) | yes | no | yes | no | — |
+/// | aarch64 + GCC (Linux) | yes | yes | no | yes | — |
+/// | aarch64 + MSVC | no (not verified; VS2022 `/fp:precise` does not contract) | no | no | no | — |
+/// | x86_64 + GCC/clang | no (no FMA on base x86-64; Tesseract `ENABLE_NATIVE` off by default) | — | no | no | yes¹ |
+/// | x86_64 + MSVC | no | — | no | no | no (not verified) |
+///
+/// ¹ the scalar remainder only; see [`Site::X86DotTail`] and [`crate::gemm::X86Tail`].
+pub const fn fused(site: Site) -> bool {
+    if let Site::X86DotTail = site {
+        return cfg!(target_arch = "x86_64") && !matches!(CXX, Cxx::Msvc);
+    }
+    if !cfg!(target_arch = "aarch64") {
+        return false;
+    }
+    !matches!(
+        (CXX, site),
+        (Cxx::Msvc, _) | (Cxx::Clang, Site::NeonDotTail4 | Site::LlsqRemove) | (Cxx::Gcc, Site::LlsqAdd)
+    )
+}
+
+/// `acc + a * b`, with Tesseract's rounding at `site` (a single rounding if contracted).
+#[inline(always)]
+pub fn mul_add_at(site: Site, acc: f32, a: f32, b: f32) -> f32 {
+    if fused(site) { a.mul_add(b, acc) } else { acc + a * b }
+}
+
+/// double version of [`mul_add_at`].
+#[inline(always)]
+pub fn mul_add_at_f64(site: Site, acc: f64, a: f64, b: f64) -> f64 {
+    if fused(site) { a.mul_add(b, acc) } else { acc + a * b }
+}
+
+/// The rounding of `a * b + c` within a single C/C++ expression in Tesseract/Leptonica/libtiff built on this
+/// target ([`Site::Contract`]): on arm64 clang and GCC contract; on x86-64 (base target without FMA)
+/// and MSVC it is a separate multiply + add. For the many individual places such as page layout, `x.fma_c(y, z)`
+/// is written instead of `x.mul_add(y, z)`; places that behave differently between compilers have their own `Site`.
+pub trait ContractFma: Copy {
+    fn fma_c(self, b: Self, c: Self) -> Self;
+}
+impl ContractFma for f32 {
+    #[inline(always)]
+    fn fma_c(self, b: f32, c: f32) -> f32 {
+        mul_add_at(Site::Contract, c, self, b)
+    }
+}
+impl ContractFma for f64 {
+    #[inline(always)]
+    fn fma_c(self, b: f64, c: f64) -> f64 {
+        mul_add_at_f64(Site::Contract, c, self, b)
+    }
+}
+
+/// Is the activation interpolation contracted ([`Site::ActInterp`]; the vector versions choose accordingly).
+pub const FMA_CONTRACT: bool = fused(Site::ActInterp);
+
+/// Tesseract's `acc += a * b` operation (LSTM cell state, [`Site::LstmCellAcc`]).
+#[inline(always)]
+pub fn mul_acc(acc: f32, a: f32, b: f32) -> f32 {
+    mul_add_at(Site::LstmCellAcc, acc, a, b)
+}
+
+/// i0 + (i1 - i0) * frac  ([`Site::ActInterp`])
+#[inline(always)]
+fn interp(i0: f32, i1: f32, frac: f32) -> f32 {
+    mul_add_at(Site::ActInterp, i0, i1 - i0, frac)
+}
+
+#[inline(always)]
+fn lookup(tab: &[f32; TABLE_SIZE], x: f32) -> f32 {
+    // x >= 0 guaranteed (or NaN: index 0, result NaN — same as C++).
+    let x = x * SCALE;
+    let index = x as u32; // C++: static_cast<unsigned>(x)  (aarch64: fcvtzu, NaN -> 0)
+    if index >= (TABLE_SIZE as u32 - 1) {
+        return 1.0;
+    }
+    let i0 = tab[index as usize];
+    let i1 = tab[index as usize + 1];
+    interp(i0, i1, x - index as f32)
+}
+
+#[inline(always)]
+pub fn tanh(x: f32) -> f32 {
+    let t = &TANH;
+    if x < 0.0 { -lookup(t, -x) } else { lookup(t, x) }
+}
+
+#[inline(always)]
+pub fn logistic(x: f32) -> f32 {
+    let t = &LOGISTIC;
+    if x < 0.0 { 1.0 - lookup(t, -x) } else { lookup(t, x) }
+}
+
+/// Old API (tables are static; no warmup needed). Can be deleted once the calls are removed.
+pub fn warm() {}
+
+pub fn tanh_slice(v: &mut [f32]) {
+    apply(v, false)
+}
+pub fn logistic_slice(v: &mut [f32]) {
+    apply(v, true)
+}
+
+#[inline(always)]
+fn apply_scalar(v: &mut [f32], logistic_fn: bool) {
+    for x in v.iter_mut() {
+        *x = if logistic_fn { logistic(*x) } else { tanh(*x) };
+    }
+}
+
+/// Vector implementation of the tanh/logistic table lookup. All variants are bit-identical to the
+/// scalar [`tanh`]/[`logistic`] (same f32 operations in the same order); they differ only in how the
+/// two table entries per element are fetched.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ActImpl {
+    /// scalar loop
+    Scalar,
+    /// x86 AVX2: two 8-lane `vgatherdps` (i0, i1)
+    Gather,
+    /// x86 AVX-512F: two 16-lane `vgatherdps` (only selectable on `Isa::Vnni512`)
+    Gather512,
+    /// x86 AVX2: indices computed in a vector, (i0, i1) loaded with scalar loads, interpolation in a vector
+    Hybrid,
+    /// (i0, i1 - i0) pair table, one 8-byte load per element (`movsd`/`movhps`) + `shufps` de-interleave
+    /// (x86 AVX2) / `ld1` + `uzp` (aarch64 NEON)
+    Pair,
+    /// x86 AVX2: pair table fetched with two 4-lane `vpgatherdq` (one gathered element per table pair)
+    GatherPair,
+}
+
+impl ActImpl {
+    fn parse(s: &str) -> Option<ActImpl> {
+        Some(match s.trim() {
+            "scalar" => ActImpl::Scalar,
+            "gather" => ActImpl::Gather,
+            "gather512" => ActImpl::Gather512,
+            "hybrid" => ActImpl::Hybrid,
+            "pair" => ActImpl::Pair,
+            "gpair" | "gather-pair" | "gatherpair" => ActImpl::GatherPair,
+            _ => return None,
+        })
+    }
+
+    /// Can it run on this CPU (with the active [`crate::gemm::isa`])?
+    pub fn available(self) -> bool {
+        #[cfg(target_arch = "x86_64")]
+        {
+            use crate::gemm::{isa, Isa};
+            match self {
+                ActImpl::Scalar => true,
+                ActImpl::Gather512 => isa() == Isa::Vnni512,
+                _ => isa() != Isa::Scalar, // isa() != Scalar => AVX2 present
+            }
+        }
+        #[cfg(target_arch = "aarch64")]
+        {
+            matches!(self, ActImpl::Scalar) || (self == ActImpl::Pair && crate::gemm::isa() != crate::gemm::Isa::Scalar)
+        }
+        #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
+        {
+            self == ActImpl::Scalar
+        }
+    }
+
+    /// Default for this CPU (all variants give identical bits; only speed differs).
+    ///
+    /// x86 measurements (ns/element, tanh, 512–2048 elements):
+    /// i9-14900K P-core (Golden Cove) gather 0.30–0.37, pair 0.38–0.43, hybrid 0.49–0.57, scalar 1.3;
+    /// E-core (Gracemont) gather 2.1–2.4, pair 1.25–1.56, hybrid 1.4–1.6; a Skylake-SP server CPU (with the
+    /// GDS/Downfall microcode mitigation) gather 4.3 vs hybrid 2.2. End to end (fast eng lines/s): P-core
+    /// gather +3.5 % over pair, E-core pair +18 % over gather, all 32 threads pair +1 %.
+    /// Rule: `vgatherdps` only on non-hybrid CPUs whose kernel reports them unaffected by GDS
+    /// (`/sys/devices/system/cpu/vulnerabilities/gather_data_sampling` = "Not affected"); otherwise
+    /// the pair table (one 8-byte load per element). aarch64: the NEON pair-table kernel.
+    pub fn detect() -> ActImpl {
+        #[cfg(target_arch = "x86_64")]
+        {
+            let gds_ok = std::fs::read_to_string("/sys/devices/system/cpu/vulnerabilities/gather_data_sampling")
+                .is_ok_and(|s| s.trim() == "Not affected");
+            if gds_ok && !crate::platform::cpu_topology().is_hybrid() && ActImpl::Gather.available() {
+                return ActImpl::Gather;
+            }
+        }
+        if ActImpl::Pair.available() { ActImpl::Pair } else { ActImpl::Scalar }
+    }
+}
+
+/// The active [`ActImpl`]: `TESSEROXIDE_ACT=scalar|gather|gather512|hybrid|pair|gpair` (if available on
+/// this CPU, otherwise the default with a warning) or [`ActImpl::detect`].
+pub fn act_impl() -> ActImpl {
+    static M: std::sync::OnceLock<ActImpl> = std::sync::OnceLock::new();
+    *M.get_or_init(|| {
+        let auto = ActImpl::detect();
+        match std::env::var("TESSEROXIDE_ACT") {
+            Err(_) => auto,
+            Ok(v) if v.trim().is_empty() || v.trim() == "auto" => auto,
+            Ok(v) => match ActImpl::parse(&v) {
+                Some(i) if i.available() => i,
+                _ => {
+                    eprintln!("tesseroxide: TESSEROXIDE_ACT={v} not available, using {auto:?}");
+                    auto
+                }
+            },
+        }
+    })
+}
+
+fn apply(v: &mut [f32], logistic: bool) {
+    apply_with(act_impl(), v, logistic)
+}
+
+/// tanh (`logistic == false`) or logistic in place with a specific implementation (benchmarks/tests);
+/// an implementation unavailable on this CPU falls back to scalar. Bit-identical for every `imp`.
+pub fn apply_with(imp: ActImpl, v: &mut [f32], logistic: bool) {
+    let imp = if imp.available() { imp } else { ActImpl::Scalar };
+    #[cfg(target_arch = "x86_64")]
+    {
+        let tab = if logistic { &LOGISTIC } else { &TANH };
+        let tp = if logistic { &LOGISTIC_P } else { &TANH_P };
+        // SAFETY: available() checked the CPU features (AVX2 / AVX-512F).
+        unsafe {
+            match imp {
+                ActImpl::Scalar => {}
+                ActImpl::Gather => return apply256(tab, v, logistic),
+                ActImpl::Gather512 => return apply512(tab, v, logistic),
+                ActImpl::Hybrid => return apply_hybrid(tab, v, logistic),
+                ActImpl::Pair => return apply_pair(tp, v, logistic),
+                ActImpl::GatherPair => return apply_gpair(tp, v, logistic),
+            }
+        }
+    }
+    #[cfg(target_arch = "aarch64")]
+    {
+        if imp == ActImpl::Pair {
+            // SAFETY: a base feature on aarch64 NEON.
+            unsafe { apply_neon(v, logistic) };
+            return;
+        }
+    }
+    let _ = imp;
+    apply_scalar(v, logistic)
+}
+
+// ---------------------------------------------------------------------------------------------
+// (i0, i1 - i0) pair tables (aarch64 NEON, x86 AVX2)
+
+/// (i0, i1 - i0) pairs: the interpolation difference is precomputed at compile time (same f32 subtraction -> same bits).
+#[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
+const fn pairs(t: &[f32; TABLE_SIZE]) -> [[f32; 2]; TABLE_SIZE] {
+    let mut o = [[0.0f32; 2]; TABLE_SIZE];
+    let mut i = 0;
+    while i < TABLE_SIZE {
+        o[i][0] = t[i];
+        o[i][1] = if i + 1 < TABLE_SIZE { t[i + 1] - t[i] } else { 0.0 };
+        i += 1;
+    }
+    o
+}
+#[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
+pub(crate) static TANH_P: [[f32; 2]; TABLE_SIZE] = pairs(&TANH);
+#[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
+pub(crate) static LOGISTIC_P: [[f32; 2]; TABLE_SIZE] = pairs(&LOGISTIC);
+
+// ---------------------------------------------------------------------------------------------
+// aarch64 NEON
+
+/// 4-lane table lookup: the same instruction sequence as scalar `tanh`/`logistic` (fcvtzu, ucvtf, fsub, fmadd).
+/// The table holds (i0, i1 - i0) pairs: a single 8-byte load per lane, the difference ready (the same f32
+/// subtraction as the scalar `i1 - i0`, at compile time). Indices are moved to GPRs as 2 x u64 and split
+/// (faster than 4 umov); sidx <= 4094.
+#[cfg(target_arch = "aarch64")]
+#[inline(always)]
+pub(crate) unsafe fn lookup4p(tab: &[[f32; 2]; TABLE_SIZE], x: std::arch::aarch64::float32x4_t, logistic: bool) -> std::arch::aarch64::float32x4_t {
+    use std::arch::aarch64::*;
+    unsafe {
+        let neg = vcltq_f32(x, vdupq_n_f32(0.0)); // NaN -> false (the scalar `x < 0.0`)
+        let ax = vbslq_f32(neg, vnegq_f32(x), x);
+        let xs = vmulq_f32(ax, vdupq_n_f32(SCALE));
+        let idx = vcvtq_u32_f32(xs);
+        let big = vcgeq_u32(idx, vdupq_n_u32(TABLE_SIZE as u32 - 1));
+        let sidx = vbicq_u32(idx, big);
+        let tp = tab.as_ptr() as *const f32;
+        let lo = vgetq_lane_u64::<0>(vreinterpretq_u64_u32(sidx));
+        let hi = vgetq_lane_u64::<1>(vreinterpretq_u64_u32(sidx));
+        let p0 = vld1_f32(tp.add(2 * (lo & 0xffff_ffff) as usize));
+        let p1 = vld1_f32(tp.add(2 * (lo >> 32) as usize));
+        let p2 = vld1_f32(tp.add(2 * (hi & 0xffff_ffff) as usize));
+        let p3 = vld1_f32(tp.add(2 * (hi >> 32) as usize));
+        let (a, b) = (vcombine_f32(p0, p1), vcombine_f32(p2, p3));
+        let i0 = vuzp1q_f32(a, b);
+        let d = vuzp2q_f32(a, b);
+        let frac = vsubq_f32(xs, vcvtq_f32_u32(idx));
+        let r = if FMA_CONTRACT { vfmaq_f32(i0, d, frac) } else { vaddq_f32(i0, vmulq_f32(d, frac)) };
+        let r = vbslq_f32(big, vdupq_n_f32(1.0), r);
+        let fl = if logistic { vsubq_f32(vdupq_n_f32(1.0), r) } else { vnegq_f32(r) };
+        vbslq_f32(neg, fl, r)
+    }
+}
+
+#[cfg(target_arch = "aarch64")]
+#[target_feature(enable = "neon")]
+unsafe fn apply_neon(v: &mut [f32], logistic: bool) {
+    use std::arch::aarch64::*;
+    let tab = if logistic { &LOGISTIC_P } else { &TANH_P };
+    let n = v.len();
+    let p = v.as_mut_ptr();
+    let mut i = 0;
+    unsafe {
+        while i + 8 <= n {
+            let a = lookup4p(tab, vld1q_f32(p.add(i)), logistic);
+            let b = lookup4p(tab, vld1q_f32(p.add(i + 4)), logistic);
+            vst1q_f32(p.add(i), a);
+            vst1q_f32(p.add(i + 4), b);
+            i += 8;
+        }
+        if i + 4 <= n {
+            vst1q_f32(p.add(i), lookup4p(tab, vld1q_f32(p.add(i)), logistic));
+            i += 4;
+        }
+    }
+    apply_scalar(&mut v[i..], logistic);
+}
+
+/// 4-lane version of [`quantize`] (i32, clamped to [-127, 127]).
+#[cfg(target_arch = "aarch64")]
+#[inline(always)]
+unsafe fn quant4(x: std::arch::aarch64::float32x4_t) -> std::arch::aarch64::int32x4_t {
+    use std::arch::aarch64::*;
+    unsafe {
+        let t = vmulq_f32(x, vdupq_n_f32(127.0));
+        // round_f32: t>=0 ? (t+0.5) as i32 : -((-t+0.5) as i32); fcvtzs = Rust `as` (saturating, NaN->0)
+        let m = vcvtq_s32_f32(vaddq_f32(vabsq_f32(t), vdupq_n_f32(0.5)));
+        let neg = vcltq_f32(t, vdupq_n_f32(0.0));
+        let r = vbslq_s32(neg, vnegq_s32(m), m);
+        vmaxq_s32(vminq_s32(r, vdupq_n_s32(127)), vdupq_n_s32(-127))
+    }
+}
+
+#[cfg(target_arch = "aarch64")]
+#[target_feature(enable = "neon")]
+unsafe fn quantize_neon(src: &[f32], dst: &mut [i8]) {
+    use std::arch::aarch64::*;
+    let n = src.len();
+    let (s, d) = (src.as_ptr(), dst.as_mut_ptr());
+    let mut i = 0;
+    unsafe {
+        let q4 = |x: float32x4_t| -> int32x4_t { quant4(x) };
+        while i + 8 <= n {
+            let a = q4(vld1q_f32(s.add(i)));
+            let b = q4(vld1q_f32(s.add(i + 4)));
+            let h = vcombine_s16(vmovn_s32(a), vmovn_s32(b));
+            vst1_s8(d.add(i), vmovn_s16(h));
+            i += 8;
+        }
+    }
+    for k in i..n {
+        dst[k] = quantize(src[k]);
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// x86_64 AVX2 / AVX-512
+
+/// Vector tanh/logistic (AVX2 gather). Bit-identical to the scalar version: same f32 operations, no FMA.
+/// NaN input is forced to index 0 (scalar `NaN as u32 == 0`), the result is NaN — no out-of-range gather.
+#[cfg(target_arch = "x86_64")]
+#[inline]
+#[target_feature(enable = "avx2")]
+unsafe fn lookup8(tab: &[f32; TABLE_SIZE], x: std::arch::x86_64::__m256, logistic: bool) -> std::arch::x86_64::__m256 {
+    use std::arch::x86_64::*;
+    let sign = _mm256_set1_ps(-0.0);
+    let neg = _mm256_cmp_ps(x, _mm256_setzero_ps(), _CMP_LT_OQ);
+    let ax = _mm256_andnot_ps(sign, x); // |x|  (same as -x when x<0)
+    let xs = _mm256_mul_ps(ax, _mm256_set1_ps(SCALE));
+    // index = (unsigned)xs ; if xs >= 4095 the result is 1. In the xs < 4095 region cvtt == unsigned cast.
+    let lim = _mm256_set1_ps((TABLE_SIZE - 1) as f32);
+    let big = _mm256_cmp_ps(xs, lim, _CMP_GE_OQ);
+    let ok = _mm256_cmp_ps(xs, lim, _CMP_LT_OQ); // false for large and NaN lanes -> index 0
+    let idx = _mm256_cvttps_epi32(_mm256_and_ps(ok, xs));
+    let tp = tab.as_ptr();
+    let i0 = unsafe { _mm256_i32gather_ps::<4>(tp, idx) };
+    let i1 = unsafe { _mm256_i32gather_ps::<4>(tp.add(1), idx) };
+    let frac = _mm256_sub_ps(xs, _mm256_cvtepi32_ps(idx));
+    let mut r = _mm256_add_ps(i0, _mm256_mul_ps(_mm256_sub_ps(i1, i0), frac));
+    r = _mm256_blendv_ps(r, _mm256_set1_ps(1.0), big);
+    let flipped = if logistic { _mm256_sub_ps(_mm256_set1_ps(1.0), r) } else { _mm256_xor_ps(r, sign) };
+    _mm256_blendv_ps(r, flipped, neg)
+}
+
+/// AVX-512 16-lane gather version (same operation order -> bit-exact; NaN safe).
+#[cfg(target_arch = "x86_64")]
+#[inline]
+#[target_feature(enable = "avx512f")]
+unsafe fn lookup16(tab: &[f32; TABLE_SIZE], x: std::arch::x86_64::__m512, logistic: bool) -> std::arch::x86_64::__m512 {
+    use std::arch::x86_64::*;
+    let neg = _mm512_cmp_ps_mask::<_CMP_LT_OQ>(x, _mm512_setzero_ps());
+    let ax = _mm512_abs_ps(x);
+    let xs = _mm512_mul_ps(ax, _mm512_set1_ps(SCALE));
+    let lim = _mm512_set1_ps((TABLE_SIZE - 1) as f32);
+    let big = _mm512_cmp_ps_mask::<_CMP_GE_OQ>(xs, lim);
+    let ok = _mm512_cmp_ps_mask::<_CMP_LT_OQ>(xs, lim);
+    let idx = _mm512_cvttps_epi32(_mm512_maskz_mov_ps(ok, xs));
+    let tp = tab.as_ptr();
+    let i0 = unsafe { _mm512_i32gather_ps::<4>(idx, tp) };
+    let i1 = unsafe { _mm512_i32gather_ps::<4>(idx, tp.add(1)) };
+    let frac = _mm512_sub_ps(xs, _mm512_cvtepi32_ps(idx));
+    let r = _mm512_add_ps(i0, _mm512_mul_ps(_mm512_sub_ps(i1, i0), frac));
+    let r = _mm512_mask_mov_ps(r, big, _mm512_set1_ps(1.0));
+    // sign flip via integer xor (_mm512_xor_ps requires AVX512DQ; only AVX512F is available here)
+    let flipped = if logistic {
+        _mm512_sub_ps(_mm512_set1_ps(1.0), r)
+    } else {
+        _mm512_castsi512_ps(_mm512_xor_si512(_mm512_castps_si512(r), _mm512_set1_epi32(i32::MIN)))
+    };
+    _mm512_mask_mov_ps(r, neg, flipped)
+}
+
+/// Instead of gather: indices/fraction in a vector, table reads scalar (2 loads/element in L1), interpolation in the vector.
+/// Same operation order as lookup8 -> bit-exact.
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2")]
+unsafe fn apply_hybrid(tab: &[f32; TABLE_SIZE], v: &mut [f32], logistic: bool) {
+    use std::arch::x86_64::*;
+    let sign = _mm256_set1_ps(-0.0);
+    let one = _mm256_set1_ps(1.0);
+    let lim = _mm256_set1_ps((TABLE_SIZE - 1) as f32);
+    let sc = _mm256_set1_ps(SCALE);
+    let mut i = 0;
+    let mut idx = [0i32; 8];
+    let mut a0 = [0f32; 8];
+    let mut a1 = [0f32; 8];
+    while i + 8 <= v.len() {
+        unsafe {
+            let p = v.as_mut_ptr().add(i);
+            let x = _mm256_loadu_ps(p);
+            let neg = _mm256_cmp_ps(x, _mm256_setzero_ps(), _CMP_LT_OQ);
+            let xs = _mm256_mul_ps(_mm256_andnot_ps(sign, x), sc);
+            let big = _mm256_cmp_ps(xs, lim, _CMP_GE_OQ);
+            let ok = _mm256_cmp_ps(xs, lim, _CMP_LT_OQ); // NaN/large -> index 0
+            let vi = _mm256_cvttps_epi32(_mm256_and_ps(ok, xs));
+            _mm256_storeu_si256(idx.as_mut_ptr() as *mut __m256i, vi);
+            for k in 0..8 {
+                let j = *idx.get_unchecked(k) as usize; // 0 <= j <= 4094
+                *a0.get_unchecked_mut(k) = *tab.get_unchecked(j);
+                *a1.get_unchecked_mut(k) = *tab.get_unchecked(j + 1);
+            }
+            let i0 = _mm256_loadu_ps(a0.as_ptr());
+            let i1 = _mm256_loadu_ps(a1.as_ptr());
+            let frac = _mm256_sub_ps(xs, _mm256_cvtepi32_ps(vi));
+            let mut r = _mm256_add_ps(i0, _mm256_mul_ps(_mm256_sub_ps(i1, i0), frac));
+            r = _mm256_blendv_ps(r, one, big);
+            let fl = if logistic { _mm256_sub_ps(one, r) } else { _mm256_xor_ps(r, sign) };
+            _mm256_storeu_ps(p, _mm256_blendv_ps(r, fl, neg));
+        }
+        i += 8;
+    }
+    apply_scalar(&mut v[i..], logistic);
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2")]
+unsafe fn apply256(tab: &[f32; TABLE_SIZE], v: &mut [f32], logistic: bool) {
+    use std::arch::x86_64::*;
+    let mut i = 0;
+    while i + 8 <= v.len() {
+        unsafe {
+            let p = v.as_mut_ptr().add(i);
+            _mm256_storeu_ps(p, lookup8(tab, _mm256_loadu_ps(p), logistic));
+        }
+        i += 8;
+    }
+    apply_scalar(&mut v[i..], logistic);
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx512f,avx2")]
+unsafe fn apply512(tab: &[f32; TABLE_SIZE], v: &mut [f32], logistic: bool) {
+    use std::arch::x86_64::*;
+    let mut i = 0;
+    while i + 16 <= v.len() {
+        unsafe {
+            let p = v.as_mut_ptr().add(i);
+            _mm512_storeu_ps(p, lookup16(tab, _mm512_loadu_ps(p), logistic));
+        }
+        i += 16;
+    }
+    unsafe { apply256(tab, &mut v[i..], logistic) };
+}
+
+/// Shared front half of the AVX2 lookups: (|x|*256, index (0 for big/NaN lanes), big mask, neg mask).
+#[cfg(target_arch = "x86_64")]
+#[inline]
+#[target_feature(enable = "avx2")]
+unsafe fn prep8(x: std::arch::x86_64::__m256) -> (std::arch::x86_64::__m256, std::arch::x86_64::__m256i, std::arch::x86_64::__m256, std::arch::x86_64::__m256) {
+    use std::arch::x86_64::*;
+    let sign = _mm256_set1_ps(-0.0);
+    let lim = _mm256_set1_ps((TABLE_SIZE - 1) as f32);
+    let neg = _mm256_cmp_ps(x, _mm256_setzero_ps(), _CMP_LT_OQ);
+    let xs = _mm256_mul_ps(_mm256_andnot_ps(sign, x), _mm256_set1_ps(SCALE));
+    let big = _mm256_cmp_ps(xs, lim, _CMP_GE_OQ);
+    let ok = _mm256_cmp_ps(xs, lim, _CMP_LT_OQ); // NaN/large -> index 0
+    let vi = _mm256_cvttps_epi32(_mm256_and_ps(ok, xs));
+    (xs, vi, big, neg)
+}
+
+/// Back half: r = i0 + d * frac (no FMA on x86: [`FMA_CONTRACT`] is false), big -> 1, sign handling.
+#[cfg(target_arch = "x86_64")]
+#[inline]
+#[target_feature(enable = "avx2")]
+unsafe fn finish8(i0: std::arch::x86_64::__m256, d: std::arch::x86_64::__m256, xs: std::arch::x86_64::__m256, vi: std::arch::x86_64::__m256i, big: std::arch::x86_64::__m256, neg: std::arch::x86_64::__m256, logistic: bool) -> std::arch::x86_64::__m256 {
+    use std::arch::x86_64::*;
+    let one = _mm256_set1_ps(1.0);
+    let frac = _mm256_sub_ps(xs, _mm256_cvtepi32_ps(vi));
+    const { assert!(!FMA_CONTRACT) }; // x86: Tesseract never contracts the interpolation
+    let r = _mm256_add_ps(i0, _mm256_mul_ps(d, frac));
+    let r = _mm256_blendv_ps(r, one, big);
+    let fl = if logistic { _mm256_sub_ps(one, r) } else { _mm256_xor_ps(r, _mm256_set1_ps(-0.0)) };
+    _mm256_blendv_ps(r, fl, neg)
+}
+
+/// Pair-table lookup (x86 port of the NEON [`lookup4p`] technique): one 8-byte load per element
+/// (`movsd` + `movhps`, two pairs per xmm), de-interleaved with `shufps` into i0 and d = i1 - i0.
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2")]
+unsafe fn apply_pair(tab: &[[f32; 2]; TABLE_SIZE], v: &mut [f32], logistic: bool) {
+    use std::arch::x86_64::*;
+    let tp = tab.as_ptr() as *const f64;
+    let n = v.len();
+    let p = v.as_mut_ptr();
+    let mut i = 0;
+    while i + 8 <= n {
+        unsafe {
+            let (xs, vi, big, neg) = prep8(_mm256_loadu_ps(p.add(i)));
+            // 0 <= index <= 4094; extracting via two 64-bit lanes per half is cheaper than a store + 8 loads
+            let lo = _mm256_castsi256_si128(vi);
+            let hi = _mm256_extracti128_si256::<1>(vi);
+            let (l0, l1) = (_mm_cvtsi128_si64(lo) as u64, _mm_extract_epi64::<1>(lo) as u64);
+            let (h0, h1) = (_mm_cvtsi128_si64(hi) as u64, _mm_extract_epi64::<1>(hi) as u64);
+            let ld = |a: u64, b: u64| -> __m128 {
+                let q = _mm_load_sd(tp.add((a & 0xffff_ffff) as usize));
+                _mm_castpd_ps(_mm_loadh_pd(q, tp.add((b) as usize)))
+            };
+            let q0 = ld(l0, l0 >> 32); // pairs of elements 0, 1
+            let q1 = ld(l1, l1 >> 32); // 2, 3
+            let q2 = ld(h0, h0 >> 32); // 4, 5
+            let q3 = ld(h1, h1 >> 32); // 6, 7
+            let a = _mm256_set_m128(q2, q0);
+            let b = _mm256_set_m128(q3, q1);
+            let i0 = _mm256_shuffle_ps::<0x88>(a, b);
+            let d = _mm256_shuffle_ps::<0xdd>(a, b);
+            _mm256_storeu_ps(p.add(i), finish8(i0, d, xs, vi, big, neg, logistic));
+        }
+        i += 8;
+    }
+    apply_scalar(&mut v[i..], logistic);
+}
+
+/// Pair-table lookup with two 4-lane 64-bit gathers (`vpgatherdq`): 8 gathered elements per 8 lanes
+/// instead of 16 for [`apply256`].
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2")]
+unsafe fn apply_gpair(tab: &[[f32; 2]; TABLE_SIZE], v: &mut [f32], logistic: bool) {
+    use std::arch::x86_64::*;
+    let tp = tab.as_ptr() as *const i64;
+    let n = v.len();
+    let p = v.as_mut_ptr();
+    let mut i = 0;
+    while i + 8 <= n {
+        unsafe {
+            let (xs, vi, big, neg) = prep8(_mm256_loadu_ps(p.add(i)));
+            let g0 = _mm256_castsi256_ps(_mm256_i32gather_epi64::<8>(tp, _mm256_castsi256_si128(vi))); // a b c d
+            let g1 = _mm256_castsi256_ps(_mm256_i32gather_epi64::<8>(tp, _mm256_extracti128_si256::<1>(vi))); // e f g h
+            // shufps per 128-bit lane: [a b e f | c d g h] -> 64-bit permute (0, 2, 1, 3)
+            let i0 = _mm256_shuffle_ps::<0x88>(g0, g1);
+            let d = _mm256_shuffle_ps::<0xdd>(g0, g1);
+            let i0 = _mm256_castpd_ps(_mm256_permute4x64_pd::<0xd8>(_mm256_castps_pd(i0)));
+            let d = _mm256_castpd_ps(_mm256_permute4x64_pd::<0xd8>(_mm256_castps_pd(d)));
+            _mm256_storeu_ps(p.add(i), finish8(i0, d, xs, vi, big, neg, logistic));
+        }
+        i += 8;
+    }
+    apply_scalar(&mut v[i..], logistic);
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2")]
+unsafe fn quantize_avx2(src: &[f32], dst: &mut [i8]) {
+    use std::arch::x86_64::*;
+    let mut i = 0;
+    let k127 = _mm256_set1_ps(127.0);
+    let half = _mm256_set1_ps(0.5);
+    let sign = _mm256_set1_ps(-0.0);
+    let big = _mm256_set1_ps(1.0e9);
+    let lo = _mm256_set1_epi32(-127);
+    let hi = _mm256_set1_epi32(127);
+    while i + 8 <= src.len() {
+        unsafe {
+            let a = _mm256_mul_ps(_mm256_loadu_ps(src.as_ptr().add(i)), k127);
+            let neg = _mm256_cmp_ps(a, _mm256_setzero_ps(), _CMP_LT_OQ);
+            let ab = _mm256_andnot_ps(sign, a);
+            // NaN -> 0 (scalar `NaN as i32 == 0`); min(v, big) would turn a NaN into 1e9.
+            let ord = _mm256_cmp_ps(a, a, _CMP_ORD_Q);
+            let v = _mm256_and_ps(_mm256_min_ps(_mm256_add_ps(ab, half), big), ord);
+            let t = _mm256_cvttps_epi32(v);
+            let t = _mm256_blendv_epi8(t, _mm256_sub_epi32(_mm256_setzero_si256(), t), _mm256_castps_si256(neg));
+            let t = _mm256_max_epi32(_mm256_min_epi32(t, hi), lo);
+            // 8 x i32 -> 8 x i8
+            let p16 = _mm_packs_epi32(_mm256_castsi256_si128(t), _mm256_extracti128_si256(t, 1));
+            let p8 = _mm_packs_epi16(p16, p16);
+            _mm_storel_epi64(dst.as_mut_ptr().add(i) as *mut __m128i, p8);
+        }
+        i += 8;
+    }
+    for k in i..src.len() {
+        dst[k] = quantize(src[k]);
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+
+/// NetworkIO int write: q = clamp(IntCastRounded(x*127f), ±127), vectorized.
+pub fn quantize_slice(src: &[f32], dst: &mut [i8]) {
+    assert_eq!(src.len(), dst.len());
+    #[cfg(target_arch = "x86_64")]
+    if crate::gemm::isa() != crate::gemm::Isa::Scalar {
+        // isa() != Scalar => avx2 available
+        unsafe { quantize_avx2(src, dst) };
+        return;
+    }
+    #[cfg(target_arch = "aarch64")]
+    if crate::gemm::isa() != crate::gemm::Isa::Scalar {
+        unsafe { quantize_neon(src, dst) };
+        return;
+    }
+    for k in 0..src.len() {
+        dst[k] = quantize(src[k]);
+    }
+}
+
+/// helpers.h IntCastRounded(float)
+#[inline(always)]
+pub fn round_f32(x: f32) -> i32 {
+    if x >= 0.0 { (x + 0.5) as i32 } else { -((-x + 0.5) as i32) }
+}
+/// helpers.h IntCastRounded(double)
+#[inline(always)]
+pub fn round_f64(x: f64) -> i32 {
+    if x >= 0.0 { (x + 0.5) as i32 } else { -((-x + 0.5) as i32) }
+}
+
+/// NetworkIO::WriteTimeStepPart int mode: float -> int8
+#[inline(always)]
+pub fn quantize(x: f32) -> i8 {
+    round_f32(x * 127.0).clamp(-127, 127) as i8
+}
+
+/// functions.h `SoftmaxInPlace<float>`
+pub fn softmax_inplace(v: &mut [f32]) {
+    if v.is_empty() {
+        return;
+    }
+    let mut max = v[0];
+    for &x in &v[1..] {
+        if x > max {
+            max = x;
+        }
+    }
+    let mut total = 0.0f32;
+    for x in v.iter_mut() {
+        let p = (*x - max).clamp(-86.0, 0.0).exp();
+        total += p;
+        *x = p;
+    }
+    if total > 0.0 {
+        for x in v.iter_mut() {
+            *x /= total;
+        }
+    }
+}
+
+/// helpers.h TRand (LCG)
+pub struct TRand {
+    seed: u64,
+}
+impl TRand {
+    pub fn new(seed: u64) -> Self {
+        Self { seed }
+    }
+    pub fn int_rand(&mut self) -> i32 {
+        self.seed = self.seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        (self.seed >> 33) as i32
+    }
+    pub fn signed_rand(&mut self, range: f64) -> f64 {
+        range * 2.0 * self.int_rand() as f64 / i32::MAX as f64 - range
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn inputs() -> Vec<f32> {
+        let mut v = vec![
+            0.0, -0.0, 1.0, -1.0, 0.5, -0.5, 1e-45, -1e-45, 1e-30, -1e-30,
+            15.99, -15.99, 15.996, -15.996, 4095.0 / 256.0, -4095.0 / 256.0, 4094.0 / 256.0, 4094.999 / 256.0,
+            4096.0 / 256.0, 16.0, -16.0, 16.01, 100.0, -100.0, 1e10, -1e10, 3.4e38, -3.4e38,
+            f32::INFINITY, f32::NEG_INFINITY, f32::MAX, f32::MIN, f32::MIN_POSITIVE,
+            f32::NAN, -f32::NAN, f32::from_bits(0x7fc0_1234), f32::from_bits(0xffa0_0001),
+        ];
+        // the edge and middle of every table cell
+        for i in 0..4097 {
+            let x = i as f32 / 256.0;
+            v.extend([x, -x, x + 0.5 / 256.0, -(x + 0.5 / 256.0), f32::from_bits(x.to_bits().wrapping_sub(1))]);
+        }
+        let mut s = 0x1234_5678u32;
+        for _ in 0..20000 {
+            s ^= s << 13;
+            s ^= s >> 17;
+            s ^= s << 5;
+            v.push((s as f32 / u32::MAX as f32) * 40.0 - 20.0);
+        }
+        v
+    }
+
+    fn same(a: f32, b: f32) -> bool {
+        // aarch64: bit-exact including the NaN payload; on x86 |x| can clear the sign bit of a NaN -> NaN-ness suffices
+        a.to_bits() == b.to_bits() || (!cfg!(target_arch = "aarch64") && a.is_nan() && b.is_nan())
+    }
+
+    #[test]
+    fn slices_match_scalar_bitwise() {
+        let v = inputs();
+        // for all tail lengths (vector + scalar tail)
+        for len in (0..40).chain([v.len()]) {
+            for off in [0usize, 1, 3] {
+                if off + len > v.len() {
+                    continue;
+                }
+                let src = &v[off..off + len];
+                // the default (tanh_slice/logistic_slice) and every implementation this CPU can run
+                for imp in [None, Some(ActImpl::Scalar), Some(ActImpl::Gather), Some(ActImpl::Gather512), Some(ActImpl::Hybrid), Some(ActImpl::Pair), Some(ActImpl::GatherPair)] {
+                    if imp.is_some_and(|i| !i.available()) {
+                        continue;
+                    }
+                    let mut t = src.to_vec();
+                    let mut l = src.to_vec();
+                    match imp {
+                        None => {
+                            tanh_slice(&mut t);
+                            logistic_slice(&mut l);
+                        }
+                        Some(i) => {
+                            apply_with(i, &mut t, false);
+                            apply_with(i, &mut l, true);
+                        }
+                    }
+                    for i in 0..len {
+                        assert!(same(t[i], tanh(src[i])), "{imp:?} tanh({:e} / {:#x}) = {:#x} != {:#x}", src[i], src[i].to_bits(), t[i].to_bits(), tanh(src[i]).to_bits());
+                        assert!(same(l[i], logistic(src[i])), "{imp:?} logistic({:e}) = {:#x} != {:#x}", src[i], l[i].to_bits(), logistic(src[i]).to_bits());
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn scalar_semantics() {
+        assert_eq!(tanh(0.0), TANH[0]);
+        assert_eq!(tanh(100.0), 1.0);
+        assert_eq!(tanh(-100.0), -1.0);
+        assert_eq!(logistic(-100.0), 0.0);
+        assert_eq!(tanh(f32::INFINITY), 1.0);
+        assert!(tanh(f32::NAN).is_nan() && logistic(f32::NAN).is_nan());
+        // table boundary: index = 4094 is the last valid cell, 4095 -> 1
+        assert_eq!(tanh(4095.0 / 256.0), 1.0);
+        assert_eq!(logistic(4094.0 / 256.0), LOGISTIC[4094]);
+        assert_eq!(logistic(-4094.0 / 256.0), 1.0 - LOGISTIC[4094]);
+    }
+
+    #[test]
+    fn interp_contraction_matches_platform() {
+        // on aarch64 Tesseract uses fmadd: an example where the contracted and split results differ
+        let (i0, i1, f) = (0.1f32, 0.7f32, 1.0f32 / 3.0);
+        let fused = (i1 - i0).mul_add(f, i0);
+        let split = i0 + (i1 - i0) * f;
+        let want = if FMA_CONTRACT { fused } else { split };
+        assert_eq!(interp(i0, i1, f).to_bits(), want.to_bits());
+        assert_eq!(mul_acc(i0, i1 - i0, f).to_bits(), want.to_bits());
+    }
+
+    #[test]
+    fn fusion_policy() {
+        use Site::*;
+        let all = [ActInterp, LstmCellAcc, WordConfidence, ChoiceConfidence, NeonDotTail4, NeonDotTail, DotGeneric, X86DotTail, LlsqAdd, LlsqRemove, Contract];
+        let got: Vec<bool> = all.iter().map(|&s| fused(s)).collect();
+        let want: Vec<bool> = if cfg!(all(target_arch = "aarch64", target_vendor = "apple")) {
+            vec![true, true, true, true, false, true, true, false, true, false, true]
+        } else if cfg!(all(target_arch = "aarch64", target_os = "linux", target_env = "gnu")) {
+            vec![true, true, true, true, true, true, true, false, false, true, true]
+        } else if cfg!(all(target_arch = "x86_64", not(target_env = "msvc"))) {
+            vec![false, false, false, false, false, false, false, true, false, false, false]
+        } else {
+            return;
+        };
+        assert_eq!(got, want);
+        assert_eq!(FMA_CONTRACT, fused(ActInterp));
+        let (a, b, c) = (0.1f32, 0.7f32, 1.0f32 / 3.0);
+        for s in all {
+            let want = if fused(s) { b.mul_add(c, a) } else { a + b * c };
+            assert_eq!(mul_add_at(s, a, b, c).to_bits(), want.to_bits(), "{s:?}");
+        }
+    }
+
+    #[test]
+    fn quantize_slice_matches_scalar() {
+        let mut v = inputs();
+        // rounding boundaries: around x*127 = n + 0.5
+        for n in -130..130 {
+            let x = (n as f32 + 0.5) / 127.0;
+            v.extend([x, f32::from_bits(x.to_bits() + 1), f32::from_bits(x.to_bits().wrapping_sub(1)), n as f32 / 127.0]);
+        }
+        for len in (0..40).chain([v.len()]) {
+            let src = &v[..len];
+            let mut d = vec![0x55i8; len];
+            quantize_slice(src, &mut d);
+            for i in 0..len {
+                assert_eq!(d[i], quantize(src[i]), "quantize({:e})", src[i]);
+            }
+        }
+        assert_eq!(quantize(f32::NAN), 0);
+        assert_eq!(quantize(1e30), 127);
+        assert_eq!(quantize(-1e30), -127);
+        assert_eq!(quantize(-0.0), 0);
+    }
+}

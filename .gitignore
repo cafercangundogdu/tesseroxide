@@ -1,0 +1,9 @@
+target/
+.references/
+# Local verification environment (harness/README.md): Tesseract build, models, dumps, Python venv
+/ref/
+/.venv/
+/.pipcache/
+# Python bytecode (a tracked .pyc leftover was cleaned up)
+__pycache__/
+*.pyc

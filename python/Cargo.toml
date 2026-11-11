@@ -1,0 +1,22 @@
+[package]
+name = "tesseroxide-python"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+description = "Python bindings (PyO3) for tesseroxide with a pytesseract-like API"
+license = "Apache-2.0"
+repository = "https://github.com/cafercangundogdu/tesseroxide"
+readme = "README.md"
+publish = false
+
+[lib]
+name = "_native"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+tesseroxide = { path = ".." }
+pyo3 = "0.29"
+
+[features]
+# maturin enables this feature (pyproject.toml); `cargo test` links against libpython.
+extension-module = ["pyo3/extension-module"]

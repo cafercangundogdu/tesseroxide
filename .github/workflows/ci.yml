@@ -1,0 +1,290 @@
+# tesseroxide CI (roadmap 1.1)
+#
+# test       : build + unit tests + clippy on every platform + std::sort bit-exactness with the
+#              platform C++ library (docker/cxxsort_ref.cpp). On x86 runners AVX2/AVX-512
+#              kernels run on real hardware (depending on the runner's CPU).
+# x86-sde    : with Intel SDE, AVX-512 VNNI (Sapphire Rapids), AVX-VNNI (Alder Lake) and AVX2 (Haswell)
+#              emulates the CPUs and exercises all x86 kernels (int8 + f32 DotProduct variants).
+# reference  : Tesseract 5.5.4 + Leptonica 1.87.0 built FROM SOURCE with default flags on that platform
+#              (docker/build_tesseract.sh; cached) -> reference dumps -> with TESSEROXIDE_FLOAT_TOL=0
+#              TESSEROXIDE_REF tests, PSM 13 corpus text, PSM 7 crop boxes, page end-to-end (PSM 3/4/6/11,
+#              txt/tsv/hocr/box byte by byte) and CLI comparison (docker/ref_suite.sh). OSD, io, langqa and layer
+#              tests need local ref/ assets; skipped in CI (they run locally in Docker).
+#
+# On push/PR all jobs run. On manual trigger only the requested runners are selected (no need to wait
+# for the 12-job matrix) — e.g. to verify only the Windows test:
+#   gh workflow run ci.yml -f platforms=windows-latest      # test only (windows-latest)
+#   gh workflow run ci.yml -f platforms="macos-15 ubuntu-24.04-arm"
+#   gh workflow run ci.yml -f platforms=all -f sde=1        # everything + Intel SDE
+#   gh workflow run ci.yml -f platforms=windows-mingw       # only the experimental MinGW reference job
+# Speed claim measurement is in the separate, manual-only bench.yml job (does not run on push).
+name: ci
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      platforms:
+        description: "Runners to run (space-separated) or all: ubuntu-latest ubuntu-24.04-arm macos-14 macos-15 windows-latest windows-mingw"
+        default: "all"
+        required: true
+      sde:
+        description: "Also run Intel SDE jobs (1/0)"
+        default: "0"
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_VERSION: "1.94.0"
+  TESS_VERSION: "5.5.4"
+  LEPT_VERSION: "1.87.0"
+  OPJ_VERSION: "2.5.4"
+
+jobs:
+  # Computes which jobs run on a manual trigger (on push/PR: all of them).
+  plan:
+    name: plan
+    runs-on: ubuntu-latest
+    outputs:
+      test: ${{ steps.p.outputs.test }}
+      test_run: ${{ steps.p.outputs.test_run }}
+      reference: ${{ steps.p.outputs.reference }}
+      reference_run: ${{ steps.p.outputs.reference_run }}
+      sde: ${{ steps.p.outputs.sde }}
+      windows_mingw: ${{ steps.p.outputs.windows_mingw }}
+    steps:
+      - id: p
+        env:
+          SEL: ${{ github.event_name == 'workflow_dispatch' && inputs.platforms || 'all' }}
+          SDE: ${{ github.event_name == 'workflow_dispatch' && inputs.sde || '1' }}
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os
+          sel = os.environ["SEL"].replace(",", " ").split() or ["all"]
+          every = "all" in sel
+          test_all = [("ubuntu-latest", "linux-x86_64"), ("ubuntu-24.04-arm", "linux-arm64"),
+                      ("macos-14", "macos-14"), ("macos-15", "macos-15"), ("windows-latest", "windows-x86_64")]
+          ref_all = [("ubuntu-latest", "linux-x86_64"), ("ubuntu-24.04-arm", "linux-arm64"),
+                     ("macos-15", "macos-arm64")]
+          test = [{"os": o, "plat": p} for o, p in test_all if every or o in sel]
+          ref = [{"os": o, "plat": p} for o, p in ref_all if every or o in sel]
+          print("test=" + json.dumps({"include": test}))
+          print("test_run=" + ("true" if test else "false"))
+          print("reference=" + json.dumps({"include": ref}))
+          print("reference_run=" + ("true" if ref else "false"))
+          print("sde=" + ("true" if (every or os.environ.get("SDE") == "1") else "false"))
+          print("windows_mingw=" + ("true" if (every or "windows-mingw" in sel) else "false"))
+          PY
+
+  test:
+    name: test (${{ matrix.os }})
+    needs: plan
+    if: needs.plan.outputs.test_run == 'true'
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.test) }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: CPU
+        shell: bash
+        run: |
+          case "$RUNNER_OS" in
+            Linux) grep -m1 "model name" /proc/cpuinfo || true; grep -m1 -o -w -E "avx2|avx512f|avx512_vnni|avx_vnni|asimddp|i8mm" /proc/cpuinfo | sort -u | tr '\n' ' ' || true;;
+            macOS) sysctl -n machdep.cpu.brand_string;;
+            Windows) echo "$PROCESSOR_IDENTIFIER";;
+          esac
+      - run: cargo build --release --all-targets --features dev-tools
+      - run: cargo test --release
+      - run: cargo clippy --release --all-targets --features dev-tools
+      - name: std::sort bit-exactness (libc++ / libstdc++)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          c++ -O2 -std=c++17 docker/cxxsort_ref.cpp -o cxxsort_ref
+          ./cxxsort_ref > cxxsort_ref.txt
+          TESSEROXIDE_CXXSORT_REF=$PWD/cxxsort_ref.txt cargo test --release --lib cxxsort -- --nocapture
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: runner.os == 'Windows'
+      - name: std::sort bit-exactness (MSVC STL)
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          cl /nologo /O2 /EHsc /std:c++17 docker\cxxsort_ref.cpp /Fe:cxxsort_ref.exe || exit /b 1
+          cxxsort_ref.exe > cxxsort_ref.txt || exit /b 1
+          set TESSEROXIDE_CXXSORT_REF=%CD%\cxxsort_ref.txt
+          cargo test --release --lib cxxsort -- --nocapture
+
+  x86-sde:
+    name: x86 SDE (${{ matrix.cpu }})
+    needs: plan
+    if: needs.plan.outputs.sde == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # spr: AVX-512F/BW/VNNI + AVX-VNNI, adl: AVX2 + AVX-VNNI (no AVX-512), hsw: AVX2 + FMA
+        cpu: [spr, adl, hsw]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+      - uses: Swatinem/rust-cache@v2
+      - name: Intel SDE
+        run: |
+          curl -fsSL --retry 3 -o sde.tar.xz https://downloadmirror.intel.com/843185/sde-external-9.48.0-2024-11-25-lin.tar.xz
+          mkdir -p "$RUNNER_TEMP/sde" && tar -xJf sde.tar.xz -C "$RUNNER_TEMP/sde" --strip-components=1
+          echo "SDE=$RUNNER_TEMP/sde/sde64" >> "$GITHUB_ENV"
+      - name: unit tests under SDE
+        run: |
+          cargo test --release --lib --no-run
+          export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="$SDE -${{ matrix.cpu }} --"
+          cargo test --release --lib -- --nocapture gemm act cxxsort
+
+  reference:
+    name: reference (${{ matrix.plat }})
+    needs: plan
+    if: needs.plan.outputs.reference_run == 'true'
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.reference) }}
+    runs-on: ${{ matrix.os }}
+    env:
+      PLAT: ${{ matrix.plat }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Environment
+        run: |
+          echo "TESS_ROOT=$RUNNER_TEMP/tess" >> "$GITHUB_ENV"
+          echo "REF=$RUNNER_TEMP/ref" >> "$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+      - uses: Swatinem/rust-cache@v2
+      - name: Dependencies (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake pkg-config libpng-dev libjpeg-dev libtiff-dev \
+            zlib1g-dev libwebp-dev libopenjp2-7-dev libgif-dev libarchive-dev libcurl4-openssl-dev \
+            python3-pil python3-numpy fonts-dejavu-core
+          # Distro default: GCC + libstdc++ (the harness tools also use g++)
+          echo "CXX=g++" >> "$GITHUB_ENV"
+      - name: Dependencies (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          brew install libpng jpeg-turbo libtiff webp openjpeg giflib pkgconf || true
+          python3 -m pip install --break-system-packages pillow numpy
+          xcodebuild -version; c++ --version
+      - name: Tesseract cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/tess
+          key: tess-${{ matrix.os }}-${{ matrix.plat }}-${{ env.TESS_VERSION }}-${{ env.LEPT_VERSION }}-${{ env.OPJ_VERSION }}-${{ hashFiles('docker/build_tesseract.sh') }}
+      - name: Leptonica + Tesseract (from source, default flags)
+        run: |
+          # Linux: OpenJPEG from source with distro flags (macOS: Homebrew openjpeg)
+          if [ "$RUNNER_OS" = Linux ]; then export OPJ_VERSION; fi
+          JOBS=4 bash docker/build_tesseract.sh "$TESS_ROOT"
+          PC=$(dirname "$(find "$TESS_ROOT/lept" -name lept.pc | head -1)")
+          {
+            echo "PKG_CONFIG_PATH=$PC"
+            echo "LD_LIBRARY_PATH=$(dirname "$PC")"
+            echo "DYLD_LIBRARY_PATH=$(dirname "$PC")"
+            echo "TESS_SRC=$TESS_ROOT/tesseract"
+            echo "TESS_BUILD=$TESS_ROOT/tess-build"
+          } >> "$GITHUB_ENV"
+      - name: Model cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/ref/tessdata
+          key: tessdata-fast-best-eng-tur-v1
+      - name: Models and test data
+        run: |
+          bash scripts/fetch_models.sh "$REF/tessdata"
+          [ -s "$REF/tessdata/fast/osd.traineddata" ] || curl -fsSL --retry 3 -o "$REF/tessdata/fast/osd.traineddata" \
+            https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/osd.traineddata
+          python3 harness/gen.py "$REF/data"
+          python3 harness/gen_tests.py "$REF/data"
+      - name: Reference suite (dumps + TESSEROXIDE_REF tests + corpus + crop boxes)
+        run: bash docker/ref_suite.sh tools dumps expect test corpus crop page cli
+      - name: Summary
+        if: always()
+        run: |
+          cat "$REF/dumps-$PLAT/suite.tsv" || true
+          cat "$REF/dumps-$PLAT/summary.tsv" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reference-${{ matrix.plat }}
+          path: |
+            ${{ runner.temp }}/ref/dumps-${{ matrix.plat }}/*.tsv
+            ${{ runner.temp }}/ref/dumps-${{ matrix.plat }}/*.log
+            ${{ runner.temp }}/ref/dumps-${{ matrix.plat }}/crop-*/*.txt
+            ${{ runner.temp }}/ref/dumps-${{ matrix.plat }}/corpus/*.txt
+
+  # Windows: Tesseract's common Windows builds (UB Mannheim) are made with MinGW-w64 GCC + libstdc++;
+  # tesseroxide is built with the same toolchain (x86_64-pc-windows-gnu) -> Cxx::Gcc + Stl::Libstdcxx.
+  # There is no reference against an MSVC (vcpkg) build yet (Stl::Msvc is only checked in the test job).
+  reference-windows-mingw:
+    name: reference (windows-x86_64-mingw, experimental)
+    needs: plan
+    if: needs.plan.outputs.windows_mingw == 'true'
+    runs-on: windows-latest
+    continue-on-error: true
+    defaults:
+      run:
+        shell: msys2 {0}
+    env:
+      PLAT: windows-x86_64-mingw
+      CMAKE_GENERATOR: MSYS Makefiles
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            git make curl unzip
+            mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-libpng mingw-w64-ucrt-x86_64-libjpeg-turbo mingw-w64-ucrt-x86_64-libtiff
+            mingw-w64-ucrt-x86_64-libwebp mingw-w64-ucrt-x86_64-openjpeg2 mingw-w64-ucrt-x86_64-giflib
+            mingw-w64-ucrt-x86_64-zlib mingw-w64-ucrt-x86_64-python-pillow mingw-w64-ucrt-x86_64-python-numpy
+            mingw-w64-ucrt-x86_64-rust
+      - name: Environment
+        run: |
+          T=$(cygpath -u "$RUNNER_TEMP")
+          { echo "TESS_ROOT=$T/tess"; echo "REF=$T/ref"; echo "CXX=g++"; } >> "$GITHUB_ENV"
+          rustc -vV; g++ --version | head -1
+      - name: Tesseract cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/tess
+          key: tess-windows-mingw-${{ env.TESS_VERSION }}-${{ env.LEPT_VERSION }}-${{ hashFiles('docker/build_tesseract.sh') }}
+      - name: Leptonica + Tesseract (MinGW GCC, from source)
+        run: |
+          TESS_CMAKE_EXTRA="-DDISABLE_ARCHIVE=ON -DDISABLE_CURL=ON" JOBS=4 bash docker/build_tesseract.sh "$TESS_ROOT"
+          PC=$(dirname "$(find "$TESS_ROOT/lept" -name lept.pc | head -1)")
+          { echo "PKG_CONFIG_PATH=$PC"; echo "TESS_SRC=$TESS_ROOT/tesseract"; echo "TESS_BUILD=$TESS_ROOT/tess-build"; } >> "$GITHUB_ENV"
+      - name: Models, fonts and test data
+        run: |
+          bash scripts/fetch_models.sh "$REF/tessdata"
+          curl -fsSL --retry 3 -o dejavu.zip https://github.com/dejavu-fonts/dejavu-fonts/releases/download/version_2_37/dejavu-fonts-ttf-2.37.zip
+          unzip -q -o dejavu.zip -d "$REF/fonts"
+          TESSEROXIDE_FONT_DIR=$(find "$REF/fonts" -type d -name ttf | head -1)
+          export TESSEROXIDE_FONT_DIR
+          python3 harness/gen.py "$REF/data"
+          python3 harness/gen_tests.py "$REF/data"
+      - name: Reference suite
+        run: |
+          export PATH="$TESS_ROOT/lept/bin:$PATH"   # leptonica DLL'i
+          bash docker/ref_suite.sh tools dumps test corpus crop
+      - name: Summary
+        if: always()
+        run: cat "$REF/dumps-$PLAT/suite.tsv" "$REF/dumps-$PLAT/summary.tsv" || true

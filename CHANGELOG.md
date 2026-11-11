@@ -1,0 +1,117 @@
+# Changelog
+
+All notable changes to this project are documented in this file. The format is based on
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project adheres to
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html) (0.x: a minor release may break the API).
+Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/).
+
+The crate, the C library and the Python wheel share one version number.
+
+## [Unreleased]
+
+First public release, planned as 0.1.0. Compatibility target: Tesseract 5.5.4 with Leptonica 1.87
+(LSTM engine). "Identical" below means compared byte by byte (outputs) or bit by bit (pixels, network values)
+against those libraries on the reference sets recorded in `roadmap.md` (most of them recorded against
+Tesseract 5.5.3; the 5.5.4 changes are listed under "Changed" and in `docs/upstream-5.5.4.md`).
+
+### Added
+
+#### Recognition (LSTM)
+- Reads Tesseract `.traineddata` files directly: network, unicharset (also embedded), recoder, dawgs and the
+  model's config; all 321 models of tessdata_fast and tessdata_best load.
+- Full LSTM network forward pass (convolve, fully connected, maxpool, LSTM incl. 2D/softmax/encoded variants,
+  reversed, parallel, reconfig), bit-exact with Tesseract for int8 (fast) models; for float (best) models
+  bit-exact on arm64 and within 3e-6 on x86-64 (text identical).
+- Beam search with dictionaries (`RecodeBeamSearch`, user words and patterns), `lstm_choice_mode`, word
+  confidences, inverted-line retry, multilingual recognition (`-l eng+tur`) with Tesseract's per-word language
+  choice, embedded sub-languages, RTL/bidirectional text order.
+- Runtime-selected int8/f32 kernels: NEON (sdot, i8mm), AVX2, AVX-VNNI, AVX-512 VNNI and scalar; x86 float
+  accumulation order and dot-product tails per compiler and optimization level of the Tesseract build being
+  matched; `std::sort` order of libc++, libstdc++ and MSVC STL.
+- Batched recognition of several lines in one GEMM.
+
+#### Page analysis
+- Binarization: Tesseract Otsu, Leptonica Otsu and Sauvola (`thresholding_method` 0/1/2).
+- Layout analysis for all page segmentation modes 0–13 (column/tab finding, tables, images, text lines,
+  baselines, fixed-pitch detection, word spacing, paragraphs, CJK and Devanagari specifics), parallel and with a
+  result independent of the thread count.
+- Orientation and script detection (PSM 0, 1, 12) through a port of the legacy classifier's OSD subset and
+  `osd.traineddata`.
+- Result hierarchy with Tesseract's page/result iterators (block → paragraph → line → word → symbol).
+- UNLV zone files (`.uzn`): with an input name set, every PSM except 1–3 recognizes the zones listed in
+  `<image name>.uzn` instead of finding blocks, with Tesseract's `UZN file ... loaded.` message (CLI, `TessApi`,
+  batch APIs; library users set `PageOptions::input_name`). A zone past the right/top image edge is an error
+  where Tesseract aborts; zone pixels below the image or above its first row read as white.
+
+#### Input and output
+- Image readers pixel-identical to Leptonica `pixRead` with Tesseract's `SetImage` conversions: PNG, JPEG
+  (sequential/progressive, Huffman/arithmetic, lossless; ported from libjpeg-turbo), TIFF (multi-page, BigTIFF;
+  LZW, Deflate, PackBits, CCITT G3/G4, JPEG, ZSTD, LZMA; libtiff semantics), BMP, PNM, GIF, WebP and
+  JPEG 2000 (ported from OpenJPEG, including HTJ2K).
+- Renderers identical to Tesseract: txt, TSV, hOCR, ALTO, PAGE XML, box, lstmbox, wordstrbox and searchable
+  PDF (with ports of zlib deflate, the libjpeg-turbo encoder and a G4 encoder for identical PDF streams; PDF
+  with the exception under "Known limitations").
+- 633 Tesseract parameters (`-c name=value`, config files, `--print-parameters`).
+
+#### Interfaces
+- `tesseroxide` command line, also installed as `tox`: Tesseract-compatible arguments, output files, messages
+  and exit codes; pytesseract's own test suite passes.
+- `--jobs N|auto` (`TESSEROXIDE_JOBS`) page-parallel batch mode for multi-page TIFFs and image lists with
+  output identical to sequential runs; `--threads N` for in-page threads.
+- Rust library: `Engine`/`Session` line API, `Engine::recognize_page(s)`, `MultiEngine`, and the
+  Tesseract-style `compat::TessApi`.
+- C ABI `libtesseroxide_c` with a `capi.h` source-compatible with Tesseract's (124 of its 140 functions) and
+  a runtime bridge for Leptonica `Pix*` inputs.
+- Python binding (PyO3) with a pytesseract-like API, batch recognition and the GIL released during work.
+- Tessdata discovery following Tesseract's rules plus the common package directories; models are not bundled.
+
+#### Project
+- Reference harness, comparison tools (`--features dev-tools`), fuzz targets, PGO build scripts, CI and
+  benchmark workflows.
+- `NOTICE` with the attributions of all ported code (Tesseract, Leptonica, libjpeg-turbo/IJG, libtiff, zlib,
+  OpenJPEG, C++ standard library algorithms); `THIRD-PARTY-LICENSES` with the license texts of the statically
+  linked Rust crates, generated by `scripts/third_party_licenses.py` and shipped in the wheel and release
+  archives.
+
+### Changed
+- Compatibility target moved from Tesseract 5.5.3 to 5.5.4 (`docs/upstream-5.5.4.md` audits every upstream
+  change); `--version` and `TessVersion()` report `5.5.4-tesseroxide-<version>`, and `--version` lists the
+  compiled-in image codecs instead of only the PNG crate.
+- ALTO: word confidence `WC` printed as `confidence / 100` with two decimals as in 5.5.4 (`0.05`, `1.00`; was `0.5`, `0.100`).
+- Paragraph bounding boxes (TSV level 3, hOCR `ocr_par`, ALTO `TextBlock`) are the union of the paragraph's
+  full row boxes, as in 5.5.4.
+- ALTO `<fileName>` and PAGE XML `imageFilename` / `externalRef` escape the input name (`&`, `<`, `>`, quotes).
+- Two parameters added by 5.5.4: `chop_max_seam_evals`, `chop_max_seam_evals_pass` (`--print-parameters`
+  identical, 633 parameters).
+- Malformed models are rejected with Tesseract 5.5.4's messages (`Error: Failed to load the LSTM model from
+  <path>`, `Failed loading language '<lang>'` and the specific unicharset/recoder/network checks, invalid
+  inttemp counts in `osd.traineddata`) instead of tesseroxide's own error lines.
+- Paragraph iteration (`RestartParagraph`, paragraph direction at the paragraph start) follows 5.5.4.
+- The reference builds (`docker/build_tesseract.sh`, CI) build Tesseract 5.5.4.
+
+### Fixed
+- Searchable PDF: 1 bpp pages whose CCITT G4 data has an odd length now include the alignment byte libtiff
+  adds, so the PDF is byte-identical to Tesseract's (76/76 over the 38 Tesseract test images x PSM 3/6; was
+  42/76).
+- `--psm 2` behaves as in Tesseract 5.5.4: prints the page orientation to stderr, writes no output files and
+  exits 0 (2 for unreadable images); with `-c tessedit_pageseg_mode=2` the page is recognized normally.
+- `--psm 9` removes the circle around the word before segmentation, as Tesseract does.
+- A unicharset line with garbage after the properties number loads as in Tesseract (160/160 random model
+  mutations now behave identically).
+- In-memory model loading (`Init` with data, C API `TessBaseAPIInit5`) prints Tesseract 5.5.4's error lines;
+  `TessBaseAPIInit5` honours its engine-mode argument.
+
+### Security
+- `ruzstd` raised to 0.9.1 (RUSTSEC-2026-0344: a small ZSTD-compressed TIFF strip could expand to gigabytes
+  in one block); regression test added.
+
+### Known limitations
+- No legacy OCR engine (OEM 0/2 fall back to LSTM; only the OSD subset of the legacy classifier is ported) and
+  no training tools.
+- C ABI: no layout-only `AnalyseLayout`, no functions returning Leptonica `Boxa`/`Pixa`/`Pix`, no UNLV
+  output, monitor cancel/deadline accepted but not acted on.
+- 16 bpp images are thresholded from the high byte only (Tesseract uses two 8-bit channels); ordinary 16-bit
+  scans give identical results, a file whose high bytes are all zero does not.
+- `tessedit_write_images` is not implemented.
+
+[Unreleased]: https://github.com/cafercangundogdu/tesseroxide/commits/main

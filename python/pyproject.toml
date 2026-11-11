@@ -1,0 +1,32 @@
+[build-system]
+requires = ["maturin>=1.16,<2"]
+build-backend = "maturin"
+
+[project]
+name = "tesseroxide"
+version = "0.1.0"
+description = "Tesseract-compatible OCR (pure Rust LSTM engine) with a pytesseract-like API"
+readme = "README.md"
+requires-python = ">=3.9"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE", "THIRD-PARTY-LICENSES"]
+keywords = ["ocr", "tesseract", "pytesseract"]
+classifiers = [
+    "Programming Language :: Rust",
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering :: Image Recognition",
+]
+
+[project.urls]
+Homepage = "https://github.com/cafercangundogdu/tesseroxide"
+Source = "https://github.com/cafercangundogdu/tesseroxide"
+Issues = "https://github.com/cafercangundogdu/tesseroxide/issues"
+Changelog = "https://github.com/cafercangundogdu/tesseroxide/blob/main/CHANGELOG.md"
+
+[project.optional-dependencies]
+pil = ["pillow"]
+numpy = ["numpy"]
+
+[tool.maturin]
+module-name = "tesseroxide._native"
+features = ["extension-module"]

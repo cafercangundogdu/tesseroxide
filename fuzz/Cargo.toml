@@ -1,0 +1,83 @@
+[package]
+name = "tesseroxide-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+tesseroxide = { path = ".." }
+
+# Keep out of the main crate's workspace (build nightly + sanitizer flags separately).
+[workspace]
+members = ["."]
+
+[profile.release]
+debug = 1
+opt-level = 3
+
+[[bin]]
+name = "traineddata"
+path = "fuzz_targets/traineddata.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "png"
+path = "fuzz_targets/png.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "line"
+path = "fuzz_targets/line.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "dawg"
+path = "fuzz_targets/dawg.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "unicharset"
+path = "fuzz_targets/unicharset.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "userdicts"
+path = "fuzz_targets/userdicts.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "jp2"
+path = "fuzz_targets/jp2.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "tiff"
+path = "fuzz_targets/tiff.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "jpeg"
+path = "fuzz_targets/jpeg.rs"
+test = false
+doc = false
+bench = false

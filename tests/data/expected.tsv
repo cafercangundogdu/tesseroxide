@@ -1,0 +1,23 @@
+# file	language	expected text: Tesseract 5.5.3 PSM 13, unchanged in 5.5.4 (tessdata_fast = Homebrew eng/tur), whitespace collapsed
+eng000.png	eng	12:45 balance 12:45 98.6% note) due
+eng001.png	eng	USD 2026 info@example.com over fox due
+eng002.png	eng	(see 2026 USD over 2026 the #4521 account
+eng003.png	eng	amount due January #4521 lazy account
+eng004.png	eng	USD invoice payment balance 98.6% #4521.
+eng005.png	eng	total the brown January note) fox number _
+sc02.png	eng	Scale 1234 ¢@1s
+sc03.png	eng	Scale 1234 ¢gis
+sc04.png	eng	Scale 1234 ¢gis
+sc07.png	eng	Scale 1234 ¢gis
+tur000.png	tur	© müşteri ığdır KDV ığdır tutarı TL öğrendi
+tur001.png	tur	- 9618 TL öğrenci öğrenci
+tur002.png	tur	şirketi 1.234,56 İzmir 418 ığdır.
+tur003.png	tur	— toplam ığdır ödeme dairesi 45/B şeker vergi
+tur004.png	tur	“İstanbul dairesi No:
+tur005.png	tur	KDV numarası İstanbul öğrenci Şubat müşteri toplam öğrenci
+hard00.png	tur	numarası 1.234,56 toplam tutarı müşteri
+hard01.png	tur	tarihi toplam tutarı
+hard02.png	tur	İstanbul tutarı TL
+hard03.png	tur	İstanbul toplam 1.234,56
+hard04.png	tur	numarası şirketi TL
+hard05.png	tur	şirketi ödeme müşteri.

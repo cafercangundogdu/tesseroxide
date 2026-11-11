@@ -1,0 +1,847 @@
+//! Image file readers: bit-exact equivalent of Leptonica `pixRead` (1.87) + the Tesseract `SetImage` path.
+//!
+//! There are two layers:
+//! - [`Image`]: Leptonica `PIX` after `pixRead` (depth, spp, palette, resolution, input format,
+//!   pixel values). Places that need the "original image", such as PDF output, use this.
+//! - [`Image::to_pix`]: the image Tesseract sees for recognition from this PIX ([`crate::Pix`]: 8 bpp gray or
+//!   RGB). The rules are identical to the `image.rs` module note (bit-exact with `Pix::decode_png` for PNG).
+//!
+//! Supported formats (pixel-for-pixel identical to the libraries Leptonica uses):
+//! PNG, JPEG (8 bit: sequential/progressive Huffman or arithmetic, lossless; libjpeg-turbo `JDCT_ISLOW` +
+//! "fancy" upsampling bit-exact port), TIFF (multipage, BigTIFF; uncompressed, LZW, Deflate, PackBits,
+//! CCITT RLE/G3/G4, JPEG, ZSTD, LZMA), BMP, PNM (P1–P7),
+//! GIF (single frame), WebP, JPEG 2000 (JP2 + raw J2K; OpenJPEG 2.5.4 + Leptonica bit-exact, 8 bit only). EXIF orientation is ignored as in Leptonica;
+//! the TIFF `Orientation` tag, however, is applied as in Leptonica.
+use crate::error::{Error, Result};
+use crate::image::blend_on_white;
+use crate::netinput::{Pix, Rgb};
+use crate::preprocess::Gray;
+
+mod bmp;
+mod ccitt;
+#[cfg(test)]
+mod ccitt_ref;
+mod gif;
+mod jp2;
+pub(crate) mod inflate;
+mod lzw;
+pub use jp2::pdf_header as jp2_pdf_header;
+pub mod jpeg;
+pub(crate) mod png;
+mod pnm;
+mod tiff;
+mod webp;
+
+/// TIFF compression type (Leptonica `IFF_TIFF_*` distinction).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum TiffCompression {
+    /// uncompressed or a type other than the following ones (`IFF_TIFF`)
+    None,
+    PackBits,
+    /// CCITT modified Huffman (compression 2, `IFF_TIFF_RLE`)
+    Rle,
+    G3,
+    G4,
+    Lzw,
+    /// Adobe Deflate (8); old Deflate (32946) counts as `IFF_TIFF` in Leptonica
+    Zip,
+    Jpeg,
+}
+
+/// File format (Leptonica `IFF_*` equivalent).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ImageFormat {
+    Unknown,
+    Bmp,
+    Jpeg,
+    Png,
+    Tiff { compression: TiffCompression },
+    Pnm,
+    Ps,
+    Gif,
+    Jp2,
+    WebP,
+    Pdf,
+    Spix,
+}
+
+impl ImageFormat {
+    /// Leptonica `IFF_*` numeric code (imageio.h).
+    pub fn iff(&self) -> i32 {
+        match self {
+            ImageFormat::Unknown => 0,
+            ImageFormat::Bmp => 1,
+            ImageFormat::Jpeg => 2,
+            ImageFormat::Png => 3,
+            ImageFormat::Tiff { compression } => match compression {
+                TiffCompression::None => 4,
+                TiffCompression::PackBits => 5,
+                TiffCompression::Rle => 6,
+                TiffCompression::G3 => 7,
+                TiffCompression::G4 => 8,
+                TiffCompression::Lzw => 9,
+                TiffCompression::Zip => 10,
+                TiffCompression::Jpeg => 17,
+            },
+            ImageFormat::Pnm => 11,
+            ImageFormat::Ps => 12,
+            ImageFormat::Gif => 13,
+            ImageFormat::Jp2 => 14,
+            ImageFormat::WebP => 15,
+            ImageFormat::Pdf => 16,
+            ImageFormat::Spix => 19,
+        }
+    }
+    /// Is it TIFF (any compression)? Tesseract reads multipage in that case.
+    pub fn is_tiff(&self) -> bool { matches!(self, ImageFormat::Tiff { .. }) }
+}
+
+/// Format of the in-memory data (`findFileFormatBuffer`; for TIFF the compression is also determined
+/// with `findTiffCompression`, as in `findFileFormat(filename)`).
+pub fn detect_format(bytes: &[u8]) -> ImageFormat {
+    let b = |i: usize| bytes.get(i).copied().unwrap_or(0);
+    if bytes.len() < 2 {
+        return ImageFormat::Unknown;
+    }
+    if b(0) == b'B' && b(1) == b'M' {
+        return ImageFormat::Bmp;
+    }
+    if (b(0) == b'I' && b(1) == b'I') || (b(0) == b'M' && b(1) == b'M') {
+        return ImageFormat::Tiff { compression: tiff::first_compression(bytes) };
+    }
+    if b(0) == b'P' && (b'1'..=b'7').contains(&b(1)) {
+        return ImageFormat::Pnm;
+    }
+    if b(0) == 0xff && b(1) == 0xd8 {
+        return ImageFormat::Jpeg;
+    }
+    if bytes.starts_with(&[137, 80, 78, 71, 13, 10, 26, 10]) {
+        return ImageFormat::Png;
+    }
+    if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
+        return ImageFormat::Gif;
+    }
+    if bytes.starts_with(&[0xff, 0x4f, 0xff, 0x51]) || bytes.starts_with(&[0, 0, 0, 0x0c, 0x6a, 0x50, 0x20, 0x20, 0x0d, 0x0a, 0x87, 0x0a]) {
+        return ImageFormat::Jp2;
+    }
+    if bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        return ImageFormat::WebP;
+    }
+    if bytes.starts_with(b"%!PS-Adobe") {
+        return ImageFormat::Ps;
+    }
+    if bytes.starts_with(b"%PDF-1") {
+        return ImageFormat::Pdf;
+    }
+    if bytes.starts_with(b"spix") {
+        return ImageFormat::Spix;
+    }
+    ImageFormat::Unknown
+}
+
+/// Leptonica `PIX` equivalent (`pixRead` output).
+///
+/// Pixels are stored at their native depth (as in Leptonica, so a 1 bpp A4 page takes ~1 MB, not 35 MB):
+/// - depth 1, 2, 4, 8, 16: rows of [`Image::bpl`] bytes, top to bottom; sub-byte pixels packed MSB first
+///   (Leptonica / PNG / TIFF order), 16 bpp big-endian; the padding bits at the end of a row are always 0.
+///   Leptonica values: at 1 bpp 1 = black; palette index if palettized.
+/// - depth 32: one `0xRRGGBBAA` word per pixel (identical to `pixGetPixel`; the alpha byte may be 0 or 255
+///   depending on the reader).
+///
+/// [`Image::get`] / [`Image::set`] read and write one pixel value at any depth; [`Image::row`] /
+/// [`Image::raster`] (depth ≤ 16) and [`Image::words`] (depth 32) give the storage itself. `w`, `h` and
+/// `depth` describe the storage: change them only through the constructors.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Image {
+    pub w: usize,
+    pub h: usize,
+    /// 1, 2, 4, 8, 16 or 32
+    pub depth: u8,
+    /// samples/pixel: 1, 3 or 4 (3/4 only at 32 bpp)
+    pub spp: u8,
+    /// palette (r, g, b, a)
+    pub cmap: Option<Vec<[u8; 4]>>,
+    /// resolution (ppi; 0 if unknown), with Leptonica's rounding
+    pub xres: i32,
+    pub yres: i32,
+    pub format: ImageFormat,
+    raster: Raster,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Raster {
+    /// depth ≤ 16: packed rows
+    Bytes(Vec<u8>),
+    /// depth 32: one word per pixel
+    Words(Vec<u32>),
+}
+
+/// Bytes per row of a packed image (`w` pixels at `depth` bpp; 4 bytes per pixel at 32 bpp).
+#[inline]
+pub fn bytes_per_line(w: usize, depth: u8) -> usize {
+    match depth {
+        32 => 4 * w,
+        d => (w * d as usize).div_ceil(8),
+    }
+}
+
+/// Reads pixel `x` of a packed row (depth ≤ 16).
+#[inline]
+fn get_packed(row: &[u8], x: usize, depth: u8) -> u32 {
+    match depth {
+        8 => row[x] as u32,
+        16 => (row[2 * x] as u32) << 8 | row[2 * x + 1] as u32,
+        d => {
+            let d = d as usize;
+            let bit = x * d;
+            ((row[bit / 8] >> (8 - d - bit % 8)) as u32) & ((1 << d) - 1)
+        }
+    }
+}
+
+/// Writes pixel `x` of a packed row (depth ≤ 16; `v` is masked to the depth).
+#[inline]
+fn set_packed(row: &mut [u8], x: usize, depth: u8, v: u32) {
+    match depth {
+        8 => row[x] = v as u8,
+        16 => {
+            row[2 * x] = (v >> 8) as u8;
+            row[2 * x + 1] = v as u8;
+        }
+        d => {
+            let d = d as usize;
+            let bit = x * d;
+            let shift = 8 - d - bit % 8;
+            let mask = (((1u32 << d) - 1) as u8) << shift;
+            row[bit / 8] = (row[bit / 8] & !mask) | (((v as u8) << shift) & mask);
+        }
+    }
+}
+
+impl Image {
+    /// Image filled with zeros (`pixCreate`; spp=3 at 32 bpp).
+    pub fn new(w: usize, h: usize, depth: u8) -> Image {
+        let raster = if depth == 32 { Raster::Words(zeroed(w * h)) } else { Raster::Bytes(zeroed(bytes_per_line(w, depth) * h)) };
+        Image::with_raster(w, h, depth, raster)
+    }
+
+    fn with_raster(w: usize, h: usize, depth: u8, raster: Raster) -> Image {
+        Image { w, h, depth, spp: if depth == 32 { 3 } else { 1 }, cmap: None, xres: 0, yres: 0, format: ImageFormat::Unknown, raster }
+    }
+
+    /// From packed rows (depth 1/2/4/8/16; `data.len() == bytes_per_line(w, depth) * h`, row padding bits 0).
+    pub fn from_raster(w: usize, h: usize, depth: u8, data: Vec<u8>) -> Image {
+        assert!(depth != 32 && data.len() == bytes_per_line(w, depth) * h, "from_raster: {w}x{h}x{depth} with {} bytes", data.len());
+        Image::with_raster(w, h, depth, Raster::Bytes(data))
+    }
+
+    /// From one `0xRRGGBBAA` word per pixel (32 bpp, spp=3).
+    pub fn from_words(w: usize, h: usize, data: Vec<u32>) -> Image {
+        assert_eq!(data.len(), w * h, "from_words: {w}x{h}");
+        Image::with_raster(w, h, 32, Raster::Words(data))
+    }
+
+    /// From one value per pixel at any depth (the pre-packing representation; values are masked to the depth).
+    pub fn from_values(w: usize, h: usize, depth: u8, values: &[u32]) -> Image {
+        assert_eq!(values.len(), w * h, "from_values: {w}x{h}");
+        if depth == 32 {
+            return Image::from_words(w, h, values.to_vec());
+        }
+        let mut img = Image::new(w, h, depth);
+        for y in 0..h {
+            img.set_row_values(y, &values[y * w..(y + 1) * w]);
+        }
+        img
+    }
+
+    /// Bytes per row of the storage ([`bytes_per_line`]).
+    #[inline]
+    pub fn bpl(&self) -> usize { bytes_per_line(self.w, self.depth) }
+
+    /// The packed rows (depth ≤ 16). Panics at 32 bpp (use [`Image::words`]).
+    #[inline]
+    pub fn raster(&self) -> &[u8] {
+        match &self.raster {
+            Raster::Bytes(b) => b,
+            Raster::Words(_) => panic!("Image::raster on a 32 bpp image"),
+        }
+    }
+    #[inline]
+    pub fn raster_mut(&mut self) -> &mut [u8] {
+        match &mut self.raster {
+            Raster::Bytes(b) => b,
+            Raster::Words(_) => panic!("Image::raster_mut on a 32 bpp image"),
+        }
+    }
+    /// The pixel words (32 bpp). Panics at other depths (use [`Image::raster`]).
+    #[inline]
+    pub fn words(&self) -> &[u32] {
+        match &self.raster {
+            Raster::Words(w) => w,
+            Raster::Bytes(_) => panic!("Image::words on a {} bpp image", self.depth),
+        }
+    }
+    #[inline]
+    pub fn words_mut(&mut self) -> &mut [u32] {
+        match &mut self.raster {
+            Raster::Words(w) => w,
+            Raster::Bytes(_) => panic!("Image::words_mut on a packed image"),
+        }
+    }
+    /// Packed row `y` (depth ≤ 16).
+    #[inline]
+    pub fn row(&self, y: usize) -> &[u8] {
+        let bpl = self.bpl();
+        &self.raster()[y * bpl..(y + 1) * bpl]
+    }
+    #[inline]
+    pub fn row_mut(&mut self, y: usize) -> &mut [u8] {
+        let bpl = self.bpl();
+        &mut self.raster_mut()[y * bpl..(y + 1) * bpl]
+    }
+    /// Word row `y` (32 bpp).
+    #[inline]
+    pub fn word_row(&self, y: usize) -> &[u32] { &self.words()[y * self.w..(y + 1) * self.w] }
+    #[inline]
+    pub fn word_row_mut(&mut self, y: usize) -> &mut [u32] {
+        let w = self.w;
+        &mut self.words_mut()[y * w..(y + 1) * w]
+    }
+
+    /// Pixel value (`pixGetPixel`).
+    #[inline]
+    pub fn get(&self, x: usize, y: usize) -> u32 {
+        match &self.raster {
+            Raster::Words(d) => d[y * self.w + x],
+            Raster::Bytes(b) => get_packed(&b[y * self.bpl()..], x, self.depth),
+        }
+    }
+    /// Sets a pixel value (`pixSetPixel`; masked to the depth).
+    #[inline]
+    pub fn set(&mut self, x: usize, y: usize, v: u32) {
+        let (w, bpl, depth) = (self.w, self.bpl(), self.depth);
+        match &mut self.raster {
+            Raster::Words(d) => d[y * w + x] = v,
+            Raster::Bytes(b) => set_packed(&mut b[y * bpl..], x, depth, v),
+        }
+    }
+    /// Sets row `y` from one value per pixel (`vals.len() == w`).
+    pub fn set_row_values(&mut self, y: usize, vals: &[u32]) {
+        match self.depth {
+            32 => self.word_row_mut(y).copy_from_slice(vals),
+            8 => {
+                for (o, &v) in self.row_mut(y).iter_mut().zip(vals) {
+                    *o = v as u8;
+                }
+            }
+            d => {
+                let row = self.row_mut(y);
+                row.fill(0);
+                for (x, &v) in vals.iter().enumerate() {
+                    set_packed(row, x, d, v);
+                }
+            }
+        }
+    }
+    /// Row `y` as one value per pixel.
+    pub fn row_values(&self, y: usize) -> Vec<u32> {
+        if self.depth == 32 {
+            return self.word_row(y).to_vec();
+        }
+        let row = self.row(y);
+        (0..self.w).map(|x| get_packed(row, x, self.depth)).collect()
+    }
+    /// All pixels as one value per pixel, row by row (the pre-packing representation).
+    pub fn values(&self) -> Vec<u32> {
+        if self.depth == 32 {
+            return self.words().to_vec();
+        }
+        let mut v = Vec::with_capacity(self.w * self.h);
+        for y in 0..self.h {
+            v.extend(self.row_values(y));
+        }
+        v
+    }
+    /// Heap bytes held by the pixels.
+    pub fn pixel_bytes(&self) -> usize {
+        match &self.raster {
+            Raster::Bytes(b) => b.len(),
+            Raster::Words(w) => 4 * w.len(),
+        }
+    }
+
+    /// Is this Tesseract's binary (1 bpp) path? (`ImageThresholder::IsBinary`: no thresholding is done.)
+    pub fn is_binary(&self) -> bool { self.depth == 1 }
+
+    /// `pixInvert` (used for 1 and 8 bpp; the row padding stays 0).
+    pub(crate) fn invert(&mut self) {
+        let (w, h, depth) = (self.w, self.h, self.depth);
+        match &mut self.raster {
+            Raster::Words(d) => d.iter_mut().for_each(|v| *v = !*v),
+            Raster::Bytes(b) => {
+                let bpl = bytes_per_line(w, depth);
+                let tail_bits = (w * depth as usize) % 8;
+                let last_mask: u8 = if tail_bits == 0 { 0xff } else { !(0xffu8 >> tail_bits) };
+                for row in b.chunks_exact_mut(bpl.max(1)).take(h) {
+                    row.iter_mut().for_each(|v| *v = !*v);
+                    if let Some(l) = row.last_mut() {
+                        *l &= last_mask;
+                    }
+                }
+            }
+        }
+    }
+    /// `pixFlipTB`
+    pub(crate) fn flip_tb(&mut self) {
+        let h = self.h;
+        let unit = if self.depth == 32 { self.w } else { self.bpl() };
+        fn flip<T>(d: &mut [T], unit: usize, h: usize) {
+            for y in 0..h / 2 {
+                let (a, b) = d.split_at_mut((h - 1 - y) * unit);
+                a[y * unit..y * unit + unit].swap_with_slice(&mut b[..unit]);
+            }
+        }
+        match &mut self.raster {
+            Raster::Words(d) => flip(d, unit, h),
+            Raster::Bytes(b) => flip(b, unit, h),
+        }
+    }
+    /// `pixFlipLR`
+    pub(crate) fn flip_lr(&mut self) {
+        match self.depth {
+            32 => {
+                let w = self.w.max(1);
+                for row in self.words_mut().chunks_exact_mut(w) {
+                    row.reverse();
+                }
+            }
+            8 => {
+                let bpl = self.bpl().max(1);
+                for row in self.raster_mut().chunks_exact_mut(bpl) {
+                    row.reverse();
+                }
+            }
+            _ => {
+                for y in 0..self.h {
+                    let mut v = self.row_values(y);
+                    v.reverse();
+                    self.set_row_values(y, &v);
+                }
+            }
+        }
+    }
+    /// `pixRotate90`: `dir` = 1 clockwise, -1 counterclockwise.
+    pub(crate) fn rotate90(&self, dir: i32) -> Image {
+        let (w, h) = (self.w, self.h);
+        let mut d = Image::new(h, w, self.depth);
+        (d.spp, d.cmap, d.xres, d.yres, d.format) = (self.spp, self.cmap.clone(), self.xres, self.yres, self.format);
+        for y in 0..h {
+            for x in 0..w {
+                // clockwise: (x, y) -> (h-1-y, x); reverse: (x, y) -> (y, w-1-x)
+                let (nx, ny) = if dir == 1 { (h - 1 - y, x) } else { (y, w - 1 - x) };
+                d.set(nx, ny, self.get(x, y));
+            }
+        }
+        d
+    }
+
+    /// New image of the same size, resolution and format whose pixels are `f(value)` (depth `depth`, spp
+    /// `spp`, no palette). Fast paths for 1/8 bpp sources through a lookup table.
+    fn map_pixels(&self, depth: u8, spp: u8, f: impl Fn(u32) -> u32) -> Image {
+        let mut out = Image::new(self.w, self.h, depth);
+        (out.spp, out.xres, out.yres, out.format) = (spp, self.xres, self.yres, self.format);
+        if self.depth <= 8 && (depth == 8 || depth == 32) {
+            let lut: Vec<u32> = (0..1u32 << self.depth).map(&f).collect();
+            for y in 0..self.h {
+                let src = self.row(y);
+                if depth == 8 {
+                    let o = out.row_mut(y);
+                    for (x, ov) in o.iter_mut().enumerate().take(self.w) {
+                        *ov = lut[get_packed(src, x, self.depth) as usize] as u8;
+                    }
+                } else {
+                    let o = out.word_row_mut(y);
+                    for (x, ov) in o.iter_mut().enumerate() {
+                        *ov = lut[get_packed(src, x, self.depth) as usize];
+                    }
+                }
+            }
+            return out;
+        }
+        for y in 0..self.h {
+            let v: Vec<u32> = self.row_values(y).into_iter().map(&f).collect();
+            out.set_row_values(y, &v);
+        }
+        out
+    }
+
+    /// `pixRemoveColormap(pixs, REMOVE_CMAP_BASED_ON_SRC)`
+    pub(crate) fn remove_colormap_based_on_src(self) -> Image {
+        let Some(cmap) = self.cmap.clone() else { return self };
+        let opaque = cmap.iter().all(|c| c[3] == 255);
+        let color = cmap.iter().any(|c| c[0] != c[1] || c[0] != c[2]);
+        let bw = cmap.len() == 2 && !color && ((cmap[0][0] == 0 && cmap[1][0] == 255) || (cmap[0][0] == 255 && cmap[1][0] == 0));
+        if !opaque || color {
+            let lut: Vec<u32> = cmap
+                .iter()
+                .map(|c| {
+                    let rgb = (c[0] as u32) << 24 | (c[1] as u32) << 16 | (c[2] as u32) << 8;
+                    if opaque { rgb } else { rgb | c[3] as u32 }
+                })
+                .collect();
+            return self.map_pixels(32, if opaque { 3 } else { 4 }, |v| lut.get(v as usize).copied().unwrap_or(0));
+        }
+        if self.depth == 1 && bw {
+            let mut d = Image { cmap: None, ..self };
+            let v0 = cmap[0][0] as u32 * 3;
+            let v1 = cmap[1][0] as u32 * 3;
+            if v0 < v1 {
+                d.invert();
+            }
+            return d;
+        }
+        let gm = graymap(&cmap, self.depth);
+        self.map_pixels(8, 1, |v| gm[v as usize] as u32)
+    }
+
+    /// The Leptonica image Tesseract keeps after `SetImage` (`GetInputImage()`; 5.5.4, unchanged since 5.5.3):
+    /// - `TessBaseAPI::SetImage`: if spp=4 **and PNG**, `pixRemoveAlpha` (blending onto white; result
+    ///   32 bpp, spp=3, alpha byte 0 — `composeRGBPixel`); for other formats alpha stays as is.
+    /// - `ImageThresholder::SetImage`: 2/4 bpp -> `pixConvertTo8(.., false)` (with a palette
+    ///   `graymap` via `REMOVE_CMAP_TO_GRAYSCALE`, otherwise multiples of 85/17); everything else is copied
+    ///   (in 5.5.4 `SetImage` does NOT remove the palette: 8 bpp palettized and 1/16/32 bpp stay as is).
+    ///
+    /// The input format (`format`) and resolution are preserved (`pixCopy` / `pixCreateTemplate`).
+    pub fn tesseract_input(&self) -> Image { self.tesseract_input_cow().into_owned() }
+
+    /// [`Image::tesseract_input`] without copying when Tesseract keeps the image as is.
+    pub fn tesseract_input_cow(&self) -> std::borrow::Cow<'_, Image> {
+        use std::borrow::Cow;
+        if self.depth == 32 && self.spp == 4 && self.format == ImageFormat::Png {
+            let data = self
+                .words()
+                .iter()
+                .map(|&v| {
+                    let a = v as u8;
+                    let c = |s: u32| blend_on_white((v >> s) as u8, a) as u32;
+                    (c(24) << 24) | (c(16) << 16) | (c(8) << 8)
+                })
+                .collect();
+            return Cow::Owned(Image { spp: 3, ..self.header(Raster::Words(data)) });
+        }
+        if self.depth == 2 || self.depth == 4 {
+            return Cow::Owned(match &self.cmap {
+                Some(cmap) => {
+                    let gm = graymap(cmap, self.depth);
+                    self.map_pixels(8, 1, |v| gm[v as usize] as u32)
+                }
+                None => {
+                    let k = if self.depth == 2 { 85 } else { 17 };
+                    self.map_pixels(8, 1, |v| v * k)
+                }
+            });
+        }
+        Cow::Borrowed(self)
+    }
+
+    /// The image fields with the given pixels and without the palette (to build derived images).
+    fn header(&self, raster: Raster) -> Image {
+        Image { w: self.w, h: self.h, depth: self.depth, spp: self.spp, cmap: None, xres: self.xres, yres: self.yres, format: self.format, raster }
+    }
+
+    /// The image without its pixels: same header and palette, 0x0 storage-less pixels (`w`, `h` and `depth`
+    /// keep their values for the callers that only need them; the pixel accessors must not be used).
+    pub fn header_only(&self) -> Image {
+        let raster = if self.depth == 32 { Raster::Words(Vec::new()) } else { Raster::Bytes(Vec::new()) };
+        Image { cmap: self.cmap.clone(), ..self.header(raster) }
+    }
+
+    /// The image Tesseract uses for recognition from this image (built on [`Image::tesseract_input`]):
+    ///
+    /// - 1 bpp: Tesseract uses the raw bits even with a palette (binary path and `pixConvert1To8(255, 0)`):
+    ///   1 -> 0 (black), 0 -> 255.
+    /// - 8 bpp palettized: full color if colored (`pixScale` expands the palette), otherwise `graymap`.
+    /// - 16 bpp: Tesseract does not handle this depth consistently (Otsu sees 2 "channels"); the
+    ///   `pixConvertTo8` (most significant byte) from the LSTM path is assumed.
+    /// - 32 bpp: RGB (alpha ignored for non-PNG formats); if all pixels are r==g==b it is reduced to
+    ///   `Pix::Gray` (bit-exact result).
+    pub fn to_pix(&self) -> Pix { self.tesseract_input_cow().lstm_view() }
+
+    /// [`Image::to_pix`] consuming the image: an 8 bpp gray image without palette hands its pixel buffer to
+    /// the result (no copy).
+    pub fn into_pix(self) -> Pix {
+        if self.depth == 8 && self.cmap.is_none() {
+            let (w, h) = (self.w, self.h);
+            if let Raster::Bytes(data) = self.raster {
+                return Pix::Gray(Gray { w, h, data });
+            }
+            unreachable!("8 bpp image with word storage");
+        }
+        self.to_pix()
+    }
+
+    fn lstm_view(&self) -> Pix {
+        let (w, h) = (self.w, self.h);
+        // 8 bpp gray through a lookup table on the source value (1/2/4/8 bpp)
+        let gray_lut = |lut: &dyn Fn(u32) -> u8| -> Pix {
+            let table: Vec<u8> = (0..1u32 << self.depth.min(8)).map(lut).collect();
+            let mut data: Vec<u8> = zeroed(w * h);
+            for y in 0..h {
+                let (src, o) = (self.row(y), &mut data[y * w..(y + 1) * w]);
+                match self.depth {
+                    8 => {
+                        for (ov, &v) in o.iter_mut().zip(src) {
+                            *ov = table[v as usize];
+                        }
+                    }
+                    1 => {
+                        let (t0, t1) = (table[0], table[1]);
+                        for (o8, &byte) in o.chunks_mut(8).zip(src) {
+                            for (k, ov) in o8.iter_mut().enumerate() {
+                                *ov = if byte & (0x80 >> k) != 0 { t1 } else { t0 };
+                            }
+                        }
+                    }
+                    d => {
+                        for (x, ov) in o.iter_mut().enumerate() {
+                            *ov = table[get_packed(src, x, d) as usize];
+                        }
+                    }
+                }
+            }
+            Pix::Gray(Gray { w, h, data })
+        };
+        match self.depth {
+            1 => gray_lut(&|v| if v & 1 != 0 { 0 } else { 255 }),
+            2 | 4 | 8 => match &self.cmap {
+                Some(cmap) => {
+                    let color = cmap.iter().any(|c| c[0] != c[1] || c[0] != c[2]);
+                    if self.depth == 8 && color {
+                        let mut data = Vec::with_capacity(w * h * 3);
+                        for y in 0..h {
+                            for &v in self.row(y) {
+                                let c = cmap.get(v as usize).copied().unwrap_or([0; 4]);
+                                data.extend_from_slice(&c[..3]);
+                            }
+                        }
+                        Pix::Rgb(Rgb { w, h, data })
+                    } else {
+                        let gm = graymap(cmap, self.depth);
+                        gray_lut(&|v| gm[v as usize])
+                    }
+                }
+                None if self.depth == 8 => Pix::Gray(Gray { w, h, data: self.raster().to_vec() }),
+                None => {
+                    let k = if self.depth == 2 { 85 } else { 17 };
+                    gray_lut(&|v| (v * k) as u8)
+                }
+            },
+            16 => {
+                let mut data: Vec<u8> = zeroed(w * h);
+                for y in 0..h {
+                    for (o, p) in data[y * w..(y + 1) * w].iter_mut().zip(self.row(y).chunks_exact(2)) {
+                        *o = p[0];
+                    }
+                }
+                Pix::Gray(Gray { w, h, data })
+            }
+            _ => {
+                let words = self.words();
+                // r == g == b everywhere: gray (see `collapse`), decided before building the RGB copy
+                if words.iter().all(|&v| (v >> 24) as u8 == (v >> 16) as u8 && (v >> 16) as u8 == (v >> 8) as u8) {
+                    let mut data: Vec<u8> = zeroed(w * h);
+                    for (o, &v) in data.iter_mut().zip(words) {
+                        *o = (v >> 24) as u8;
+                    }
+                    return Pix::Gray(Gray { w, h, data });
+                }
+                let mut data = zeroed(w * h * 3);
+                for (o, &v) in data.chunks_exact_mut(3).zip(words) {
+                    o.copy_from_slice(&[(v >> 24) as u8, (v >> 16) as u8, (v >> 8) as u8]);
+                }
+                Pix::Rgb(Rgb { w, h, data })
+            }
+        }
+    }
+}
+
+/// `pixRemoveColormap(.., REMOVE_CMAP_TO_GRAYSCALE)` gray table (0.3/0.5/0.2 float weights, +0.5);
+/// out-of-palette indices are 0.
+fn graymap(cmap: &[[u8; 4]], depth: u8) -> Vec<u8> {
+    let mut gm = vec![0u8; 1usize << depth.min(8)];
+    for (i, c) in cmap.iter().enumerate().take(gm.len()) {
+        let v = 0.3f32 * c[0] as f32 + 0.5f32 * c[1] as f32 + 0.2f32 * c[2] as f32;
+        gm[i] = (v as f64 + 0.5) as u32 as u8;
+    }
+    gm
+}
+
+/// Leptonica `pixCreateHeader` size limits (pix1.c, 1.87): `wpl < 2^24` and `4 * wpl * h < 2^31` bytes.
+/// Readers call this BEFORE allocating large buffers (the sizes in the header are not trusted); in Leptonica
+/// `pixCreate` fails at these sizes and reading returns an error. In the `fuzzing` configuration Leptonica's
+/// `FUZZING_BUILD_MODE_UNSAFE_FOR_PRODUCTION` limits also apply (> 64 MB, width/height > 20000).
+pub(crate) fn check_pix_create(fmt: &str, w: usize, h: usize, d: u32) -> Result<()> {
+    if w == 0 || h == 0 || w > i32::MAX as usize || h > i32::MAX as usize {
+        return err(fmt, format!("invalid size {w}x{h}"));
+    }
+    let wpl = (w as u64 * d as u64).div_ceil(32);
+    if wpl > (1 << 24) - 1 {
+        return err(fmt, format!("wpl >= 2^24 (w = {w}, h = {h}, d = {d})"));
+    }
+    let bytes = 4 * wpl * h as u64;
+    if bytes > (1 << 31) - 1 {
+        return err(fmt, format!("requested bytes >= 2^31 (w = {w}, h = {h}, d = {d})"));
+    }
+    #[cfg(fuzzing)]
+    if bytes > 1 << 26 || w > 20000 || h > 20000 {
+        return err(fmt, "fuzzer requested > 64 MB or > 20K; refused");
+    }
+    Ok(())
+}
+
+pub(crate) fn err<T>(fmt: &str, msg: impl std::fmt::Display) -> Result<T> { Err(Error::InvalidInput(format!("{fmt}: {msg}"))) }
+pub(crate) fn unsupported<T>(fmt: &str, msg: impl std::fmt::Display) -> Result<T> { Err(Error::Unsupported(format!("{fmt}: {msg}"))) }
+
+/// Decodes all pages of the in-memory image. TIFF: read along the directory chain like Tesseract's
+/// `ProcessPagesMultipageTiff` loop; if a page cannot be read (and is not the first page), it stops there. Other
+/// formats are single page (GIF: error like Leptonica if there are multiple frames).
+pub fn decode(bytes: &[u8]) -> Result<Vec<Image>> {
+    let format = detect_format(bytes);
+    let mut img = match format {
+        ImageFormat::Tiff { .. } => return tiff::decode_all(bytes),
+        ImageFormat::Bmp => bmp::decode(bytes)?,
+        ImageFormat::Jpeg => jpeg::decode_leptonica(bytes)?,
+        ImageFormat::Png => png::decode(bytes)?,
+        ImageFormat::Pnm => pnm::decode(bytes)?,
+        ImageFormat::Gif => gif::decode(bytes)?,
+        ImageFormat::WebP => webp::decode(bytes)?,
+        ImageFormat::Jp2 => jp2::decode(bytes)?,
+        ImageFormat::Ps | ImageFormat::Pdf => return unsupported("ps/pdf", "PostScript/PDF cannot be read (Leptonica cannot either)"),
+        ImageFormat::Spix => return unsupported("spix", "spix cannot be read"),
+        ImageFormat::Unknown => return err("image", "unknown format"),
+    };
+    // pixReadStream: the input format is the findFileFormat result
+    img.format = format;
+    check_cmap(&img)?;
+    Ok(vec![img])
+}
+
+/// The first page of the in-memory image ([`decode`]`[0]` with the same errors; of a TIFF only the first page is
+/// decoded).
+pub fn decode_first(bytes: &[u8]) -> Result<Image> {
+    if detect_format(bytes).is_tiff() {
+        let mut it = tiff::Pages::new(bytes);
+        return match it.next() {
+            Some(img) => Ok(img),
+            None => match it.stop.take() {
+                Some(e) => Err(e),
+                None => err("tiff", "missing page"),
+            },
+        };
+    }
+    decode(bytes).map(|mut v| v.swap_remove(0))
+}
+
+/// The pages of a TIFF decoded one at a time, like [`decode`] (which collects them) but without keeping them
+/// all in memory. After the iteration ends, [`TiffPages::stop_line`] gives the line Leptonica prints for the page
+/// where reading stopped (`Error in pixReadFromTiffStream: ...`), for the cases this reader knows the exact text
+/// of (a row `TIFFReadScanline` cannot read, an RGBA image whose first strip cannot be loaded).
+pub(crate) struct TiffPages<'a>(tiff::Pages<'a>);
+
+impl<'a> TiffPages<'a> {
+    pub(crate) fn new(bytes: &'a [u8]) -> TiffPages<'a> { TiffPages(tiff::Pages::new(bytes)) }
+    /// `Error in pixReadFromTiffStream: ...` for the page where reading stopped (see [`TiffPages`]).
+    pub(crate) fn stop_line(&self) -> Option<String> {
+        self.0.stop.as_ref().and_then(|e| {
+            let m = e.to_string();
+            m.find(tiff::LEPT).map(|i| format!("Error in {}", &m[i..]))
+        })
+    }
+}
+
+impl Iterator for TiffPages<'_> {
+    type Item = Image;
+    fn next(&mut self) -> Option<Image> { self.0.next() }
+}
+
+/// Whether libtiff would open the TIFF (header and first directory readable), without decoding any page.
+pub(crate) fn tiff_opens(bytes: &[u8]) -> bool { tiff::opens(bytes) }
+
+/// Number of TIFF directories (pages before decoding: an upper bound of what [`TiffPages`] yields).
+pub(crate) fn tiff_directory_count(bytes: &[u8]) -> usize { tiff::directory_count(bytes) }
+
+/// `pixcmapIsValid(cmap, pix)`: the palette must not be empty, must not be longer than 2^depth, and the pixel
+/// values must not exceed the palette size.
+pub(crate) fn check_cmap(img: &Image) -> Result<()> {
+    if let Some(c) = &img.cmap
+        && (img.depth > 8 || c.is_empty() || c.len() > 1 << img.depth || max_value(img) as usize >= c.len())
+    {
+        return err("palette", "invalid palette");
+    }
+    Ok(())
+}
+
+/// Largest pixel value of a packed image (depth ≤ 8).
+fn max_value(img: &Image) -> u32 {
+    if img.depth == 8 {
+        return img.raster().iter().copied().max().unwrap_or(0) as u32;
+    }
+    let mut m = 0;
+    for y in 0..img.h {
+        let row = img.row(y);
+        for x in 0..img.w {
+            m = m.max(get_packed(row, x, img.depth));
+        }
+    }
+    m
+}
+
+/// Reads all pages of the file as Leptonica PIX equivalents.
+pub fn read_images(path: impl AsRef<std::path::Path>) -> Result<Vec<Image>> {
+    let p = path.as_ref();
+    let bytes = std::fs::read(p).map_err(|e| Error::Io { path: p.display().to_string(), source: e })?;
+    decode(&bytes)
+}
+
+/// Reads all pages of the file in the form Tesseract sees for recognition (see [`Image::to_pix`]).
+pub fn read_image(path: impl AsRef<std::path::Path>) -> Result<Vec<Pix>> { Ok(read_images(path)?.iter().map(Image::to_pix).collect()) }
+
+#[cfg(test)]
+mod tests;
+
+/// Zeroed pixel buffer. Large buffers come straight from fresh (untouched) pages. On Linux they can be marked
+/// for transparent huge pages (`MADV_HUGEPAGE`) before the decoder writes them, so the first write faults in
+/// 2 MB pages instead of thousands of 4 KB pages — opt-in only (`TESSEROXIDE_DECODE_HUGEPAGE=1`): on a long-running,
+/// fragmented host with `defrag=madvise` every first touch runs synchronous direct compaction, and in a
+/// multi-threaded process the page migrations cost TLB-shootdown IPIs to all CPUs (much slower than the 4 KB
+/// faults it saves). The packed image storage keeps these buffers small anyway.
+pub(crate) fn zeroed<T: Copy + Default>(n: usize) -> Vec<T> {
+    let v = vec![T::default(); n];
+    #[cfg(target_os = "linux")]
+    hugepage_hint(v.as_ptr() as usize, n * std::mem::size_of::<T>());
+    v
+}
+
+#[cfg(target_os = "linux")]
+fn hugepage_hint(p: usize, len: usize) {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if !*ON.get_or_init(|| std::env::var("TESSEROXIDE_DECODE_HUGEPAGE").is_ok_and(|v| v == "1")) {
+        return;
+    }
+    const HUGE: usize = 2 << 20;
+    if len < 8 * HUGE {
+        return;
+    }
+    unsafe extern "C" {
+        fn madvise(addr: *mut std::ffi::c_void, len: usize, advice: i32) -> i32;
+    }
+    const MADV_HUGEPAGE: i32 = 14;
+    let start = p.next_multiple_of(HUGE);
+    let end = (p + len) & !(HUGE - 1);
+    if end > start {
+        // SAFETY: the range lies inside the live allocation; MADV_HUGEPAGE only changes the paging policy.
+        unsafe {
+            madvise(start as *mut std::ffi::c_void, end - start, MADV_HUGEPAGE);
+        }
+    }
+}

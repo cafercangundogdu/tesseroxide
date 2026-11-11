@@ -1,0 +1,138 @@
+[package]
+name = "tesseroxide"
+version = "0.1.0"
+edition = "2024"
+# MSRV: let chains (1.88) and the stabilized AVX-512 target features/intrinsics of the x86 kernels (1.89);
+# checked with `cargo +1.89 check` for aarch64-apple-darwin, x86_64-unknown-linux-gnu, x86_64-pc-windows-msvc
+rust-version = "1.89"
+description = "Pure-Rust port of the Tesseract 5 OCR engine (LSTM): Tesseract-compatible CLI, page layout, image readers and renderers, verified against Tesseract output"
+license = "Apache-2.0"
+repository = "https://github.com/cafercangundogdu/tesseroxide"
+homepage = "https://github.com/cafercangundogdu/tesseroxide"
+readme = "README.md"
+keywords = ["ocr", "tesseract", "lstm", "text-recognition"]
+categories = ["computer-vision", "text-processing", "command-line-utilities"]
+# Only what is needed to build the crates.io package + license documents (test data, harness and
+# tool scripts excluded; see docs/release.md)
+include = [
+    "/src/**/*.rs",
+    "/src/render/pdf.ttf",
+    # the synthetic JPEGs of the truncated-JPEG unit test (src/io/jpeg_lj.rs, scripts/gen_jpeg_fixtures.py)
+    "/src/io/testdata/*.jpg",
+    "!/src/bin/*.rs",
+    "/src/bin/tesseroxide.rs",
+    "/src/bin/tox.rs",
+    "/examples/*.rs",
+    "/Cargo.toml",
+    "/README.md",
+    "/LICENSE",
+    "/NOTICE",
+]
+default-run = "tesseroxide"
+
+[features]
+default = []
+# Developer / verification tools (harness, ref/ scripts, bench): `--features dev-tools`.
+# The published package contains only the `tesseroxide` and short-name `tox` binaries (`include`).
+dev-tools = []
+# Heap profile per stage (counting global allocator; `TESSEROXIDE_MEMPROF=1`, see src/memprof.rs).
+memprof = []
+
+[[bin]]
+name = "tesseroxide"
+path = "src/bin/tesseroxide.rs"
+
+# Short name: identical CLI, different argv[0] (help texts take the program name from there).
+[[bin]]
+name = "tox"
+path = "src/bin/tox.rs"
+
+[[bin]]
+name = "beamcmp"
+path = "src/bin/beamcmp.rs"
+required-features = ["dev-tools"]
+
+[[bin]]
+name = "compare"
+path = "src/bin/compare.rs"
+required-features = ["dev-tools"]
+
+[[bin]]
+name = "layercmp"
+path = "src/bin/layercmp.rs"
+required-features = ["dev-tools"]
+
+[[bin]]
+name = "linecmp"
+path = "src/bin/linecmp.rs"
+required-features = ["dev-tools"]
+
+[[bin]]
+name = "micro"
+path = "src/bin/micro.rs"
+required-features = ["dev-tools"]
+
+[[bin]]
+name = "mlcmp"
+path = "src/bin/mlcmp.rs"
+required-features = ["dev-tools"]
+
+[[bin]]
+name = "ocr"
+path = "src/bin/ocr.rs"
+required-features = ["dev-tools"]
+
+[[bin]]
+name = "prepcmp"
+path = "src/bin/prepcmp.rs"
+required-features = ["dev-tools"]
+
+[[bin]]
+name = "tsvconf"
+path = "src/bin/tsvconf.rs"
+required-features = ["dev-tools"]
+
+[workspace]
+members = [".", "capi", "python"]
+
+[dependencies]
+png = "0.17"
+# io/ image readers (all pure Rust, maintained by the image-rs team; for lossless formats the output
+# is already unique, for lossy WebP verified bit-exact against libwebp in tests):
+# TIFF Deflate strips (version already pulled in by png)
+miniz_oxide = "0.8"
+# GIF (giflib DGifSlurp equivalent: LZW + row interlace)
+gif = "0.14"
+# WebP lossy/lossless (with libwebp "fancy" upsampling)
+image-webp = "0.2"
+# TIFF ZSTD (50000) and LZMA (34925, .xz stream) strips: Leptonica reads these with libtiff 4.7.2
+# (lossless, output is unique); both pure Rust, no C/sys dependency
+ruzstd = "0.9.1"
+lzma-rs = "0.3"
+
+# `cfg(fuzzing)`: in cargo-fuzz builds (Leptonica FUZZING_BUILD_MODE limits, see io::check_pix_create)
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(fuzzing)'] }
+
+[dev-dependencies]
+# render/ tests: to read Tesseract reference dumps (JSON) (test only)
+serde_json = "1"
+# io/lzw.rs tests: the previous TIFF LZW decoder as the reference on valid streams (already a dependency of gif)
+weezl = "0.1"
+
+# Distribution profile: no debug info. For profiling/disassembly use `--profile profiling`.
+[profile.release]
+opt-level = 3
+debug = false
+strip = "debuginfo"
+lto = "fat"
+codegen-units = 1
+
+[profile.profiling]
+inherits = "release"
+debug = true
+strip = "none"
+
+[[example]]
+name = "iobench"
+required-features = ["dev-tools"]
