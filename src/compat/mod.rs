@@ -29,6 +29,34 @@ use std::collections::HashMap;
 use std::io::Write;
 use std::sync::{Arc, Mutex};
 
+static STDERR_WRITER: std::sync::OnceLock<fn(&[u8])> = std::sync::OnceLock::new();
+
+/// Routes the messages this layer writes to stderr through `f` (process-wide; the first call wins).
+/// The C ABI uses it to write through the C library's `stderr` stream, as Tesseract's `fprintf(stderr)`
+/// does: programs that redirect or buffer that stream (`freopen`/`setbuf`, e.g. gosseract capturing the
+/// `Init` errors) then see the messages the same way.
+pub fn set_stderr_writer(f: fn(&[u8])) { let _ = STDERR_WRITER.set(f); }
+
+/// Writes `bytes` to stderr (through the [`set_stderr_writer`] hook if one is set).
+pub(crate) fn write_stderr(bytes: &[u8]) {
+    match STDERR_WRITER.get() {
+        Some(f) => f(bytes),
+        None => {
+            let _ = std::io::stderr().lock().write_all(bytes);
+        }
+    }
+}
+
+/// `eprintln!` through [`write_stderr`].
+macro_rules! errln {
+    ($($t:tt)*) => {{
+        let mut s = format!($($t)*);
+        s.push('\n');
+        $crate::compat::write_stderr(s.as_bytes());
+    }};
+}
+pub(crate) use errln;
+
 /// Simulated Tesseract version (CLI `--version`, hOCR `ocr-system`).
 pub const TESSERACT_COMPAT_VERSION: &str = "5.5.4";
 
@@ -156,7 +184,7 @@ impl TessApi {
         line.push(b'\n');
         match self.params().str("debug_file") {
             "" => {
-                let _ = std::io::stderr().lock().write_all(&line);
+                write_stderr(&line);
             }
             "/dev/null" | "NUL" => {}
             f => {
@@ -202,7 +230,7 @@ impl TessApi {
         self.release_engine();
         let dd = crate::tessdata::resolve(datapath);
         for w in &dd.warnings {
-            eprintln!("{w}");
+            errln!("{w}");
         }
         self.datapath = Some(dd.path.clone());
         self.oem = oem;
@@ -226,7 +254,7 @@ impl TessApi {
             all_vars.push(("tessedit_ocr_engine_mode".into(), oem.to_string()));
         }
         if oem == 0 || oem == 2 {
-            eprintln!(
+            errln!(
                 "Warning: OEM {oem} needs the legacy engine, which tesseroxide does not have (like Tesseract built without it); using LSTM."
             );
         }
@@ -247,7 +275,7 @@ impl TessApi {
                     }
                     None => {
                         for m in &msgs {
-                            eprintln!("{m}");
+                            errln!("{m}");
                         }
                         return Err(());
                     }
@@ -290,9 +318,9 @@ impl TessApi {
             }
             Err(msgs) => {
                 for w in &msgs {
-                    eprintln!("{w}");
+                    errln!("{w}");
                 }
-                eprintln!("Tesseract couldn't load any languages!");
+                errln!("Tesseract couldn't load any languages!");
                 Err(())
             }
         }

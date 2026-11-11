@@ -111,6 +111,34 @@ unsafe extern "C" {
     fn fputs(s: *const c_char, stream: *mut FILE) -> c_int;
 }
 
+/// Writes to the C library's `stderr` stream (Tesseract writes its messages with `fprintf(stderr, ...)`):
+/// a program that redirects or buffers that stream (`freopen`, `setbuf`) sees tesseroxide's messages the
+/// same way. Installed as the compat layer's stderr writer by [`TessBaseAPICreate`].
+#[cfg(unix)]
+fn c_stderr_write(b: &[u8]) {
+    unsafe extern "C" {
+        #[cfg_attr(any(target_os = "macos", target_os = "ios", target_os = "freebsd"), link_name = "__stderrp")]
+        static stderr: *mut FILE;
+        fn fwrite(ptr: *const c_void, size: usize, nitems: usize, stream: *mut FILE) -> usize;
+    }
+    // SAFETY: `stderr` is the C library's standard error stream; fwrite copies `b`.
+    unsafe { fwrite(b.as_ptr() as *const c_void, 1, b.len(), stderr) };
+}
+
+#[cfg(not(unix))]
+fn c_stderr_write(b: &[u8]) {
+    use std::io::Write;
+    let _ = std::io::stderr().lock().write_all(b);
+}
+
+/// `eprintln!` through [`c_stderr_write`].
+fn c_eprintln(msg: &str) {
+    let mut s = String::with_capacity(msg.len() + 1);
+    s.push_str(msg);
+    s.push('\n');
+    c_stderr_write(s.as_bytes());
+}
+
 pub type TessCancelFunc = Option<unsafe extern "C" fn(cancel_this: *mut c_void, words: c_int) -> bool>;
 pub type TessProgressFunc =
     Option<unsafe extern "C" fn(ths: *mut ETEXT_DESC, left: c_int, right: c_int, top: c_int, bottom: c_int) -> bool>;
@@ -208,7 +236,7 @@ unsafe fn capi<'a>(h: *const TessBaseAPI) -> Option<&'a TessBaseAPI> { unsafe { 
 fn guard<T>(default: T, f: impl FnOnce() -> T) -> T {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).unwrap_or_else(|p| {
         let m = p.downcast_ref::<&str>().map(|s| s.to_string()).or_else(|| p.downcast_ref::<String>().cloned());
-        eprintln!("tesseroxide: internal error: {}", m.unwrap_or_default());
+        c_eprintln(&format!("tesseroxide: internal error: {}", m.unwrap_or_default()));
         default
     })
 }
@@ -477,6 +505,7 @@ pub unsafe extern "C" fn TessResultRendererImageNum(renderer: *mut TessResultRen
 
 #[unsafe(no_mangle)]
 pub extern "C" fn TessBaseAPICreate() -> *mut TessBaseAPI {
+    compat::set_stderr_writer(c_stderr_write);
     Box::into_raw(Box::new(TessBaseAPI { api: TessApi::new(), cstr: RefCell::new(HashMap::new()) }))
 }
 
@@ -711,6 +740,240 @@ pub unsafe extern "C" fn TessBaseAPIAnalyseLayout(handle: *mut TessBaseAPI) -> *
         a.api.log("Error: tesseroxide does not implement AnalyseLayout (layout analysis without recognition) yet.");
     }
     std::ptr::null_mut()
+}
+
+// ------------------------------------------------------------ not implemented: Leptonica results, legacy engine
+//
+// tesseroxide does not create Leptonica objects and has no legacy engine. These functions exist so that
+// bindings which resolve every `capi.h` symbol when they load the library (.NET `Tesseract`, JNA direct
+// mapping in Tess4J's `TessAPI1`) can load it. Each call writes an error message and returns what
+// Tesseract returns when there is nothing to return (NULL / FALSE, out-parameters NULL).
+
+/// Leptonica `struct Boxa` (opaque; never created by tesseroxide).
+#[repr(C)]
+pub struct Boxa {
+    _private: [u8; 0],
+}
+
+/// Leptonica `struct Pixa` (opaque; never created by tesseroxide).
+#[repr(C)]
+pub struct Pixa {
+    _private: [u8; 0],
+}
+
+fn not_supported(handle: *const TessBaseAPI, what: &str) {
+    let msg = format!("Error: tesseroxide does not implement {what}.");
+    match unsafe { capi(handle) } {
+        Some(a) => a.api.log(&msg),
+        None => c_eprintln(&msg),
+    }
+}
+
+unsafe fn set_null<T>(p: *mut *mut T) {
+    if !p.is_null() {
+        unsafe { *p = std::ptr::null_mut() };
+    }
+}
+
+/// Not implemented (Leptonica result): NULL.
+#[unsafe(no_mangle)]
+#[allow(unused_variables)]
+pub unsafe extern "C" fn TessBaseAPIGetThresholdedImage(handle: *mut TessBaseAPI) -> *mut Pix {
+    not_supported(handle, "GetThresholdedImage (Leptonica Pix result)");
+    std::ptr::null_mut()
+}
+
+/// Not implemented (Leptonica result): NULL, `*pixa` = NULL.
+#[unsafe(no_mangle)]
+#[allow(unused_variables)]
+pub unsafe extern "C" fn TessBaseAPIGetRegions(handle: *mut TessBaseAPI, pixa: *mut *mut Pixa) -> *mut Boxa {
+    not_supported(handle, "GetRegions (Leptonica Boxa result)");
+    unsafe { set_null(pixa) };
+    std::ptr::null_mut()
+}
+
+/// Not implemented (Leptonica result): NULL, out-parameters NULL.
+#[unsafe(no_mangle)]
+#[allow(unused_variables)]
+pub unsafe extern "C" fn TessBaseAPIGetTextlines(handle: *mut TessBaseAPI, pixa: *mut *mut Pixa, blockids: *mut *mut c_int) -> *mut Boxa {
+    not_supported(handle, "GetTextlines (Leptonica Boxa result)");
+    unsafe {
+        set_null(pixa);
+        set_null(blockids);
+    }
+    std::ptr::null_mut()
+}
+
+/// Not implemented (Leptonica result): NULL, out-parameters NULL.
+#[unsafe(no_mangle)]
+#[allow(unused_variables)]
+pub unsafe extern "C" fn TessBaseAPIGetTextlines1(
+    handle: *mut TessBaseAPI,
+    raw_image: BOOL,
+    raw_padding: c_int,
+    pixa: *mut *mut Pixa,
+    blockids: *mut *mut c_int,
+    paraids: *mut *mut c_int,
+) -> *mut Boxa {
+    not_supported(handle, "GetTextlines1 (Leptonica Boxa result)");
+    unsafe {
+        set_null(pixa);
+        set_null(blockids);
+        set_null(paraids);
+    }
+    std::ptr::null_mut()
+}
+
+/// Not implemented (Leptonica result): NULL, out-parameters NULL.
+#[unsafe(no_mangle)]
+#[allow(unused_variables)]
+pub unsafe extern "C" fn TessBaseAPIGetStrips(handle: *mut TessBaseAPI, pixa: *mut *mut Pixa, blockids: *mut *mut c_int) -> *mut Boxa {
+    not_supported(handle, "GetStrips (Leptonica Boxa result)");
+    unsafe {
+        set_null(pixa);
+        set_null(blockids);
+    }
+    std::ptr::null_mut()
+}
+
+/// Not implemented (Leptonica result): NULL, `*pixa` = NULL.
+#[unsafe(no_mangle)]
+#[allow(unused_variables)]
+pub unsafe extern "C" fn TessBaseAPIGetWords(handle: *mut TessBaseAPI, pixa: *mut *mut Pixa) -> *mut Boxa {
+    not_supported(handle, "GetWords (Leptonica Boxa result)");
+    unsafe { set_null(pixa) };
+    std::ptr::null_mut()
+}
+
+/// Not implemented (Leptonica result): NULL, `*cc` = NULL.
+#[unsafe(no_mangle)]
+#[allow(unused_variables)]
+pub unsafe extern "C" fn TessBaseAPIGetConnectedComponents(handle: *mut TessBaseAPI, cc: *mut *mut Pixa) -> *mut Boxa {
+    not_supported(handle, "GetConnectedComponents (Leptonica Boxa result)");
+    unsafe { set_null(cc) };
+    std::ptr::null_mut()
+}
+
+/// Not implemented (Leptonica result): NULL, out-parameters NULL.
+#[unsafe(no_mangle)]
+#[allow(unused_variables)]
+pub unsafe extern "C" fn TessBaseAPIGetComponentImages(
+    handle: *mut TessBaseAPI,
+    level: TessPageIteratorLevel,
+    text_only: BOOL,
+    pixa: *mut *mut Pixa,
+    blockids: *mut *mut c_int,
+) -> *mut Boxa {
+    not_supported(handle, "GetComponentImages (Leptonica Boxa result)");
+    unsafe {
+        set_null(pixa);
+        set_null(blockids);
+    }
+    std::ptr::null_mut()
+}
+
+/// Not implemented (Leptonica result): NULL, out-parameters NULL.
+#[unsafe(no_mangle)]
+#[allow(unused_variables)]
+pub unsafe extern "C" fn TessBaseAPIGetComponentImages1(
+    handle: *mut TessBaseAPI,
+    level: TessPageIteratorLevel,
+    text_only: BOOL,
+    raw_image: BOOL,
+    raw_padding: c_int,
+    pixa: *mut *mut Pixa,
+    blockids: *mut *mut c_int,
+    paraids: *mut *mut c_int,
+) -> *mut Boxa {
+    not_supported(handle, "GetComponentImages1 (Leptonica Boxa result)");
+    unsafe {
+        set_null(pixa);
+        set_null(blockids);
+        set_null(paraids);
+    }
+    std::ptr::null_mut()
+}
+
+/// Not implemented (Leptonica input image for the PDF renderer): ignored.
+#[unsafe(no_mangle)]
+#[allow(unused_variables)]
+pub unsafe extern "C" fn TessBaseAPISetInputImage(handle: *mut TessBaseAPI, pix: *mut Pix) {
+    not_supported(handle, "SetInputImage (the image given to SetImage is used)");
+}
+
+/// Not implemented (Leptonica result): NULL.
+#[unsafe(no_mangle)]
+#[allow(unused_variables)]
+pub unsafe extern "C" fn TessBaseAPIGetInputImage(handle: *mut TessBaseAPI) -> *mut Pix {
+    not_supported(handle, "GetInputImage (Leptonica Pix result)");
+    std::ptr::null_mut()
+}
+
+/// Not implemented (legacy engine adaptation): FALSE.
+#[unsafe(no_mangle)]
+#[allow(unused_variables)]
+pub unsafe extern "C" fn TessBaseAPIAdaptToWordStr(handle: *mut TessBaseAPI, mode: TessPageSegMode, wordstr: *const c_char) -> BOOL {
+    not_supported(handle, "AdaptToWordStr (legacy engine)");
+    FALSE
+}
+
+/// Not implemented (legacy engine): out-parameters NULL.
+#[unsafe(no_mangle)]
+#[allow(unused_variables)]
+pub unsafe extern "C" fn TessBaseGetBlockTextOrientations(
+    handle: *mut TessBaseAPI,
+    block_orientation: *mut *mut c_int,
+    vertical_writing: *mut *mut bool,
+) {
+    not_supported(handle, "GetBlockTextOrientations (legacy engine)");
+    unsafe {
+        set_null(block_orientation);
+        set_null(vertical_writing);
+    }
+}
+
+/// Not implemented (Leptonica result): NULL.
+#[unsafe(no_mangle)]
+#[allow(unused_variables)]
+pub unsafe extern "C" fn TessPageIteratorGetBinaryImage(handle: *const TessPageIterator, level: TessPageIteratorLevel) -> *mut Pix {
+    not_supported(std::ptr::null(), "PageIterator GetBinaryImage (Leptonica Pix result)");
+    std::ptr::null_mut()
+}
+
+/// Not implemented (Leptonica result): NULL, `*left` = `*top` = 0.
+#[unsafe(no_mangle)]
+#[allow(unused_variables)]
+pub unsafe extern "C" fn TessPageIteratorGetImage(
+    handle: *const TessPageIterator,
+    level: TessPageIteratorLevel,
+    padding: c_int,
+    original_image: *mut Pix,
+    left: *mut c_int,
+    top: *mut c_int,
+) -> *mut Pix {
+    not_supported(std::ptr::null(), "PageIterator GetImage (Leptonica Pix result)");
+    unsafe {
+        if !left.is_null() {
+            *left = 0;
+        }
+        if !top.is_null() {
+            *top = 0;
+        }
+    }
+    std::ptr::null_mut()
+}
+
+/// `Dict::valid_word(word)` with the primary language's dictionary: the permuter of the dictionary that
+/// contains the word (e.g. 8 = `SYSTEM_DAWG_PERM`), 0 if it is not a word or no dictionary is loaded.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn TessBaseAPIIsValidWord(handle: *mut TessBaseAPI, word: *const c_char) -> c_int {
+    let (Some(a), Some(w)) = (unsafe { capi(handle) }, unsafe { cstr(word) }) else { return 0 };
+    let Some(l) = a.api.multi().map(|m| &m.langs[0]) else { return 0 };
+    let Some(dict) = l.engine.model.dict.as_ref() else { return 0 };
+    guard(0, || {
+        let ids = l.engine.us.encode_word(w.as_bytes());
+        dict.valid_word(&l.engine.model.unicharset, &ids, false) as c_int
+    })
 }
 
 /// No text orientation estimate: FALSE.
@@ -1492,6 +1755,88 @@ mod tests {
             // no image/model: NULL, no crash
             assert!(TessBaseAPIGetUTF8Text(h).is_null());
             assert!(TessBaseAPIGetIterator(h).is_null());
+            TessBaseAPIDelete(h);
+        }
+    }
+
+    /// The functions without an implementation exist (bindings resolve them at load time) and return
+    /// NULL / FALSE with NULL out-parameters.
+    #[test]
+    fn unimplemented_functions_return_null() {
+        let h = TessBaseAPICreate();
+        let quiet = CString::new("debug_file").unwrap();
+        let null_dev = CString::new("/dev/null").unwrap();
+        unsafe {
+            TessBaseAPISetVariable(h, quiet.as_ptr(), null_dev.as_ptr());
+            let mut pixa = 1usize as *mut Pixa;
+            let mut ids: *mut c_int;
+            let mut ids2 = 1usize as *mut c_int;
+            assert!(TessBaseAPIGetRegions(h, &mut pixa).is_null() && pixa.is_null());
+            ids = 1usize as *mut c_int;
+            pixa = 1usize as *mut Pixa;
+            assert!(TessBaseAPIGetTextlines1(h, TRUE, 0, &mut pixa, &mut ids, &mut ids2).is_null());
+            assert!(pixa.is_null() && ids.is_null() && ids2.is_null());
+            ids = 1usize as *mut c_int;
+            assert!(TessBaseAPIGetComponentImages(h, 3, TRUE, std::ptr::null_mut(), &mut ids).is_null() && ids.is_null());
+            assert!(TessBaseAPIGetThresholdedImage(h).is_null());
+            assert!(TessBaseAPIGetInputImage(h).is_null());
+            assert_eq!(TessBaseAPIAdaptToWordStr(h, 7, c"x".as_ptr()), FALSE);
+            let mut bo = 1usize as *mut c_int;
+            let mut vw = 1usize as *mut bool;
+            TessBaseGetBlockTextOrientations(h, &mut bo, &mut vw);
+            assert!(bo.is_null() && vw.is_null());
+            let (mut l, mut t) = (5, 5);
+            assert!(TessPageIteratorGetImage(std::ptr::null(), 3, 0, std::ptr::null_mut(), &mut l, &mut t).is_null());
+            assert_eq!((l, t), (0, 0));
+            // no model loaded
+            assert_eq!(TessBaseAPIIsValidWord(h, c"the".as_ptr()), 0);
+            TessBaseAPIDelete(h);
+        }
+    }
+
+    /// Messages go through the C `stderr` stream like Tesseract's `fprintf(stderr)`: a caller that gives that
+    /// stream its own buffer (gosseract's `Init` does `freopen` + `setbuf` to collect the load errors) finds
+    /// them there.
+    #[cfg(unix)]
+    #[test]
+    fn messages_use_c_stderr_stream() {
+        unsafe extern "C" {
+            #[cfg_attr(target_os = "macos", link_name = "__stderrp")]
+            static stderr: *mut FILE;
+            fn setvbuf(stream: *mut FILE, buf: *mut c_char, mode: c_int, size: usize) -> c_int;
+            fn fflush(stream: *mut FILE) -> c_int;
+        }
+        const IOFBF: c_int = 0;
+        const IONBF: c_int = 2;
+        let mut buf = vec![0 as c_char; 1 << 16];
+        let h = TessBaseAPICreate();
+        let dir = CString::new(env!("CARGO_MANIFEST_DIR")).unwrap();
+        unsafe {
+            fflush(stderr);
+            setvbuf(stderr, buf.as_mut_ptr(), IOFBF, buf.len());
+            assert_eq!(TessBaseAPIInit3(h, dir.as_ptr(), c"undefined-language".as_ptr()), -1);
+            let got = CStr::from_ptr(buf.as_ptr()).to_string_lossy().into_owned();
+            setvbuf(stderr, std::ptr::null_mut(), IONBF, 0);
+            assert!(got.contains("Failed loading language 'undefined-language'"), "{got:?}");
+            assert!(got.contains("Tesseract couldn't load any languages!"), "{got:?}");
+            TessBaseAPIDelete(h);
+        }
+    }
+
+    /// `IsValidWord` against Tesseract 5.5.4 (eng from tessdata_fast; same values with deu, fra, eng+deu
+    /// on 45 words): the dictionary permuter, 0 for non-words. Skipped without eng.traineddata.
+    #[test]
+    fn is_valid_word() {
+        let h = TessBaseAPICreate();
+        unsafe {
+            if TessBaseAPIInit3(h, std::ptr::null(), c"eng".as_ptr()) != 0 {
+                eprintln!("no eng.traineddata; skipped");
+                TessBaseAPIDelete(h);
+                return;
+            }
+            for (w, want) in [(c"the", 8), (c"The", 8), (c"hello!", 8), (c"don't", 8), (c"xqzv", 0), (c"123", 0), (c"", 0)] {
+                assert_eq!(TessBaseAPIIsValidWord(h, w.as_ptr()), want, "{w:?}");
+            }
             TessBaseAPIDelete(h);
         }
     }

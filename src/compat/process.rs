@@ -78,9 +78,10 @@ struct ReadPage {
 impl TessApi {
     /// Leptonica / `fprintf(stderr)` line: to stderr, regardless of `debug_file`.
     pub(crate) fn lept(&self, line: &[u8]) {
-        let mut e = std::io::stderr().lock();
-        let _ = e.write_all(line);
-        let _ = e.write_all(b"\n");
+        let mut l = Vec::with_capacity(line.len() + 1);
+        l.extend_from_slice(line);
+        l.push(b'\n');
+        super::write_stderr(&l);
     }
 
     fn lept_lines(&self, lines: Lines) {
@@ -305,7 +306,7 @@ impl TessApi {
         let img = leptread::pix_read(filename.as_bytes(), &mut out);
         self.lept_lines(out);
         let Some((image, _)) = img else {
-            eprintln!("Leptonica can't process input file: {filename}");
+            super::errln!("Leptonica can't process input file: {filename}");
             return 2;
         };
         self.clear();

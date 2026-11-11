@@ -88,9 +88,9 @@ impl TessApi {
             }
             Err(msgs) => {
                 for m in &msgs {
-                    eprintln!("{m}");
+                    super::errln!("{m}");
                 }
-                eprintln!("Tesseract couldn't load any languages!");
+                super::errln!("Tesseract couldn't load any languages!");
                 self.osd = OsdState::default();
                 Err(())
             }
