@@ -2,7 +2,9 @@
 //!
 //! libtesseroxide_c does NOT LINK against Leptonica: a program that takes `Pix*` already links Leptonica, so the
 //! accessors (`pixGetWidth`, `pixGetData`, ...) are found at run time in the process's Leptonica via
-//! `dlsym(RTLD_DEFAULT, ...)`. If not found (Leptonica not loaded) the call returns an error.
+//! `dlsym(RTLD_DEFAULT, ...)`; when Leptonica was loaded with `RTLD_LOCAL` (not visible that way: .NET, Python
+//! ctypes on Linux), among the loaded objects (`dl_iterate_phdr` / dyld image list + `RTLD_NOLOAD`). If not
+//! found (Leptonica not loaded) the call returns an error.
 //! Windows has no `Pix*` support (use raw `TessBaseAPISetImage`).
 //!
 //! Tesseract `TessBaseAPI::SetImage(Pix*)` conversions: color palette -> `pixRemoveColormap`
@@ -30,7 +32,90 @@ const RTLD_DEFAULT: *mut c_void = std::ptr::null_mut();
 #[cfg(unix)]
 fn sym(name: &std::ffi::CStr) -> Option<*mut c_void> {
     let p = unsafe { dlsym(RTLD_DEFAULT, name.as_ptr()) };
+    if !p.is_null() {
+        return Some(p);
+    }
+    // Leptonica loaded with RTLD_LOCAL (e.g. .NET and Python ctypes on Linux) is not visible through
+    // RTLD_DEFAULT: look it up among the objects already loaded in the process.
+    let h = local_leptonica()?;
+    let p = unsafe { dlsym(h as *mut c_void, name.as_ptr()) };
     if p.is_null() { None } else { Some(p) }
+}
+
+/// Handle of an already loaded object that exports `pixGetWidth` (found once; `RTLD_NOLOAD`, nothing is
+/// loaded by this lookup).
+#[cfg(unix)]
+fn local_leptonica() -> Option<usize> {
+    static H: std::sync::OnceLock<Option<usize>> = std::sync::OnceLock::new();
+    *H.get_or_init(|| {
+        unsafe extern "C" {
+            fn dlopen(filename: *const c_char, flags: c_int) -> *mut c_void;
+            fn dlclose(handle: *mut c_void) -> c_int;
+        }
+        #[cfg(target_os = "macos")]
+        const RTLD_NOLOAD: c_int = 0x10;
+        #[cfg(not(target_os = "macos"))]
+        const RTLD_NOLOAD: c_int = 0x4;
+        const RTLD_LAZY: c_int = 0x1;
+        for path in loaded_objects() {
+            let h = unsafe { dlopen(path.as_ptr(), RTLD_LAZY | RTLD_NOLOAD) };
+            if h.is_null() {
+                continue;
+            }
+            if !unsafe { dlsym(h, c"pixGetWidth".as_ptr()) }.is_null() {
+                return Some(h as usize); // kept open: the object is in use by the caller anyway
+            }
+            unsafe { dlclose(h) };
+        }
+        None
+    })
+}
+
+/// Paths of the shared objects loaded in the process.
+#[cfg(all(unix, target_os = "macos"))]
+fn loaded_objects() -> Vec<std::ffi::CString> {
+    unsafe extern "C" {
+        fn _dyld_image_count() -> u32;
+        fn _dyld_get_image_name(index: u32) -> *const c_char;
+    }
+    let n = unsafe { _dyld_image_count() };
+    (0..n)
+        .filter_map(|i| {
+            let p = unsafe { _dyld_get_image_name(i) };
+            (!p.is_null()).then(|| unsafe { std::ffi::CStr::from_ptr(p) }.to_owned())
+        })
+        .collect()
+}
+
+/// Paths of the shared objects loaded in the process.
+#[cfg(all(unix, not(target_os = "macos")))]
+fn loaded_objects() -> Vec<std::ffi::CString> {
+    /// The leading fields of `struct dl_phdr_info` (the rest is not read).
+    #[repr(C)]
+    struct DlPhdrInfo {
+        addr: usize,
+        name: *const c_char,
+    }
+    unsafe extern "C" fn cb(info: *mut DlPhdrInfo, _size: usize, data: *mut c_void) -> c_int {
+        let out = unsafe { &mut *(data as *mut Vec<std::ffi::CString>) };
+        let name = unsafe { (*info).name };
+        if !name.is_null() {
+            let s = unsafe { std::ffi::CStr::from_ptr(name) };
+            if !s.is_empty() {
+                out.push(s.to_owned());
+            }
+        }
+        0
+    }
+    unsafe extern "C" {
+        fn dl_iterate_phdr(
+            callback: unsafe extern "C" fn(*mut DlPhdrInfo, usize, *mut c_void) -> c_int,
+            data: *mut c_void,
+        ) -> c_int;
+    }
+    let mut v: Vec<std::ffi::CString> = Vec::new();
+    unsafe { dl_iterate_phdr(cb, &mut v as *mut _ as *mut c_void) };
+    v
 }
 #[cfg(not(unix))]
 fn sym(_name: &std::ffi::CStr) -> Option<*mut c_void> { None }
@@ -189,5 +274,50 @@ unsafe fn convert(l: &Lept, cur: *const Pix, orig: *const Pix) -> Result<(TPix, 
             _ => return Err(format!("unsupported Pix depth {d}")),
         };
         Ok((pix, res))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Leptonica loaded with `RTLD_LOCAL` (as .NET or ctypes load it on Linux) is invisible to
+    /// `dlsym(RTLD_DEFAULT)` but is still found. Skipped when no Leptonica shared library is installed.
+    #[cfg(unix)]
+    #[test]
+    fn finds_leptonica_loaded_locally() {
+        unsafe extern "C" {
+            fn dlopen(filename: *const c_char, flags: c_int) -> *mut c_void;
+        }
+        const RTLD_NOW: c_int = 0x2;
+        // RTLD_LOCAL is 0 on Linux and 0x4 on macOS (where RTLD_GLOBAL is the default)
+        let local: c_int = if cfg!(target_os = "macos") { 0x4 } else { 0 };
+        let names = [
+            c"libleptonica.so.6",
+            c"liblept.so.5",
+            c"/usr/local/lib/libleptonica.so.6",
+            c"/opt/homebrew/lib/libleptonica.6.dylib",
+            c"/usr/local/lib/libleptonica.6.dylib",
+        ];
+        let Some(h) = names.iter().map(|n| unsafe { dlopen(n.as_ptr(), RTLD_NOW | local) }).find(|h| !h.is_null()) else {
+            eprintln!("no Leptonica shared library found; skipped");
+            return;
+        };
+        let want = unsafe { dlsym(h, c"pixGetWidth".as_ptr()) };
+        assert!(!want.is_null());
+        // the test binary does not link Leptonica: only the fallback can find it
+        assert!(unsafe { dlsym(RTLD_DEFAULT, c"pixGetWidth".as_ptr()) }.is_null());
+        assert_eq!(sym(c"pixGetWidth"), Some(want));
+        // a Pix made by that Leptonica converts
+        type Read = unsafe extern "C" fn(*const c_char) -> *mut Pix;
+        // SAFETY: Leptonica's `PIX *pixRead(const char *filename)`.
+        let read = unsafe { std::mem::transmute::<*mut c_void, Read>(dlsym(h, c"pixRead".as_ptr())) };
+        let path = std::ffi::CString::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../tests/data/eng000.png")).unwrap();
+        let mut pix = unsafe { read(path.as_ptr()) };
+        assert!(!pix.is_null());
+        let (p, _) = unsafe { pix_to_tesseroxide(pix) }.unwrap();
+        let l = lept().unwrap();
+        assert_eq!((p.w() as c_int, p.h() as c_int), unsafe { ((l.width)(pix), (l.height)(pix)) });
+        unsafe { (l.destroy)(&mut pix) };
     }
 }
