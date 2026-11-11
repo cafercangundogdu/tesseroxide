@@ -57,7 +57,7 @@ if "hard" in SETS:
         if i % 4 == 3:
             a = 255 - a
         Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).save(P(f"hard{i:02d}.png"))
-        open(P(f"hard{i:02d}.gt"), "w").write(line + "\n")
+        open(P(f"hard{i:02d}.gt"), "w", encoding="utf-8").write(line + "\n")
 
 if "sc" in SETS:
     np.random.seed(3)
@@ -69,7 +69,7 @@ if "sc" in SETS:
         im = base.resize((w, h), Image.BILINEAR)
         a = np.array(im).astype(np.int32) + np.random.randint(-20, 20, (h, w))
         Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).save(P(f"sc{i:02d}.png"))
-        open(P(f"sc{i:02d}.gt"), "w").write("Scale 1234 çğış\n")
+        open(P(f"sc{i:02d}.gt"), "w", encoding="utf-8").write("Scale 1234 çğış\n")
 
 if "corpus" in SETS:
     os.makedirs(P("corpus"), exist_ok=True)
@@ -103,7 +103,7 @@ if "corpus" in SETS:
             if k == 5:
                 a = a * random.uniform(0.4, 0.7) + random.uniform(40, 90)
             Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).save(P("corpus", f"{lang}{i:03d}.png"))
-            open(P("corpus", f"{lang}{i:03d}.gt"), "w").write(line + "\n")
+            open(P("corpus", f"{lang}{i:03d}.gt"), "w", encoding="utf-8").write(line + "\n")
 
     make(eng, "eng", args.corpus_n)
     make(tur, "tur", args.corpus_n)
