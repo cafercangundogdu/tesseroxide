@@ -565,10 +565,8 @@ fn lstm_general(x: &Tensor, g: &LstmGen, ctx: &mut Ctx) -> Tensor {
                     }
                 }
             }
-            for i in 0..ns {
-                // MultiplyAccumulate: out += u*v (clang fuses to FMA on arm64)
-                state[i] = mul_acc(state[i], ci[i], gi[i]).clamp(-100.0, 100.0);
-            }
+            // MultiplyAccumulate: out += u*v (fused where the reference contracts, act::Site::LstmCellAcc)
+            cell_acc(&mut state, ci, gi);
             out.copy_from_slice(&state);
             act::tanh_slice(&mut out);
             for i in 0..ns {
@@ -926,12 +924,7 @@ fn step(gates: &mut [f32], state: &mut [f32], outv: &mut [f32], h: usize, ns: us
         let (ci, rest) = gm.split_at(ns);
         let (gi, rest) = rest.split_at(ns);
         let (gf, go) = rest.split_at(ns);
-        for ((((s, o), &c), &ig), &f) in st.iter_mut().zip(ov.iter_mut()).zip(ci).zip(gi).zip(gf) {
-            // MultiplyVectorsInPlace (st*f) is a separate expression; MultiplyAccumulate (+= c*ig) fuses to FMA on arm64
-            let v = mul_acc(*s * f, c, ig).clamp(-100.0, 100.0);
-            *s = v;
-            *o = v;
-        }
+        cell_step(st, ov, ci, gi, gf);
         act::tanh_slice(ov);
         for (o, &g) in ov.iter_mut().zip(go) {
             *o *= g;
@@ -939,11 +932,69 @@ fn step(gates: &mut [f32], state: &mut [f32], outv: &mut [f32], h: usize, ns: us
     }
 }
 
-/// Single element of functions.h MultiplyAccumulate: `acc + u*v` — fusion follows the platform policy
-/// (`act::Site::LstmCellAcc`: on arm64 clang and GCC fuse to FMA, on x86 separate).
+/// One element of functions.h MultiplyAccumulate: `acc + u*v`, contracted (`F`) or not. The decision
+/// ([`act::Site::LstmCellAcc`]: arm64 clang/GCC and an x86-64-v3 GCC build contract, a baseline x86-64 build
+/// does not) is taken once per slice by the callers below, so each loop body is branch-free and vectorizes
+/// as before; on aarch64 it is a compile-time constant.
 #[inline(always)]
-fn mul_acc(acc: f32, u: f32, v: f32) -> f32 {
-    act::mul_acc(acc, u, v)
+fn mul_acc<const F: bool>(acc: f32, u: f32, v: f32) -> f32 {
+    if F { u.mul_add(v, acc) } else { acc + u * v }
+}
+
+/// `state[i] = clamp(state[i] + ci[i] * gi[i], ±100)` (LSTM cell update, per-element 1D path).
+#[inline(always)]
+fn cell_acc_n<const F: bool>(state: &mut [f32], ci: &[f32], gi: &[f32]) {
+    for ((s, &c), &g) in state.iter_mut().zip(ci).zip(gi) {
+        *s = mul_acc::<F>(*s, c, g).clamp(-100.0, 100.0);
+    }
+}
+
+/// Cell update + copy to the output: `v = clamp(st*f + c*ig, ±100)`; MultiplyVectorsInPlace (st*f) is a
+/// separate rounding, MultiplyAccumulate (+= c*ig) follows [`mul_acc`].
+#[inline(always)]
+fn cell_step_n<const F: bool>(st: &mut [f32], ov: &mut [f32], ci: &[f32], gi: &[f32], gf: &[f32]) {
+    for ((((s, o), &c), &ig), &f) in st.iter_mut().zip(ov.iter_mut()).zip(ci).zip(gi).zip(gf) {
+        let v = mul_acc::<F>(*s * f, c, ig).clamp(-100.0, 100.0);
+        *s = v;
+        *o = v;
+    }
+}
+
+/// x86-64 instances with hardware FMA for the contracted case (a v3 reference); without `fma` a fused
+/// `mul_add` would be a libm call per element.
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "fma")]
+unsafe fn cell_acc_fma(state: &mut [f32], ci: &[f32], gi: &[f32]) {
+    cell_acc_n::<true>(state, ci, gi)
+}
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "fma")]
+unsafe fn cell_step_fma(st: &mut [f32], ov: &mut [f32], ci: &[f32], gi: &[f32], gf: &[f32]) {
+    cell_step_n::<true>(st, ov, ci, gi, gf)
+}
+
+fn cell_acc(state: &mut [f32], ci: &[f32], gi: &[f32]) {
+    if !act::fused(act::Site::LstmCellAcc) {
+        return cell_acc_n::<false>(state, ci, gi);
+    }
+    #[cfg(target_arch = "x86_64")]
+    if std::arch::is_x86_feature_detected!("fma") {
+        // SAFETY: the CPU has FMA.
+        return unsafe { cell_acc_fma(state, ci, gi) };
+    }
+    cell_acc_n::<true>(state, ci, gi)
+}
+
+fn cell_step(st: &mut [f32], ov: &mut [f32], ci: &[f32], gi: &[f32], gf: &[f32]) {
+    if !act::fused(act::Site::LstmCellAcc) {
+        return cell_step_n::<false>(st, ov, ci, gi, gf);
+    }
+    #[cfg(target_arch = "x86_64")]
+    if std::arch::is_x86_feature_detected!("fma") {
+        // SAFETY: the CPU has FMA.
+        return unsafe { cell_step_fma(st, ov, ci, gi, gf) };
+    }
+    cell_step_n::<true>(st, ov, ci, gi, gf)
 }
 
 fn write_out(o: &mut Tensor, outv: &[f32], summary: bool, t: usize, w: usize, h: usize, ns: usize) {

@@ -108,26 +108,32 @@ impl X86Level {
 /// reference Tesseract was built with; `gcc -Q --help=target | grep march` shows a compiler's default), else
 /// [`X86Level::Baseline`]. Only read on x86-64 with a GCC/clang reference ([`CXX`]); clang has the same FMA
 /// availability but contracts less (`-ffp-contract=on`), which is not modelled: the v3 table is GCC's.
+#[inline(always)]
 pub fn x86_level() -> X86Level {
-    use std::sync::atomic::{AtomicU8, Ordering};
-    // 0 = not read yet, 1 = baseline, 2 = v3 (a plain atomic: read in hot loops, no OnceLock indirection)
-    static L: AtomicU8 = AtomicU8::new(0);
-    match L.load(Ordering::Relaxed) {
+    // the fast path is one relaxed load + compare, inlined into every caller; the environment is read once
+    match X86_LEVEL.load(std::sync::atomic::Ordering::Relaxed) {
         1 => X86Level::Baseline,
         2 => X86Level::V3,
-        _ => {
-            let l = match std::env::var("TESSEROXIDE_X86_MARCH") {
-                Err(_) => X86Level::Baseline,
-                Ok(v) if v.trim().is_empty() || v.trim() == "auto" => X86Level::Baseline,
-                Ok(v) => X86Level::parse(&v).unwrap_or_else(|| {
-                    eprintln!("tesseroxide: TESSEROXIDE_X86_MARCH={v} not recognized, using x86-64");
-                    X86Level::Baseline
-                }),
-            };
-            L.store(if l == X86Level::V3 { 2 } else { 1 }, Ordering::Relaxed);
-            l
-        }
+        _ => x86_level_init(),
     }
+}
+
+/// 0 = not read yet, 1 = baseline, 2 = v3.
+static X86_LEVEL: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+#[cold]
+#[inline(never)]
+fn x86_level_init() -> X86Level {
+    let l = match std::env::var("TESSEROXIDE_X86_MARCH") {
+        Err(_) => X86Level::Baseline,
+        Ok(v) if v.trim().is_empty() || v.trim() == "auto" => X86Level::Baseline,
+        Ok(v) => X86Level::parse(&v).unwrap_or_else(|| {
+            eprintln!("tesseroxide: TESSEROXIDE_X86_MARCH={v} not recognized, using x86-64");
+            X86Level::Baseline
+        }),
+    };
+    X86_LEVEL.store(if l == X86Level::V3 { 2 } else { 1 }, std::sync::atomic::Ordering::Relaxed);
+    l
 }
 
 /// Does Tesseract built on this target (with the default compiler and, on x86-64, the default ISA level)
@@ -232,13 +238,21 @@ pub fn mul_acc(acc: f32, a: f32, b: f32) -> f32 {
 }
 
 /// i0 + (i1 - i0) * frac  ([`Site::ActInterp`])
+#[cfg(test)]
 #[inline(always)]
 fn interp(i0: f32, i1: f32, frac: f32) -> f32 {
     mul_add_at(Site::ActInterp, i0, i1 - i0, frac)
 }
 
+/// i0 + (i1 - i0) * frac, contracted (`F`) or not. Loops take the [`Site::ActInterp`] decision once
+/// ([`apply_scalar`]) so that their bodies stay branch-free; on aarch64 it is a compile-time constant.
 #[inline(always)]
-fn lookup(tab: &[f32; TABLE_SIZE], x: f32) -> f32 {
+fn interp_n<const F: bool>(i0: f32, i1: f32, frac: f32) -> f32 {
+    if F { (i1 - i0).mul_add(frac, i0) } else { i0 + (i1 - i0) * frac }
+}
+
+#[inline(always)]
+fn lookup<const F: bool>(tab: &[f32; TABLE_SIZE], x: f32) -> f32 {
     // x >= 0 guaranteed (or NaN: index 0, result NaN — same as C++).
     let x = x * SCALE;
     let index = x as u32; // C++: static_cast<unsigned>(x)  (aarch64: fcvtzu, NaN -> 0)
@@ -247,19 +261,31 @@ fn lookup(tab: &[f32; TABLE_SIZE], x: f32) -> f32 {
     }
     let i0 = tab[index as usize];
     let i1 = tab[index as usize + 1];
-    interp(i0, i1, x - index as f32)
+    interp_n::<F>(i0, i1, x - index as f32)
 }
 
+#[inline(always)]
+fn tanh_n<const F: bool>(x: f32) -> f32 {
+    let t = &TANH;
+    if x < 0.0 { -lookup::<F>(t, -x) } else { lookup::<F>(t, x) }
+}
+
+#[inline(always)]
+fn logistic_n<const F: bool>(x: f32) -> f32 {
+    let t = &LOGISTIC;
+    if x < 0.0 { 1.0 - lookup::<F>(t, -x) } else { lookup::<F>(t, x) }
+}
+
+/// Tesseract's `Tanh` (table + interpolation, rounding per [`Site::ActInterp`]).
 #[inline(always)]
 pub fn tanh(x: f32) -> f32 {
-    let t = &TANH;
-    if x < 0.0 { -lookup(t, -x) } else { lookup(t, x) }
+    if fused(Site::ActInterp) { tanh_n::<true>(x) } else { tanh_n::<false>(x) }
 }
 
+/// Tesseract's `Logistic` (table + interpolation, rounding per [`Site::ActInterp`]).
 #[inline(always)]
 pub fn logistic(x: f32) -> f32 {
-    let t = &LOGISTIC;
-    if x < 0.0 { 1.0 - lookup(t, -x) } else { lookup(t, x) }
+    if fused(Site::ActInterp) { logistic_n::<true>(x) } else { logistic_n::<false>(x) }
 }
 
 /// Old API (tables are static; no warmup needed). Can be deleted once the calls are removed.
@@ -273,10 +299,15 @@ pub fn logistic_slice(v: &mut [f32]) {
 }
 
 #[inline(always)]
-fn apply_scalar(v: &mut [f32], logistic_fn: bool) {
+fn apply_scalar_n<const F: bool>(v: &mut [f32], logistic_fn: bool) {
     for x in v.iter_mut() {
-        *x = if logistic_fn { logistic(*x) } else { tanh(*x) };
+        *x = if logistic_fn { logistic_n::<F>(*x) } else { tanh_n::<F>(*x) };
     }
+}
+
+#[inline(always)]
+fn apply_scalar(v: &mut [f32], logistic_fn: bool) {
+    if fused(Site::ActInterp) { apply_scalar_n::<true>(v, logistic_fn) } else { apply_scalar_n::<false>(v, logistic_fn) }
 }
 
 /// Vector implementation of the tanh/logistic table lookup. All variants are bit-identical to the
@@ -648,7 +679,7 @@ unsafe fn apply_hybrid<const F: bool>(tab: &[f32; TABLE_SIZE], v: &mut [f32], lo
         }
         i += 8;
     }
-    apply_scalar(&mut v[i..], logistic);
+    apply_scalar_n::<F>(&mut v[i..], logistic);
 }
 
 #[cfg(target_arch = "x86_64")]
@@ -664,7 +695,7 @@ unsafe fn apply256<const F: bool>(tab: &[f32; TABLE_SIZE], v: &mut [f32], logist
         }
         i += 8;
     }
-    apply_scalar(&mut v[i..], logistic);
+    apply_scalar_n::<F>(&mut v[i..], logistic);
 }
 
 #[cfg(target_arch = "x86_64")]
@@ -748,7 +779,7 @@ unsafe fn apply_pair<const F: bool>(tab: &[[f32; 2]; TABLE_SIZE], v: &mut [f32],
         }
         i += 8;
     }
-    apply_scalar(&mut v[i..], logistic);
+    apply_scalar_n::<F>(&mut v[i..], logistic);
 }
 
 /// Pair-table lookup with two 4-lane 64-bit gathers (`vpgatherdq`): 8 gathered elements per 8 lanes
@@ -776,7 +807,7 @@ unsafe fn apply_gpair<const F: bool>(tab: &[[f32; 2]; TABLE_SIZE], v: &mut [f32]
         }
         i += 8;
     }
-    apply_scalar(&mut v[i..], logistic);
+    apply_scalar_n::<F>(&mut v[i..], logistic);
 }
 
 /// Entry points of the x86 activation kernels: the plain instance (AVX2 [+ AVX-512F], separate multiply +

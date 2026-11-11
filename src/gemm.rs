@@ -932,8 +932,11 @@ pub fn gemm_f32_with(kind: DotKind, simd: bool, a: &PackedF32, x: &[f32], n: usi
         match kind {
             #[cfg(target_arch = "aarch64")]
             DotKind::Neon => return unsafe { gemm_neon::gemm_f32_neon(&a.w, a.m, a.k, a.kp, x, n, out) },
+            // the x86-64-v3 tail shape has fused elements: needs FMA here, else the scalar emulation
             #[cfg(target_arch = "x86_64")]
-            DotKind::Avx => return unsafe { x86f32::gemm_avx(a, x, n, out) },
+            DotKind::Avx if avx_sse_tail() == X86Tail::Unfused => return unsafe { x86f32::gemm_avx(a, x, n, out) },
+            #[cfg(target_arch = "x86_64")]
+            DotKind::Avx if is_x86_feature_detected!("fma") => return unsafe { x86f32::gemm_avx_v3(a, x, n, out) },
             #[cfg(target_arch = "x86_64")]
             DotKind::Fma => return unsafe { x86f32::gemm_fma(a, x, n, out) },
             #[cfg(target_arch = "x86_64")]
@@ -962,6 +965,15 @@ pub fn gemm_f32_with(kind: DotKind, simd: bool, a: &PackedF32, x: &[f32], n: usi
 mod x86f32 {
     use super::*;
     use std::arch::x86_64::*;
+
+    /// DotProductAVX per-row tail of an x86-64 (v1/v2) build: `r += w*x`, never contracted
+    #[inline(always)]
+    unsafe fn tail(mut r: f32, w: *const f32, x: *const f32, from: usize, k: usize) -> f32 {
+        for c in from..k {
+            r += *w.add(c) * *x.add(c);
+        }
+        r
+    }
 
     /// Row-block-outer, column-inner tiling. `$one::<R, C>(w, kp, x, k, tail) -> [[f32; R]; C]`
     /// (x: column j at `x + j * kp`).
@@ -1011,7 +1023,7 @@ mod x86f32 {
     }
 
     #[inline(always)]
-    unsafe fn avx_tile<const R: usize, const C: usize>(w: *const f32, kp: usize, x: *const f32, k: usize, tl: X86Tail) -> [[f32; R]; C] {
+    unsafe fn avx_tile_body<const R: usize, const C: usize, const V3: bool>(w: *const f32, kp: usize, x: *const f32, k: usize) -> [[f32; R]; C] {
         let q = k / 8 * 8;
         let mut t = [[_mm256_setzero_ps(); R]; C];
         let mut c = 0;
@@ -1029,15 +1041,38 @@ mod x86f32 {
             std::array::from_fn(|i| {
                 let mut a = [0f32; 8];
                 _mm256_storeu_ps(a.as_mut_ptr(), t[j][i]);
-                tl.sum(hsum_seq8(&a), std::slice::from_raw_parts(w.add(i * kp), k), std::slice::from_raw_parts(x.add(j * kp), k), q, k, true)
+                if V3 {
+                    let (wr, xr) = (std::slice::from_raw_parts(w.add(i * kp), k), std::slice::from_raw_parts(x.add(j * kp), k));
+                    X86Tail::GccO3.sum(hsum_seq8(&a), wr, xr, q, k, true)
+                } else {
+                    tail(hsum_seq8(&a), w.add(i * kp), x.add(j * kp), q, k)
+                }
             })
         })
+    }
+
+    /// DotProductAVX tile of an x86-64 (v1/v2) reference build (unfused tail).
+    #[inline(always)]
+    unsafe fn avx_tile<const R: usize, const C: usize>(w: *const f32, kp: usize, x: *const f32, k: usize, _tl: X86Tail) -> [[f32; R]; C] {
+        avx_tile_body::<R, C, false>(w, kp, x, k)
+    }
+
+    /// DotProductAVX tile of an x86-64-v3 reference build ([`avx_sse_tail`]: 4-wide unfused block, fused rest).
+    #[inline(always)]
+    unsafe fn avx_tile_v3<const R: usize, const C: usize>(w: *const f32, kp: usize, x: *const f32, k: usize, _tl: X86Tail) -> [[f32; R]; C] {
+        avx_tile_body::<R, C, true>(w, kp, x, k)
     }
 
     #[target_feature(enable = "avx")]
     pub(super) unsafe fn gemm_avx(a: &PackedF32, x: &[f32], n: usize, out: &mut [f32]) {
         // 4 rows x 2 columns: 8 accumulators + 4 weight + 1 x register (16 ymm)
-        tiles!(a, x, n, out, avx_tile, 2, avx_sse_tail())
+        tiles!(a, x, n, out, avx_tile, 2, X86Tail::Unfused)
+    }
+
+    /// [`gemm_avx`] for an x86-64-v3 reference: same main loop, the tail per [`avx_sse_tail`] (hardware FMA).
+    #[target_feature(enable = "avx,fma")]
+    pub(super) unsafe fn gemm_avx_v3(a: &PackedF32, x: &[f32], n: usize, out: &mut [f32]) {
+        tiles!(a, x, n, out, avx_tile_v3, 2, X86Tail::GccO3)
     }
 
     #[inline(always)]
