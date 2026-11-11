@@ -86,8 +86,9 @@ fn bench() {
     }
 }
 
-/// OpenJPEG component dumps (`ref/io/jp2/cdumps_*`, opjdump.c): Homebrew arm64 (fmadd) and a source
-/// build without FMA (the counterpart of the x86-64 SSE path; `FORCE_UNFUSED`). Independently of the
+/// OpenJPEG component dumps (`ref/io/jp2/cdumps_*`, opjdump.c): Homebrew arm64 (fmadd; an x86-64-v3 GCC build
+/// gives the same dumps, checked with `TESSEROXIDE_X86_MARCH=x86-64-v3`) and a source build without FMA (the
+/// counterpart of the x86-64 SSE path; `FORCE_UNFUSED`). Independently of the
 /// Leptonica conversion, all components (12/16 bit, signed, subsampled included) are compared.
 #[test]
 fn openjpeg_component_dumps() {
@@ -105,7 +106,9 @@ fn openjpeg_component_dumps() {
     let mut names: Vec<_> = std::fs::read_dir(dir.join("files")).unwrap().filter_map(|e| e.ok()).map(|e| e.file_name().to_string_lossy().to_string()).collect();
     names.sort();
     for (sub, unfused) in [("cdumps_brew", false), ("cdumps_nofma", true)] {
-        if cfg!(not(target_arch = "aarch64")) && !unfused {
+        // the fused dumps are this platform's only where OpenJPEG contracts: arm64, or an x86-64-v3 build
+        let v3 = cfg!(target_arch = "x86_64") && crate::act::x86_level() == crate::act::X86Level::V3;
+        if cfg!(not(target_arch = "aarch64")) && !v3 && !unfused {
             continue;
         }
         super::dwt::FORCE_UNFUSED.with(|f| f.set(unfused));

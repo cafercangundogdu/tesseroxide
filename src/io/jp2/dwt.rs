@@ -7,7 +7,7 @@
 //! every update with a single-rounding `fmadd` (`w[-1] = fma(l + w, c, w[-1])`), the boundary step is
 //! `fma(l, 2c, w[-1])`; the scaling steps are plain multiplies. ICT (`opj_mct_decode_real`) is likewise an
 //! `fmadd` chain. On x86-64 the SSE path's separate multiply/add order is used (see `FUSED`; verified on
-//! this machine with an FMA-less source build). Data is carried as f32 bits in an i32 buffer, as in C.
+//! this machine with an FMA-less source build), unless OpenJPEG was compiled for x86-64-v3 (see [`fused`]). Data is carried as f32 bits in an i32 buffer, as in C.
 
 /// Are the multiply-add steps single-rounding (`fmadd`)? On arm64 OpenJPEG builds (Homebrew clang
 /// `-ffast-math`, GCC default `-ffp-contract=fast`) fuse `a + b*c` into `fmadd`; on x86-64 the library
@@ -21,16 +21,20 @@ thread_local! {
     pub(super) static FORCE_UNFUSED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
+/// [`FUSED`], or on x86-64 an OpenJPEG built for x86-64-v3 ([`crate::act::X86Level::V3`], e.g. by Ubuntu 26.04's
+/// amd64v3 GCC with the distribution flags): GCC then contracts the multiply-adds exactly like the arm64 build
+/// (component dumps of all 347 files of ref/io/jp2 identical to the Homebrew arm64 ones).
 #[inline(always)]
 fn fused() -> bool {
     #[cfg(test)]
     if FORCE_UNFUSED.with(|f| f.get()) {
         return false;
     }
-    FUSED
+    FUSED || (cfg!(target_arch = "x86_64") && crate::act::x86_level() == crate::act::X86Level::V3)
 }
 
-/// `a * b + c` (as the library is compiled)
+/// `a * b + c` (as the library is compiled; the scalar reference steps of the tests)
+#[cfg(test)]
 #[inline(always)]
 fn madd(a: f32, b: f32, c: f32) -> f32 { if fused() { a.mul_add(b, c) } else { a * b + c } }
 
@@ -573,7 +577,13 @@ pub(super) fn decode_97_mode(data: &mut [i32], res: &[ResBox], numres: usize, w:
         // SAFETY: AVX2 verified at runtime. (The unfused path writes `a*b + c`; Rust does not
         // spontaneously contract multiply-add into FMA, so two roundings are kept on AVX2/FMA targets too.)
         return unsafe {
-            if fused { decode_97_avx2::<true>(data, res, numres, w) } else { decode_97_avx2::<false>(data, res, numres, w) }
+            if !fused {
+                decode_97_avx2::<false>(data, res, numres, w)
+            } else if is_x86_feature_detected!("fma") {
+                decode_97_avx2_fma(data, res, numres, w)
+            } else {
+                decode_97_avx2::<true>(data, res, numres, w)
+            }
         };
     }
     if fused { decode_97_impl::<true>(data, res, numres, w) } else { decode_97_impl::<false>(data, res, numres, w) }
@@ -582,6 +592,11 @@ pub(super) fn decode_97_mode(data: &mut [i32], res: &[ResBox], numres: usize, w:
 #[cfg(target_arch = "x86_64")]
 #[target_feature(enable = "avx2")]
 unsafe fn decode_97_avx2<const F: bool>(data: &mut [i32], res: &[ResBox], numres: usize, w: usize) { decode_97_impl::<F>(data, res, numres, w) }
+
+/// The fused (x86-64-v3 reference) instance with hardware FMA.
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2,fma")]
+unsafe fn decode_97_avx2_fma(data: &mut [i32], res: &[ResBox], numres: usize, w: usize) { decode_97_impl::<true>(data, res, numres, w) }
 
 #[inline(always)]
 fn decode_97_impl<const F: bool>(data: &mut [i32], res: &[ResBox], numres: usize, w: usize) {
@@ -639,6 +654,12 @@ pub(super) fn rct(c0: &mut [i32], c1: &mut [i32], c2: &mut [i32]) {
 
 /// `opj_mct_decode_real` (ICT; with the `fmadd` order of the Homebrew arm64 build)
 pub(super) fn ict(c0: &mut [i32], c1: &mut [i32], c2: &mut [i32]) {
+    if fused() { ict_n::<true>(c0, c1, c2) } else { ict_n::<false>(c0, c1, c2) }
+}
+
+#[inline(always)]
+fn ict_n<const F: bool>(c0: &mut [i32], c1: &mut [i32], c2: &mut [i32]) {
+    let madd = |a: f32, b: f32, c: f32| if F { a.mul_add(b, c) } else { a * b + c };
     let k_r = f32::from_bits(0x3fb374bc); // 1.402
     let k_gu = f32::from_bits(0xbeb031cf); // -0.34413
     let k_gv = f32::from_bits(0xbf36d1e1); // -0.71414
