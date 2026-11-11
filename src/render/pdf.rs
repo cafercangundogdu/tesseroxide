@@ -12,14 +12,15 @@
 //!   otherwise Flate).
 //!
 //! **Byte-identical** to Tesseract 5.5.4 (Homebrew, macOS arm64: Leptonica 1.87.0, libtiff 4.7.2,
-//! system zlib 1.2.12, libjpeg-turbo 3.2.0) apart from `/CreationDate`, checked with the CLI on the 38
+//! system zlib 1.2.12, libjpeg-turbo 3.2.0), checked with the CLI on the 38
 //! images of the Tesseract test set × PSM 3/6 and on generated TIFF (none/G3/G4/LZW/PackBits/
 //! Deflate/JPEG, LSB fill order, multi-strip, multi-page with mixed compressions, 1/8/16/24/32 bpp,
 //! palette), PNG (1/2/8/16 bpp, palette, gray+alpha, RGBA, interlaced), JPEG (gray, color,
 //! progressive), JPEG 2000, WebP, BMP, PNM and GIF inputs. Compression via the [`super::zlib`] zlib
 //! port, JPEG re-encoding `render::jpegenc`, G4 `render::g4`. Differences:
-//! - `/CreationDate`: Leptonica writes the local time zone; here UTC is written ("Z00'00'")
-//!   (can be pinned with [`super::RenderOptions::timestamp`]).
+//! - `/CreationDate` (local time and UTC offset, as Leptonica writes it) is the time of writing, so two
+//!   runs agree only within the same second; it can be pinned with [`super::RenderOptions::timestamp`].
+//!   On Windows it is written in UTC (`Z00'00'`).
 //! - The pix text Leptonica reads from a G4 TIFF (`pixGetText`, TIFF ImageDescription) is not written
 //!   as a JPEG COM marker.
 use super::fmt::{fma64, g};
@@ -700,16 +701,115 @@ impl<W: Write> Renderer for PdfRenderer<W> {
     }
 }
 
-/// Leptonica `l_getFormattedDate` format, UTC: "YYYYMMDDhhmmssZ00'00'".
+/// Leptonica `l_getFormattedDate`: local time "YYYYMMDDhhmmss" followed by the UTC offset
+/// (`+03'00'`, `-04'30'`, `Z00'00'` for UTC). On Unix the offset and the local time come from the C
+/// library exactly as Leptonica computes them (`gmtime_r` → `mktime` difference, `localtime_r`), so
+/// `TZ` is honoured; elsewhere UTC is written.
 pub fn pdf_date_now() -> String {
     let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
-    let (y, mo, d, h, mi, s) = super::pagexml::civil(secs);
-    format!("{y:04}{mo:02}{d:02}{h:02}{mi:02}{s:02}Z00'00'")
+    let (local, offset) = local_time(secs).unwrap_or((secs, 0));
+    format_pdf_date(local, offset)
+}
+
+/// `local` = local wall-clock time expressed as Unix seconds, `offset` = Leptonica's `gmt_offset` (seconds).
+fn format_pdf_date(local: i64, offset: i64) -> String {
+    let (y, mo, d, h, mi, s) = super::pagexml::civil(local);
+    let sep = match offset.signum() {
+        1 => '+',
+        -1 => '-',
+        _ => 'Z',
+    };
+    let a = offset.abs();
+    format!("{y:04}{mo:02}{d:02}{h:02}{mi:02}{s:02}{sep}{:02}'{:02}'", a / 3600, (a % 3600) / 60)
+}
+
+/// (local wall-clock time as Unix seconds, Leptonica `gmt_offset`) for the Unix time `ut`.
+#[cfg(unix)]
+fn local_time(ut: i64) -> Option<(i64, i64)> {
+    use std::os::raw::{c_int, c_long};
+    // `struct tm`: the nine standard `int` fields, then room for the BSD/glibc extensions
+    // (`tm_gmtoff`, `tm_zone`), which are not read here.
+    #[repr(C)]
+    #[derive(Default)]
+    struct Tm {
+        sec: c_int,
+        min: c_int,
+        hour: c_int,
+        mday: c_int,
+        mon: c_int,
+        year: c_int,
+        wday: c_int,
+        yday: c_int,
+        isdst: c_int,
+        _ext: [c_long; 4],
+    }
+    // `time_t` is `long` on the Unix targets this builds for.
+    unsafe extern "C" {
+        fn gmtime_r(t: *const c_long, tm: *mut Tm) -> *mut Tm;
+        fn localtime_r(t: *const c_long, tm: *mut Tm) -> *mut Tm;
+        fn mktime(tm: *mut Tm) -> c_long;
+    }
+    let t = c_long::try_from(ut).ok()?;
+    let mut g = Tm::default();
+    let mut l = Tm::default();
+    // SAFETY: C library calls with valid pointers to a `struct tm`-compatible buffer (at least as large
+    // as the platform's `struct tm`); they are reentrant (`_r` variants, `mktime` only reads the TZ state).
+    let lt = unsafe {
+        if gmtime_r(&t, &mut g).is_null() || localtime_r(&t, &mut l).is_null() {
+            return None;
+        }
+        g.isdst = -1;
+        mktime(&mut g)
+    };
+    // Leptonica: gmt_offset = (l_int32)difftime(ut, lt)
+    let offset = ut - lt as i64;
+    let days = days_from_civil(l.year as i64 + 1900, l.mon as i64 + 1, l.mday as i64);
+    Some((days * 86400 + l.hour as i64 * 3600 + l.min as i64 * 60 + l.sec as i64, offset))
+}
+
+#[cfg(not(unix))]
+fn local_time(_ut: i64) -> Option<(i64, i64)> { None }
+
+/// Days since 1970-01-01 for a proleptic Gregorian date (inverse of `pagexml::civil`).
+#[cfg(any(unix, test))]
+fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let doy = (153 * (m + if m > 2 { -3 } else { 9 }) + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146097 + doe - 719468
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Leptonica `l_getFormattedDate` layout: local time, sign, hours and minutes of the UTC offset.
+    #[test]
+    fn creation_date_format() {
+        // 2026-11-11 06:59:08 UTC
+        let ut = 1_794_380_348;
+        assert_eq!(format_pdf_date(ut, 0), "20261111065908Z00'00'");
+        assert_eq!(format_pdf_date(ut + 3 * 3600, 3 * 3600), "20261111095908+03'00'");
+        assert_eq!(format_pdf_date(ut - 16_200, -16_200), "20261111022908-04'30'");
+        for (y, m, d) in [(1970, 1, 1), (2000, 2, 29), (2026, 11, 11), (2100, 12, 31)] {
+            let (yy, mm, dd, ..) = super::super::pagexml::civil(days_from_civil(y, m, d) * 86400);
+            assert_eq!((yy, mm as i64, dd as i64), (y, m, d));
+        }
+        // the live value: 14 digits, then `Z00'00'` or a signed offset
+        let now = pdf_date_now();
+        let b = now.as_bytes();
+        assert_eq!(b.len(), 21, "{now}");
+        assert!(b[..14].iter().all(u8::is_ascii_digit) && b"Z+-".contains(&b[14]) && &b[17..18] == b"'" && &b[20..] == b"'", "{now}");
+        #[cfg(unix)]
+        {
+            // local time minus the offset is UTC again
+            let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64;
+            let (local, offset) = local_time(secs).unwrap();
+            assert!((local - offset - secs).abs() <= 3600, "{local} {offset} {secs}"); // DST transitions aside
+        }
+    }
 
     /// G4 image objects of 1 bpp inputs against Tesseract 5.5.4 (`tesseract IMG out --dpi 300 --psm 6 pdf`,
     /// object 11 cut out of the PDF): `g4_odd` encodes to 19 bytes and gets libtiff's directory alignment

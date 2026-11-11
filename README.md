@@ -39,7 +39,7 @@ and box-format outputs and the exit codes are identical to Tesseract 5.5.4 (Home
   [Line accuracy](#line-accuracy)); on real line crops (FUNSD) 97–98 % of lines gave identical text in an early
   measurement. Page-mode results are the ones listed above.
 - **Known, accepted differences:** best models at PSM 7 on `chi_sim_vert` / `chi_tra_vert` (one line each of
-  800); PDF `/CreationDate` is written in UTC; the error path of the PDF renderer leaves a different partial
+  800); the error path of the PDF renderer leaves a different partial
   file. (The PAGE XML difference recorded against 5.5.3 — RTL line polygons, where 5.5.3 read freed memory — does
   not apply to 5.5.4, which fixed that bug; RTL PAGE XML is identical to 5.5.4 in the matrix above.)
 - **Known differences not yet fixed:**
