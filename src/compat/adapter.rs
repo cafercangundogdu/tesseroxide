@@ -45,7 +45,7 @@ pub fn load_languages(datadir: &str, langs: &str, configs: &[String], vars: &[(S
 /// 5.5.4: `Init` passes the *language* as the datapath (`datapath = data_size == 0 ? data : language`),
 /// so `CCUtil::main_setup` makes the data directory `<language>/` (with its TESSDATA_PREFIX warning) and
 /// `init_tesseract_lang_data` names `<language>/<language>.traineddata` in its failure lines
-/// ([`crate::multilang::load_failure_messages`]). A buffer `TessdataManager::LoadMemBuffer` cannot parse
+/// (`crate::multilang::load_failure_messages`). A buffer `TessdataManager::LoadMemBuffer` cannot parse
 /// leaves the manager unloaded, so `TessdataManager::Init` reads that path from disk instead.
 pub fn load_language_bytes(
     lang: &str,
