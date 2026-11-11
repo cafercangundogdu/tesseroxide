@@ -81,7 +81,10 @@ data layouts, constants, parameter tables and, where noted, message and help tex
   capi/                          include/tesseract/capi.h, src/api/capi.cpp (C API names,
                                  signatures, enum values, documentation);
                                  capi/include/tesseract/capi.h reproduces the Tesseract C API
-                                 declarations ((C) Copyright 2012, Google Inc., Apache-2.0)
+                                 declarations ((C) Copyright 2012, Google Inc., Apache-2.0);
+                                 capi/include/compat/tesseract/publictypes.h reproduces the
+                                 enums and constants of include/tesseract/publictypes.h
+                                 ((C) Copyright 2010, Google Inc., Apache-2.0)
   harness/                       C++ tools that link against Tesseract to produce reference data
 
 ===============================================================================
