@@ -10,7 +10,7 @@
 //!
 //! Parameters are the Tesseract defaults (osd.traineddata contains no configuration).
 //! FMA fusion of float expressions follows the clang `-ffp-contract=on` rule (within a single expression
-//! `a*b + c`); [`crate::act::FMA_CONTRACT`] tells whether the target fuses.
+//! `a*b + c`); [`crate::act::fma_contract`] tells whether the reference build fuses.
 use super::intfx::{extract_cn_features, FxInfo, IntFeature, STANDARD_FEATURE_LENGTH};
 use super::model::{IntClass, OsdModel, MAX_NUM_CONFIGS, MAX_NUM_PROTOS, NUM_CP_BUCKETS, NUM_PP_BUCKETS, PROTOS_PER_PROTO_SET};
 use super::poly::TBlob;
@@ -43,9 +43,9 @@ const UNICHAR_SPACE: i32 = 0;
 
 /// `a*b + c` with Tesseract's rounding on this target (clang: fused within a single expression).
 #[inline(always)]
-fn fma32(a: f32, b: f32, c: f32) -> f32 { if crate::act::FMA_CONTRACT { a.mul_add(b, c) } else { a * b + c } }
+fn fma32(a: f32, b: f32, c: f32) -> f32 { if crate::act::fma_contract() { a.mul_add(b, c) } else { a * b + c } }
 #[inline(always)]
-fn fma64(a: f64, b: f64, c: f64) -> f64 { if crate::act::FMA_CONTRACT { a.mul_add(b, c) } else { a * b + c } }
+fn fma64(a: f64, b: f64, c: f64) -> f64 { if crate::act::fma_contract() { a.mul_add(b, c) } else { a * b + c } }
 
 /// UnicharRating
 #[derive(Clone, Debug)]

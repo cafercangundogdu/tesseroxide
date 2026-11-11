@@ -345,7 +345,7 @@ fn orientation_detect_blob(osr: &mut OsResults, allowed: &[i32], scores: &[Vec<B
         let choice = if !allowed.is_empty() { scores[i].iter().find(|c| allowed.contains(&c.script_id)) } else { scores[i].first() };
         if let Some(c) = choice {
             // 1 + 0.05 * certainty (double; clang: fmuladd)
-            let v = if crate::act::FMA_CONTRACT { 0.05f64.mul_add(c.certainty as f64, 1.0) } else { 1.0 + 0.05 * c.certainty as f64 };
+            let v = if crate::act::fma_contract() { 0.05f64.mul_add(c.certainty as f64, 1.0) } else { 1.0 + 0.05 * c.certainty as f64 };
             blob_o_score[i] = v as f32;
             total += blob_o_score[i];
         }

@@ -59,9 +59,14 @@ pub enum Site {
     /// for DotProductFMA also an unfused 4-wide block, the rest fused; GCC `-O2` (autotools /
     /// distribution packages, e.g. Ubuntu `libtesseract5`): vectorized but never contracted -> all unfused.
     X86DotTail,
-    /// linlsq.cpp:53-64 `LLSQ::add(x, y[, w])`: `sigxx += x * x` etc. clang contracts each one into an fmadd;
-    /// GCC 13 (-O3) computes the products scalar and puts the sums into 2-wide vectors (SLP) -> no contraction.
+    /// linlsq.cpp:53-64 `LLSQ::add(x, y[, w])`: `sigx += x * w`, `sigy += y * w`, `sigxx += x * x [* w]`.
+    /// clang contracts each one into an fmadd; GCC 13 (-O3, aarch64) computes the products scalar and puts
+    /// the sums into 2-wide vectors (SLP) -> no contraction; GCC 15 `-march=x86-64-v3` adds these in one
+    /// 4-wide `vaddpd` (with `total_weight`) -> no contraction either.
     LlsqAdd,
+    /// linlsq.cpp:56-57/64-65 `LLSQ::add`: `sigxy += x * y [* w]`, `sigyy += y * y [* w]`. As [`Site::LlsqAdd`],
+    /// except GCC 15 `-march=x86-64-v3`, which updates this pair with one 2-wide `vfmadd213pd` (contracted).
+    LlsqAddPair,
     /// linlsq.cpp:89-91 `LLSQ::remove`: `sigxx -= x * x` etc. GCC contracts into fmsub; clang
     /// (with the same SLP vectorization) does not contract.
     LlsqRemove,
@@ -70,18 +75,75 @@ pub enum Site {
     Contract,
 }
 
-/// Does Tesseract built on this target (with the default compiler) contract `site` into FMA?
+/// The x86-64 ISA level the reference Tesseract was compiled for (GCC/clang `-march`). It decides whether
+/// the compiler may contract `a + b * c` into FMA at all: the base x86-64 ISA (and x86-64-v2) has no FMA,
+/// x86-64-v3 (AVX2 + FMA) and above do, and GCC contracts by default (`-ffp-contract=fast`).
 ///
-/// | target | ActInterp, LstmCellAcc, *Confidence, NeonDotTail, DotGeneric, Contract | NeonDotTail4 | LlsqAdd | LlsqRemove | X86DotTail |
-/// |---|---|---|---|---|---|
-/// | aarch64 + clang (macOS) | yes | no | yes | no | — |
-/// | aarch64 + GCC (Linux) | yes | yes | no | yes | — |
-/// | aarch64 + MSVC | no (not verified; VS2022 `/fp:precise` does not contract) | no | no | no | — |
-/// | x86_64 + GCC/clang | no (no FMA on base x86-64; Tesseract `ENABLE_NATIVE` off by default) | — | no | no | yes¹ |
-/// | x86_64 + MSVC | no | — | no | no | no (not verified) |
+/// The default is [`X86Level::Baseline`]: what distributions configure their compiler for and what Tesseract's
+/// cmake/autotools build uses unless told otherwise. The exception that matters in practice: Ubuntu 26.04's
+/// `amd64v3` package variant (enabled e.g. on GitHub's `ubuntu-26.04` runners) ships a `gcc-15` configured
+/// `--with-arch-64=x86-64-v3`, so a Tesseract built there with the default flags is a v3 build. Select it with
+/// `TESSEROXIDE_X86_MARCH=x86-64-v3` (see [`x86_level`]).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum X86Level {
+    /// `-march=x86-64` / `x86-64-v2`: no FMA instructions, nothing is contracted.
+    Baseline,
+    /// `-march=x86-64-v3` with GCC: FMA available, GCC contracts (table in [`fused_in`]). Verified against
+    /// Tesseract 5.5.4 built with Ubuntu 26.04's amd64v3 `gcc-15` (15.2.0). `x86-64-v4` is accepted and
+    /// treated the same (not verified: AVX-512 as the baseline may change GCC's vectorization of the tails).
+    V3,
+}
+
+impl X86Level {
+    fn parse(s: &str) -> Option<X86Level> {
+        Some(match s.trim() {
+            "x86-64" | "x86-64-v1" | "x86-64-v2" | "v1" | "v2" | "baseline" => X86Level::Baseline,
+            "x86-64-v3" | "x86-64-v4" | "v3" | "v4" => X86Level::V3,
+            _ => return None,
+        })
+    }
+}
+
+/// The active [`X86Level`]: `TESSEROXIDE_X86_MARCH=x86-64|x86-64-v2|x86-64-v3|x86-64-v4` (the `-march` the
+/// reference Tesseract was built with; `gcc -Q --help=target | grep march` shows a compiler's default), else
+/// [`X86Level::Baseline`]. Only read on x86-64 with a GCC/clang reference ([`CXX`]); clang has the same FMA
+/// availability but contracts less (`-ffp-contract=on`), which is not modelled: the v3 table is GCC's.
+pub fn x86_level() -> X86Level {
+    use std::sync::atomic::{AtomicU8, Ordering};
+    // 0 = not read yet, 1 = baseline, 2 = v3 (a plain atomic: read in hot loops, no OnceLock indirection)
+    static L: AtomicU8 = AtomicU8::new(0);
+    match L.load(Ordering::Relaxed) {
+        1 => X86Level::Baseline,
+        2 => X86Level::V3,
+        _ => {
+            let l = match std::env::var("TESSEROXIDE_X86_MARCH") {
+                Err(_) => X86Level::Baseline,
+                Ok(v) if v.trim().is_empty() || v.trim() == "auto" => X86Level::Baseline,
+                Ok(v) => X86Level::parse(&v).unwrap_or_else(|| {
+                    eprintln!("tesseroxide: TESSEROXIDE_X86_MARCH={v} not recognized, using x86-64");
+                    X86Level::Baseline
+                }),
+            };
+            L.store(if l == X86Level::V3 { 2 } else { 1 }, Ordering::Relaxed);
+            l
+        }
+    }
+}
+
+/// Does Tesseract built on this target (with the default compiler and, on x86-64, the default ISA level)
+/// contract `site` into FMA? Compile-time table; [`fused`] adds the runtime x86-64 level.
+///
+/// | target | ActInterp, LstmCellAcc, *Confidence, NeonDotTail, DotGeneric, Contract | NeonDotTail4 | LlsqAdd | LlsqAddPair | LlsqRemove | X86DotTail |
+/// |---|---|---|---|---|---|---|
+/// | aarch64 + clang (macOS) | yes | no | yes | yes | no | — |
+/// | aarch64 + GCC (Linux) | yes | yes | no | no | yes | — |
+/// | aarch64 + MSVC | no (not verified; VS2022 `/fp:precise` does not contract) | no | no | no | no | — |
+/// | x86_64 + GCC/clang, x86-64 (v1/v2) | no (no FMA in the ISA; Tesseract `ENABLE_NATIVE` off by default) | — | no | no | no | yes¹ |
+/// | x86_64 + GCC, x86-64-v3 ([`fused_in`]) | yes | — | no | yes | yes | yes¹ |
+/// | x86_64 + MSVC | no | — | no | no | no | no (not verified) |
 ///
 /// ¹ the scalar remainder only; see [`Site::X86DotTail`] and [`crate::gemm::X86Tail`].
-pub const fn fused(site: Site) -> bool {
+pub const fn fused_default(site: Site) -> bool {
     if let Site::X86DotTail = site {
         return cfg!(target_arch = "x86_64") && !matches!(CXX, Cxx::Msvc);
     }
@@ -90,8 +152,33 @@ pub const fn fused(site: Site) -> bool {
     }
     !matches!(
         (CXX, site),
-        (Cxx::Msvc, _) | (Cxx::Clang, Site::NeonDotTail4 | Site::LlsqRemove) | (Cxx::Gcc, Site::LlsqAdd)
+        (Cxx::Msvc, _)
+            | (Cxx::Clang, Site::NeonDotTail4 | Site::LlsqRemove)
+            | (Cxx::Gcc, Site::LlsqAdd | Site::LlsqAddPair)
     )
+}
+
+/// The x86-64 GCC table for an ISA level (independent of the host, for tests and tools). x86-64-v3,
+/// from the disassembly of Tesseract 5.5.4 built by Ubuntu 26.04's amd64v3 `gcc-15` (cmake Release, -O3):
+/// `Tanh`/`Logistic` interpolation `vfmadd132ss`/`vfnmsub132ss`, the LSTM `MultiplyAccumulate` and
+/// `LTRResultIterator::Confidence` `vfmadd`, the hOCR choice confidence `vfnmadd132sd`, `LLSQ::add` as in
+/// [`Site::LlsqAdd`]/[`Site::LlsqAddPair`], `LLSQ::remove` `vfnmadd`; DotProductAVX/SSE tails see
+/// [`crate::gemm::avx_sse_tail`].
+pub const fn fused_in(level: X86Level, site: Site) -> bool {
+    match level {
+        X86Level::Baseline => matches!(site, Site::X86DotTail),
+        X86Level::V3 => !matches!(site, Site::NeonDotTail4 | Site::NeonDotTail | Site::LlsqAdd),
+    }
+}
+
+/// Does the reference Tesseract contract `site` into FMA? [`fused_default`], except on x86-64 with a
+/// GCC/clang reference, where the ISA level is chosen at run time ([`x86_level`]).
+#[inline(always)]
+pub fn fused(site: Site) -> bool {
+    if cfg!(target_arch = "x86_64") && !matches!(CXX, Cxx::Msvc) {
+        return fused_in(x86_level(), site);
+    }
+    fused_default(site)
 }
 
 /// `acc + a * b`, with Tesseract's rounding at `site` (a single rounding if contracted).
@@ -108,7 +195,7 @@ pub fn mul_add_at_f64(site: Site, acc: f64, a: f64, b: f64) -> f64 {
 
 /// The rounding of `a * b + c` within a single C/C++ expression in Tesseract/Leptonica/libtiff built on this
 /// target ([`Site::Contract`]): on arm64 clang and GCC contract; on x86-64 (base target without FMA)
-/// and MSVC it is a separate multiply + add. For the many individual places such as page layout, `x.fma_c(y, z)`
+/// and MSVC it is a separate multiply + add; on x86-64-v3 ([`X86Level::V3`]) GCC contracts. For the many individual places such as page layout, `x.fma_c(y, z)`
 /// is written instead of `x.mul_add(y, z)`; places that behave differently between compilers have their own `Site`.
 pub trait ContractFma: Copy {
     fn fma_c(self, b: Self, c: Self) -> Self;
@@ -126,8 +213,17 @@ impl ContractFma for f64 {
     }
 }
 
-/// Is the activation interpolation contracted ([`Site::ActInterp`]; the vector versions choose accordingly).
-pub const FMA_CONTRACT: bool = fused(Site::ActInterp);
+/// Compile-time default of the activation interpolation contraction ([`Site::ActInterp`] per
+/// [`fused_default`]); the aarch64 vector kernels choose by it. On x86-64 the run-time [`fma_contract`]
+/// decides ([`x86_level`]).
+pub const FMA_CONTRACT: bool = fused_default(Site::ActInterp);
+
+/// Does the reference contract `a * b + c` ([`Site::Contract`], run time: includes [`x86_level`])? For the
+/// places outside the network (renderers, OSD) that follow the general rule.
+#[inline(always)]
+pub fn fma_contract() -> bool {
+    fused(Site::Contract)
+}
 
 /// Tesseract's `acc += a * b` operation (LSTM cell state, [`Site::LstmCellAcc`]).
 #[inline(always)]
@@ -292,15 +388,24 @@ pub fn apply_with(imp: ActImpl, v: &mut [f32], logistic: bool) {
     {
         let tab = if logistic { &LOGISTIC } else { &TANH };
         let tp = if logistic { &LOGISTIC_P } else { &TANH_P };
-        // SAFETY: available() checked the CPU features (AVX2 / AVX-512F).
+        // A contracted interpolation (x86-64-v3 reference) needs FMA on this CPU; without it the scalar
+        // path (`f32::mul_add`, correctly rounded in software) gives the same bits.
+        let fma = fused(Site::ActInterp);
+        // SAFETY: available() checked the CPU features (AVX2 / AVX-512F), FMA is checked here.
         unsafe {
-            match imp {
-                ActImpl::Scalar => {}
-                ActImpl::Gather => return apply256(tab, v, logistic),
-                ActImpl::Gather512 => return apply512(tab, v, logistic),
-                ActImpl::Hybrid => return apply_hybrid(tab, v, logistic),
-                ActImpl::Pair => return apply_pair(tp, v, logistic),
-                ActImpl::GatherPair => return apply_gpair(tp, v, logistic),
+            match (imp, fma) {
+                (ActImpl::Scalar, _) => {}
+                (_, true) if !std::arch::is_x86_feature_detected!("fma") => {}
+                (ActImpl::Gather, false) => return act_gather(tab, v, logistic),
+                (ActImpl::Gather, true) => return act_gather_fma(tab, v, logistic),
+                (ActImpl::Gather512, false) => return act_gather512(tab, v, logistic),
+                (ActImpl::Gather512, true) => return act_gather512_fma(tab, v, logistic),
+                (ActImpl::Hybrid, false) => return act_hybrid(tab, v, logistic),
+                (ActImpl::Hybrid, true) => return act_hybrid_fma(tab, v, logistic),
+                (ActImpl::Pair, false) => return act_pair(tp, v, logistic),
+                (ActImpl::Pair, true) => return act_pair_fma(tp, v, logistic),
+                (ActImpl::GatherPair, false) => return act_gpair(tp, v, logistic),
+                (ActImpl::GatherPair, true) => return act_gpair_fma(tp, v, logistic),
             }
         }
     }
@@ -436,12 +541,24 @@ unsafe fn quantize_neon(src: &[f32], dst: &mut [i8]) {
 // ---------------------------------------------------------------------------------------------
 // x86_64 AVX2 / AVX-512
 
-/// Vector tanh/logistic (AVX2 gather). Bit-identical to the scalar version: same f32 operations, no FMA.
+/// `i0 + d * frac` in the reference's rounding: `F` = contracted (x86-64-v3 build, [`Site::ActInterp`]).
+/// The helpers below are `inline(always)` without `target_feature`: each `act_*` entry point exists as an
+/// AVX2 (unfused) and an AVX2+FMA (fused) instance and the helpers are compiled into both.
+#[cfg(target_arch = "x86_64")]
+#[inline(always)]
+#[allow(unsafe_op_in_unsafe_fn)]
+unsafe fn interp8<const F: bool>(i0: std::arch::x86_64::__m256, d: std::arch::x86_64::__m256, frac: std::arch::x86_64::__m256) -> std::arch::x86_64::__m256 {
+    use std::arch::x86_64::*;
+    if F { _mm256_fmadd_ps(d, frac, i0) } else { _mm256_add_ps(i0, _mm256_mul_ps(d, frac)) }
+}
+
+/// Vector tanh/logistic (AVX2 gather). Bit-identical to the scalar version: same f32 operations (FMA only
+/// where the reference contracts, `F`).
 /// NaN input is forced to index 0 (scalar `NaN as u32 == 0`), the result is NaN — no out-of-range gather.
 #[cfg(target_arch = "x86_64")]
-#[inline]
-#[target_feature(enable = "avx2")]
-unsafe fn lookup8(tab: &[f32; TABLE_SIZE], x: std::arch::x86_64::__m256, logistic: bool) -> std::arch::x86_64::__m256 {
+#[inline(always)]
+#[allow(unsafe_op_in_unsafe_fn)]
+unsafe fn lookup8<const F: bool>(tab: &[f32; TABLE_SIZE], x: std::arch::x86_64::__m256, logistic: bool) -> std::arch::x86_64::__m256 {
     use std::arch::x86_64::*;
     let sign = _mm256_set1_ps(-0.0);
     let neg = _mm256_cmp_ps(x, _mm256_setzero_ps(), _CMP_LT_OQ);
@@ -456,7 +573,7 @@ unsafe fn lookup8(tab: &[f32; TABLE_SIZE], x: std::arch::x86_64::__m256, logisti
     let i0 = unsafe { _mm256_i32gather_ps::<4>(tp, idx) };
     let i1 = unsafe { _mm256_i32gather_ps::<4>(tp.add(1), idx) };
     let frac = _mm256_sub_ps(xs, _mm256_cvtepi32_ps(idx));
-    let mut r = _mm256_add_ps(i0, _mm256_mul_ps(_mm256_sub_ps(i1, i0), frac));
+    let mut r = interp8::<F>(i0, _mm256_sub_ps(i1, i0), frac);
     r = _mm256_blendv_ps(r, _mm256_set1_ps(1.0), big);
     let flipped = if logistic { _mm256_sub_ps(_mm256_set1_ps(1.0), r) } else { _mm256_xor_ps(r, sign) };
     _mm256_blendv_ps(r, flipped, neg)
@@ -464,9 +581,9 @@ unsafe fn lookup8(tab: &[f32; TABLE_SIZE], x: std::arch::x86_64::__m256, logisti
 
 /// AVX-512 16-lane gather version (same operation order -> bit-exact; NaN safe).
 #[cfg(target_arch = "x86_64")]
-#[inline]
-#[target_feature(enable = "avx512f")]
-unsafe fn lookup16(tab: &[f32; TABLE_SIZE], x: std::arch::x86_64::__m512, logistic: bool) -> std::arch::x86_64::__m512 {
+#[inline(always)]
+#[allow(unsafe_op_in_unsafe_fn)]
+unsafe fn lookup16<const F: bool>(tab: &[f32; TABLE_SIZE], x: std::arch::x86_64::__m512, logistic: bool) -> std::arch::x86_64::__m512 {
     use std::arch::x86_64::*;
     let neg = _mm512_cmp_ps_mask::<_CMP_LT_OQ>(x, _mm512_setzero_ps());
     let ax = _mm512_abs_ps(x);
@@ -479,7 +596,8 @@ unsafe fn lookup16(tab: &[f32; TABLE_SIZE], x: std::arch::x86_64::__m512, logist
     let i0 = unsafe { _mm512_i32gather_ps::<4>(idx, tp) };
     let i1 = unsafe { _mm512_i32gather_ps::<4>(idx, tp.add(1)) };
     let frac = _mm512_sub_ps(xs, _mm512_cvtepi32_ps(idx));
-    let r = _mm512_add_ps(i0, _mm512_mul_ps(_mm512_sub_ps(i1, i0), frac));
+    let d = _mm512_sub_ps(i1, i0);
+    let r = if F { _mm512_fmadd_ps(d, frac, i0) } else { _mm512_add_ps(i0, _mm512_mul_ps(d, frac)) };
     let r = _mm512_mask_mov_ps(r, big, _mm512_set1_ps(1.0));
     // sign flip via integer xor (_mm512_xor_ps requires AVX512DQ; only AVX512F is available here)
     let flipped = if logistic {
@@ -493,8 +611,9 @@ unsafe fn lookup16(tab: &[f32; TABLE_SIZE], x: std::arch::x86_64::__m512, logist
 /// Instead of gather: indices/fraction in a vector, table reads scalar (2 loads/element in L1), interpolation in the vector.
 /// Same operation order as lookup8 -> bit-exact.
 #[cfg(target_arch = "x86_64")]
-#[target_feature(enable = "avx2")]
-unsafe fn apply_hybrid(tab: &[f32; TABLE_SIZE], v: &mut [f32], logistic: bool) {
+#[inline(always)]
+#[allow(unsafe_op_in_unsafe_fn)]
+unsafe fn apply_hybrid<const F: bool>(tab: &[f32; TABLE_SIZE], v: &mut [f32], logistic: bool) {
     use std::arch::x86_64::*;
     let sign = _mm256_set1_ps(-0.0);
     let one = _mm256_set1_ps(1.0);
@@ -522,7 +641,7 @@ unsafe fn apply_hybrid(tab: &[f32; TABLE_SIZE], v: &mut [f32], logistic: bool) {
             let i0 = _mm256_loadu_ps(a0.as_ptr());
             let i1 = _mm256_loadu_ps(a1.as_ptr());
             let frac = _mm256_sub_ps(xs, _mm256_cvtepi32_ps(vi));
-            let mut r = _mm256_add_ps(i0, _mm256_mul_ps(_mm256_sub_ps(i1, i0), frac));
+            let mut r = interp8::<F>(i0, _mm256_sub_ps(i1, i0), frac);
             r = _mm256_blendv_ps(r, one, big);
             let fl = if logistic { _mm256_sub_ps(one, r) } else { _mm256_xor_ps(r, sign) };
             _mm256_storeu_ps(p, _mm256_blendv_ps(r, fl, neg));
@@ -533,14 +652,15 @@ unsafe fn apply_hybrid(tab: &[f32; TABLE_SIZE], v: &mut [f32], logistic: bool) {
 }
 
 #[cfg(target_arch = "x86_64")]
-#[target_feature(enable = "avx2")]
-unsafe fn apply256(tab: &[f32; TABLE_SIZE], v: &mut [f32], logistic: bool) {
+#[inline(always)]
+#[allow(unsafe_op_in_unsafe_fn)]
+unsafe fn apply256<const F: bool>(tab: &[f32; TABLE_SIZE], v: &mut [f32], logistic: bool) {
     use std::arch::x86_64::*;
     let mut i = 0;
     while i + 8 <= v.len() {
         unsafe {
             let p = v.as_mut_ptr().add(i);
-            _mm256_storeu_ps(p, lookup8(tab, _mm256_loadu_ps(p), logistic));
+            _mm256_storeu_ps(p, lookup8::<F>(tab, _mm256_loadu_ps(p), logistic));
         }
         i += 8;
     }
@@ -548,18 +668,19 @@ unsafe fn apply256(tab: &[f32; TABLE_SIZE], v: &mut [f32], logistic: bool) {
 }
 
 #[cfg(target_arch = "x86_64")]
-#[target_feature(enable = "avx512f,avx2")]
-unsafe fn apply512(tab: &[f32; TABLE_SIZE], v: &mut [f32], logistic: bool) {
+#[inline(always)]
+#[allow(unsafe_op_in_unsafe_fn)]
+unsafe fn apply512<const F: bool>(tab: &[f32; TABLE_SIZE], v: &mut [f32], logistic: bool) {
     use std::arch::x86_64::*;
     let mut i = 0;
     while i + 16 <= v.len() {
         unsafe {
             let p = v.as_mut_ptr().add(i);
-            _mm512_storeu_ps(p, lookup16(tab, _mm512_loadu_ps(p), logistic));
+            _mm512_storeu_ps(p, lookup16::<F>(tab, _mm512_loadu_ps(p), logistic));
         }
         i += 16;
     }
-    unsafe { apply256(tab, &mut v[i..], logistic) };
+    unsafe { apply256::<F>(tab, &mut v[i..], logistic) };
 }
 
 /// Shared front half of the AVX2 lookups: (|x|*256, index (0 for big/NaN lanes), big mask, neg mask).
@@ -578,16 +699,15 @@ unsafe fn prep8(x: std::arch::x86_64::__m256) -> (std::arch::x86_64::__m256, std
     (xs, vi, big, neg)
 }
 
-/// Back half: r = i0 + d * frac (no FMA on x86: [`FMA_CONTRACT`] is false), big -> 1, sign handling.
+/// Back half: r = i0 + d * frac ([`interp8`]), big -> 1, sign handling.
 #[cfg(target_arch = "x86_64")]
-#[inline]
-#[target_feature(enable = "avx2")]
-unsafe fn finish8(i0: std::arch::x86_64::__m256, d: std::arch::x86_64::__m256, xs: std::arch::x86_64::__m256, vi: std::arch::x86_64::__m256i, big: std::arch::x86_64::__m256, neg: std::arch::x86_64::__m256, logistic: bool) -> std::arch::x86_64::__m256 {
+#[inline(always)]
+#[allow(unsafe_op_in_unsafe_fn)]
+unsafe fn finish8<const F: bool>(i0: std::arch::x86_64::__m256, d: std::arch::x86_64::__m256, xs: std::arch::x86_64::__m256, vi: std::arch::x86_64::__m256i, big: std::arch::x86_64::__m256, neg: std::arch::x86_64::__m256, logistic: bool) -> std::arch::x86_64::__m256 {
     use std::arch::x86_64::*;
     let one = _mm256_set1_ps(1.0);
     let frac = _mm256_sub_ps(xs, _mm256_cvtepi32_ps(vi));
-    const { assert!(!FMA_CONTRACT) }; // x86: Tesseract never contracts the interpolation
-    let r = _mm256_add_ps(i0, _mm256_mul_ps(d, frac));
+    let r = interp8::<F>(i0, d, frac);
     let r = _mm256_blendv_ps(r, one, big);
     let fl = if logistic { _mm256_sub_ps(one, r) } else { _mm256_xor_ps(r, _mm256_set1_ps(-0.0)) };
     _mm256_blendv_ps(r, fl, neg)
@@ -596,8 +716,9 @@ unsafe fn finish8(i0: std::arch::x86_64::__m256, d: std::arch::x86_64::__m256, x
 /// Pair-table lookup (x86 port of the NEON [`lookup4p`] technique): one 8-byte load per element
 /// (`movsd` + `movhps`, two pairs per xmm), de-interleaved with `shufps` into i0 and d = i1 - i0.
 #[cfg(target_arch = "x86_64")]
-#[target_feature(enable = "avx2")]
-unsafe fn apply_pair(tab: &[[f32; 2]; TABLE_SIZE], v: &mut [f32], logistic: bool) {
+#[inline(always)]
+#[allow(unsafe_op_in_unsafe_fn)]
+unsafe fn apply_pair<const F: bool>(tab: &[[f32; 2]; TABLE_SIZE], v: &mut [f32], logistic: bool) {
     use std::arch::x86_64::*;
     let tp = tab.as_ptr() as *const f64;
     let n = v.len();
@@ -623,7 +744,7 @@ unsafe fn apply_pair(tab: &[[f32; 2]; TABLE_SIZE], v: &mut [f32], logistic: bool
             let b = _mm256_set_m128(q3, q1);
             let i0 = _mm256_shuffle_ps::<0x88>(a, b);
             let d = _mm256_shuffle_ps::<0xdd>(a, b);
-            _mm256_storeu_ps(p.add(i), finish8(i0, d, xs, vi, big, neg, logistic));
+            _mm256_storeu_ps(p.add(i), finish8::<F>(i0, d, xs, vi, big, neg, logistic));
         }
         i += 8;
     }
@@ -633,8 +754,9 @@ unsafe fn apply_pair(tab: &[[f32; 2]; TABLE_SIZE], v: &mut [f32], logistic: bool
 /// Pair-table lookup with two 4-lane 64-bit gathers (`vpgatherdq`): 8 gathered elements per 8 lanes
 /// instead of 16 for [`apply256`].
 #[cfg(target_arch = "x86_64")]
-#[target_feature(enable = "avx2")]
-unsafe fn apply_gpair(tab: &[[f32; 2]; TABLE_SIZE], v: &mut [f32], logistic: bool) {
+#[inline(always)]
+#[allow(unsafe_op_in_unsafe_fn)]
+unsafe fn apply_gpair<const F: bool>(tab: &[[f32; 2]; TABLE_SIZE], v: &mut [f32], logistic: bool) {
     use std::arch::x86_64::*;
     let tp = tab.as_ptr() as *const i64;
     let n = v.len();
@@ -650,12 +772,34 @@ unsafe fn apply_gpair(tab: &[[f32; 2]; TABLE_SIZE], v: &mut [f32], logistic: boo
             let d = _mm256_shuffle_ps::<0xdd>(g0, g1);
             let i0 = _mm256_castpd_ps(_mm256_permute4x64_pd::<0xd8>(_mm256_castps_pd(i0)));
             let d = _mm256_castpd_ps(_mm256_permute4x64_pd::<0xd8>(_mm256_castps_pd(d)));
-            _mm256_storeu_ps(p.add(i), finish8(i0, d, xs, vi, big, neg, logistic));
+            _mm256_storeu_ps(p.add(i), finish8::<F>(i0, d, xs, vi, big, neg, logistic));
         }
         i += 8;
     }
     apply_scalar(&mut v[i..], logistic);
 }
+
+/// Entry points of the x86 activation kernels: the plain instance (AVX2 [+ AVX-512F], separate multiply +
+/// add) and the `_fma` instance (+ FMA: contracted interpolation for an x86-64-v3 reference).
+macro_rules! x86_act_entry {
+    ($plain:ident, $fma:ident, $body:ident, $tab:ty, $feat:literal, $feat_fma:literal) => {
+        #[cfg(target_arch = "x86_64")]
+        #[target_feature(enable = $feat)]
+        unsafe fn $plain(tab: $tab, v: &mut [f32], logistic: bool) {
+            unsafe { $body::<false>(tab, v, logistic) }
+        }
+        #[cfg(target_arch = "x86_64")]
+        #[target_feature(enable = $feat_fma)]
+        unsafe fn $fma(tab: $tab, v: &mut [f32], logistic: bool) {
+            unsafe { $body::<true>(tab, v, logistic) }
+        }
+    };
+}
+x86_act_entry!(act_gather, act_gather_fma, apply256, &[f32; TABLE_SIZE], "avx2", "avx2,fma");
+x86_act_entry!(act_gather512, act_gather512_fma, apply512, &[f32; TABLE_SIZE], "avx512f,avx2", "avx512f,avx2,fma");
+x86_act_entry!(act_hybrid, act_hybrid_fma, apply_hybrid, &[f32; TABLE_SIZE], "avx2", "avx2,fma");
+x86_act_entry!(act_pair, act_pair_fma, apply_pair, &[[f32; 2]; TABLE_SIZE], "avx2", "avx2,fma");
+x86_act_entry!(act_gpair, act_gpair_fma, apply_gpair, &[[f32; 2]; TABLE_SIZE], "avx2", "avx2,fma");
 
 #[cfg(target_arch = "x86_64")]
 #[target_feature(enable = "avx2")]
@@ -858,27 +1002,84 @@ mod tests {
         let (i0, i1, f) = (0.1f32, 0.7f32, 1.0f32 / 3.0);
         let fused = (i1 - i0).mul_add(f, i0);
         let split = i0 + (i1 - i0) * f;
-        let want = if FMA_CONTRACT { fused } else { split };
+        let want = if super::fused(Site::ActInterp) { fused } else { split };
         assert_eq!(interp(i0, i1, f).to_bits(), want.to_bits());
         assert_eq!(mul_acc(i0, i1 - i0, f).to_bits(), want.to_bits());
+    }
+
+    /// The `_fma` instances of the x86 activation kernels (x86-64-v3 reference) against a scalar lookup with
+    /// a single-rounding interpolation, whatever `TESSEROXIDE_X86_MARCH` says for this process.
+    #[cfg(target_arch = "x86_64")]
+    #[test]
+    fn x86_fma_kernels_match_fused_scalar() {
+        if !(std::arch::is_x86_feature_detected!("avx2") && std::arch::is_x86_feature_detected!("fma")) {
+            return;
+        }
+        let fused_ref = |x: f32, logistic: bool| -> f32 {
+            let t = if logistic { &LOGISTIC } else { &TANH };
+            let look = |x: f32| {
+                let x = x * SCALE;
+                let index = x as u32;
+                if index >= (TABLE_SIZE as u32 - 1) {
+                    return 1.0;
+                }
+                let (i0, i1) = (t[index as usize], t[index as usize + 1]);
+                (i1 - i0).mul_add(x - index as f32, i0)
+            };
+            if x < 0.0 { if logistic { 1.0 - look(-x) } else { -look(-x) } } else { look(x) }
+        };
+        let src = inputs();
+        let avx512 = std::arch::is_x86_feature_detected!("avx512f");
+        for logistic in [false, true] {
+            let bits = |x: &f32| if x.is_nan() { u32::MAX } else { x.to_bits() }; // NaN payloads may differ (software fma)
+            let want: Vec<u32> = src.iter().map(|&x| bits(&fused_ref(x, logistic))).collect();
+            let (tab, tp) = if logistic { (&LOGISTIC, &LOGISTIC_P) } else { (&TANH, &TANH_P) };
+            type K = unsafe fn(&[f32; TABLE_SIZE], &mut [f32], bool);
+            type P = unsafe fn(&[[f32; 2]; TABLE_SIZE], &mut [f32], bool);
+            let mut kernels: Vec<(&str, K)> = vec![("gather", act_gather_fma), ("hybrid", act_hybrid_fma)];
+            if avx512 {
+                kernels.push(("gather512", act_gather512_fma));
+            }
+            for (name, k) in kernels {
+                let mut v = src.clone();
+                unsafe { k(tab, &mut v, logistic) };
+                assert_eq!(v.iter().map(bits).collect::<Vec<_>>(), want, "{name} logistic={logistic}");
+            }
+            for (name, k) in [("pair", act_pair_fma as P), ("gpair", act_gpair_fma as P)] {
+                let mut v = src.clone();
+                unsafe { k(tp, &mut v, logistic) };
+                assert_eq!(v.iter().map(bits).collect::<Vec<_>>(), want, "{name} logistic={logistic}");
+            }
+        }
     }
 
     #[test]
     fn fusion_policy() {
         use Site::*;
-        let all = [ActInterp, LstmCellAcc, WordConfidence, ChoiceConfidence, NeonDotTail4, NeonDotTail, DotGeneric, X86DotTail, LlsqAdd, LlsqRemove, Contract];
+        let all = [ActInterp, LstmCellAcc, WordConfidence, ChoiceConfidence, NeonDotTail4, NeonDotTail, DotGeneric, X86DotTail, LlsqAdd, LlsqAddPair, LlsqRemove, Contract];
+        // the x86-64 GCC tables, whatever the host
+        let x86 = |l: X86Level| all.iter().map(|&s| fused_in(l, s)).collect::<Vec<bool>>();
+        assert_eq!(x86(X86Level::Baseline), [false, false, false, false, false, false, false, true, false, false, false, false]);
+        assert_eq!(x86(X86Level::V3), [true, true, true, true, false, false, true, true, false, true, true, true]);
+        assert_eq!(X86Level::parse("x86-64-v3"), Some(X86Level::V3));
+        assert_eq!(X86Level::parse("x86-64-v2"), Some(X86Level::Baseline));
+        assert_eq!(X86Level::parse("native"), None);
         let got: Vec<bool> = all.iter().map(|&s| fused(s)).collect();
         let want: Vec<bool> = if cfg!(all(target_arch = "aarch64", target_vendor = "apple")) {
-            vec![true, true, true, true, false, true, true, false, true, false, true]
+            vec![true, true, true, true, false, true, true, false, true, true, false, true]
         } else if cfg!(all(target_arch = "aarch64", target_os = "linux", target_env = "gnu")) {
-            vec![true, true, true, true, true, true, true, false, false, true, true]
+            vec![true, true, true, true, true, true, true, false, false, false, true, true]
         } else if cfg!(all(target_arch = "x86_64", not(target_env = "msvc"))) {
-            vec![false, false, false, false, false, false, false, true, false, false, false]
+            x86(x86_level())
         } else {
             return;
         };
         assert_eq!(got, want);
-        assert_eq!(FMA_CONTRACT, fused(ActInterp));
+        assert_eq!(fma_contract(), fused(Contract));
+        if !cfg!(target_arch = "x86_64") {
+            assert_eq!(FMA_CONTRACT, fused(ActInterp));
+            assert_eq!(all.map(fused_default), all.map(fused));
+        }
         let (a, b, c) = (0.1f32, 0.7f32, 1.0f32 / 3.0);
         for s in all {
             let want = if fused(s) { b.mul_add(c, a) } else { a + b * c };

@@ -899,25 +899,26 @@ pub struct Llsq {
 }
 impl Llsq {
     pub fn clear(&mut self) { *self = Llsq::default(); }
-    // Note: fusion depends on the compiler (act::Site::LlsqAdd / LlsqRemove): arm64 clang fuses `add`
-    // into fmadd, GCC does not (SLP); the opposite for `remove`.
+    // Note: fusion depends on the compiler (act::Site::LlsqAdd / LlsqAddPair / LlsqRemove): arm64 clang fuses
+    // `add` into fmadd, arm64 GCC does not (SLP); the opposite for `remove`; x86-64-v3 GCC fuses only the
+    // sigxy/sigyy pair of `add` (one 2-wide vfmadd) and all of `remove`.
     pub fn add(&mut self, x: f64, y: f64) {
-        use crate::act::{mul_add_at_f64 as fma, Site::LlsqAdd};
+        use crate::act::{mul_add_at_f64 as fma, Site::{LlsqAdd, LlsqAddPair}};
         self.total_weight += 1.0;
         self.sigx += x;
         self.sigy += y;
         self.sigxx = fma(LlsqAdd, self.sigxx, x, x);
-        self.sigxy = fma(LlsqAdd, self.sigxy, x, y);
-        self.sigyy = fma(LlsqAdd, self.sigyy, y, y);
+        self.sigxy = fma(LlsqAddPair, self.sigxy, x, y);
+        self.sigyy = fma(LlsqAddPair, self.sigyy, y, y);
     }
     pub fn add_w(&mut self, x: f64, y: f64, w: f64) {
-        use crate::act::{mul_add_at_f64 as fma, Site::LlsqAdd};
+        use crate::act::{mul_add_at_f64 as fma, Site::{LlsqAdd, LlsqAddPair}};
         self.total_weight += w;
         self.sigx = fma(LlsqAdd, self.sigx, x, w);
         self.sigy = fma(LlsqAdd, self.sigy, y, w);
         self.sigxx = fma(LlsqAdd, self.sigxx, x * x, w);
-        self.sigxy = fma(LlsqAdd, self.sigxy, x * y, w);
-        self.sigyy = fma(LlsqAdd, self.sigyy, y * y, w);
+        self.sigxy = fma(LlsqAddPair, self.sigxy, x * y, w);
+        self.sigyy = fma(LlsqAddPair, self.sigyy, y * y, w);
     }
     pub fn add_llsq(&mut self, o: &Llsq) {
         self.total_weight += o.total_weight;

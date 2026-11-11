@@ -501,7 +501,7 @@ impl TBlob {
             self.map(|x, y| (((x as f32 * scale) as f64 + 0.5).floor() as i32 as i16, ((y as f32 * scale) as f64 + 0.5).floor() as i32 as i16));
         }
         // TESSLINE::Rotate: floor(x*rx - y*ry + 0.5) (float expression, clang: fmuladd)
-        let fma = crate::act::FMA_CONTRACT;
+        let fma = crate::act::fma_contract();
         self.map(|x, y| {
             let (xf, yf) = (x as f32, y as f32);
             let nx = if fma { xf.mul_add(rotation.x, -(yf * rotation.y)) } else { xf * rotation.x - yf * rotation.y };

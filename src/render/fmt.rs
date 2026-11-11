@@ -4,13 +4,13 @@
 //! so only layout differences are adapted.
 
 /// C++ single expression `a * b + c`, with the rounding of the Tesseract build on this architecture
-/// (on aarch64 `fmadd` via clang/gcc fp-contract; see [`crate::act::FMA_CONTRACT`]).
+/// (on aarch64 and x86-64-v3 `fmadd` via fp-contract; see [`crate::act::fma_contract`]).
 #[inline]
-pub fn fma32(a: f32, b: f32, c: f32) -> f32 { if crate::act::FMA_CONTRACT { a.mul_add(b, c) } else { a * b + c } }
+pub fn fma32(a: f32, b: f32, c: f32) -> f32 { if crate::act::fma_contract() { a.mul_add(b, c) } else { a * b + c } }
 
 /// Double version of [`fma32`].
 #[inline]
-pub fn fma64(a: f64, b: f64, c: f64) -> f64 { if crate::act::FMA_CONTRACT { a.mul_add(b, c) } else { a * b + c } }
+pub fn fma64(a: f64, b: f64, c: f64) -> f64 { if crate::act::fma_contract() { a.mul_add(b, c) } else { a * b + c } }
 
 /// `printf("%.{prec}g", x)` (and `ostream.precision(prec) << x`).
 pub fn g(x: f64, prec: usize) -> String {

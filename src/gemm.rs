@@ -738,6 +738,20 @@ pub fn x86_tail() -> X86Tail {
     })
 }
 
+/// How the reference compiled the tail `result += *u++ * *v++` of DotProductAVX (`n % 8` elements) and
+/// DotProductSSE (`n % 4`, or all `n < 4`). These files are compiled with `-mavx` / `-msse4.1`, which add no
+/// FMA, so on an x86-64 (v1/v2) build the tail is never contracted ([`X86Tail::Unfused`]). On an x86-64-v3
+/// build ([`crate::act::X86Level::V3`]; disassembly of Ubuntu 26.04 amd64v3 GCC 15.2, -O3) it is
+/// vectorized like DotProductFMA's: a 4-wide `vmulps` block added in order when >= 4 remain, the rest
+/// `vfmadd231ss` -> [`X86Tail::GccO3`] with its 4-wide block. The main loops are not contracted there either.
+pub fn avx_sse_tail() -> X86Tail {
+    if crate::act::fused(Site::X86DotTail) && crate::act::x86_level() == crate::act::X86Level::V3 {
+        X86Tail::GccO3
+    } else {
+        X86Tail::Unfused
+    }
+}
+
 /// The scalar emulation of the `kind` variant (by definition the same order as Tesseract).
 pub fn dot_ref(kind: DotKind, u: &[f32], v: &[f32]) -> f32 {
     match kind {
@@ -751,17 +765,29 @@ pub fn dot_ref(kind: DotKind, u: &[f32], v: &[f32]) -> f32 {
 }
 
 /// DotProductGeneric: `for k: total += u[k] * v[k]` ([`Site::DotGeneric`]: fused on aarch64).
+/// On x86-64-v3 GCC -O3 vectorizes the loop: 8-wide `vmulps` blocks and one 4-wide block added in order
+/// (unfused), only the last `< 4` elements `vfmadd231ss`.
 pub fn dot_tess_generic(u: &[f32], v: &[f32]) -> f32 {
     let n = u.len().min(v.len());
     let mut t = 0f32;
-    for c in 0..n {
+    let mut c = 0;
+    if cfg!(target_arch = "x86_64") && crate::act::x86_level() == crate::act::X86Level::V3 && crate::act::fused(Site::DotGeneric) {
+        let n8 = n / 8 * 8;
+        let unfused = if n - n8 >= 4 { n8 + 4 } else { n8 };
+        while c < unfused {
+            t += u[c] * v[c];
+            c += 1;
+        }
+    }
+    while c < n {
         t = mul_add_at(Site::DotGeneric, t, u[c], v[c]);
+        c += 1;
     }
     t
 }
 
 /// DotProductSSE: the first group of 4 `sum = u*v`, then `sum += u*v` (4-wide), `hadd(hadd(sum, 0), 0)`
-/// = (s0+s1)+(s2+s3), sequential tail (no FMA: -msse4.1).
+/// = (s0+s1)+(s2+s3), sequential tail ([`avx_sse_tail`]).
 pub fn dot_tess_sse(u: &[f32], v: &[f32]) -> f32 {
     let n = u.len().min(v.len());
     let mut s = [0f32; 4];
@@ -778,12 +804,8 @@ pub fn dot_tess_sse(u: &[f32], v: &[f32]) -> f32 {
             off += 4;
         }
     }
-    let mut r = (s[0] + s[1]) + (s[2] + s[3]);
-    while off < n {
-        r += u[off] * v[off];
-        off += 1;
-    }
-    r
+    let r = (s[0] + s[1]) + (s[2] + s[3]);
+    avx_sse_tail().sum(r, u, v, off, n, true)
 }
 
 /// The reduction of DotProductAVX: `tmp[0] + tmp[1] + ... + tmp[7]` (left to right)
@@ -792,7 +814,8 @@ fn hsum_seq8(t: &[f32; 8]) -> f32 {
     ((((((t[0] + t[1]) + t[2]) + t[3]) + t[4]) + t[5]) + t[6]) + t[7]
 }
 
-/// DotProductAVX: 8 lanes `t += u*v` (separate mul + add; no FMA with -mavx), sequential horizontal sum, sequential tail.
+/// DotProductAVX: 8 lanes `t += u*v` (separate mul + add, also on x86-64-v3), sequential horizontal sum,
+/// sequential tail ([`avx_sse_tail`]).
 pub fn dot_tess_avx(u: &[f32], v: &[f32]) -> f32 {
     let n = u.len().min(v.len());
     let q = n / 8 * 8;
@@ -802,11 +825,7 @@ pub fn dot_tess_avx(u: &[f32], v: &[f32]) -> f32 {
             t[l] += u[c + l] * v[c + l];
         }
     }
-    let mut r = hsum_seq8(&t);
-    for c in q..n {
-        r += u[c] * v[c];
-    }
-    r
+    avx_sse_tail().sum(hsum_seq8(&t), u, v, q, n, true)
 }
 
 /// `_mm256_hadd_ps(t0, t1)` + sequential sum (DotProductFMA)
@@ -944,15 +963,6 @@ mod x86f32 {
     use super::*;
     use std::arch::x86_64::*;
 
-    /// DotProductAVX per-row tail: `r += w*x` (-mavx: never contracted)
-    #[inline(always)]
-    unsafe fn tail(mut r: f32, w: *const f32, x: *const f32, from: usize, k: usize) -> f32 {
-        for c in from..k {
-            r += *w.add(c) * *x.add(c);
-        }
-        r
-    }
-
     /// Row-block-outer, column-inner tiling. `$one::<R, C>(w, kp, x, k, tail) -> [[f32; R]; C]`
     /// (x: column j at `x + j * kp`).
     macro_rules! tiles {
@@ -1001,7 +1011,7 @@ mod x86f32 {
     }
 
     #[inline(always)]
-    unsafe fn avx_tile<const R: usize, const C: usize>(w: *const f32, kp: usize, x: *const f32, k: usize, _tl: X86Tail) -> [[f32; R]; C] {
+    unsafe fn avx_tile<const R: usize, const C: usize>(w: *const f32, kp: usize, x: *const f32, k: usize, tl: X86Tail) -> [[f32; R]; C] {
         let q = k / 8 * 8;
         let mut t = [[_mm256_setzero_ps(); R]; C];
         let mut c = 0;
@@ -1019,7 +1029,7 @@ mod x86f32 {
             std::array::from_fn(|i| {
                 let mut a = [0f32; 8];
                 _mm256_storeu_ps(a.as_mut_ptr(), t[j][i]);
-                tail(hsum_seq8(&a), w.add(i * kp), x.add(j * kp), q, k)
+                tl.sum(hsum_seq8(&a), std::slice::from_raw_parts(w.add(i * kp), k), std::slice::from_raw_parts(x.add(j * kp), k), q, k, true)
             })
         })
     }
@@ -1027,7 +1037,7 @@ mod x86f32 {
     #[target_feature(enable = "avx")]
     pub(super) unsafe fn gemm_avx(a: &PackedF32, x: &[f32], n: usize, out: &mut [f32]) {
         // 4 rows x 2 columns: 8 accumulators + 4 weight + 1 x register (16 ymm)
-        tiles!(a, x, n, out, avx_tile, 2, X86Tail::Unfused)
+        tiles!(a, x, n, out, avx_tile, 2, avx_sse_tail())
     }
 
     #[inline(always)]
