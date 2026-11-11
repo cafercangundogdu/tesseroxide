@@ -133,11 +133,14 @@ Tesseract 5.5.3; the 5.5.4 changes are listed under "Changed" and in `docs/upstr
   tails to that build's code. This is what Ubuntu 26.04's `amd64v3` package variant produces (its `gcc-15` is
   configured `--with-arch-64=x86-64-v3`; GitHub's `ubuntu-26.04` runners use it): against Tesseract 5.5.4 built
   there, the default (baseline x86-64) flavor gave TSV 50–51/60 and hOCR 58–59/60 pages per mode and best-model
-  forward 0/88 lines bit-exact; with the v3 flavor everything is identical (details in `roadmap.md`).
+  forward 0/88 lines bit-exact; with the v3 flavor everything is identical (details in `roadmap.md`). The
+  JPEG 2000 9/7 wavelet and ICT follow the same switch (an OpenJPEG built by that compiler contracts like the
+  arm64 build: 347/347 files identical); OSD is identical in both modes. Default-mode speed is unchanged.
   `docker/ref_suite.sh` selects it when the reference compiler targets FMA by default.
 - `tests/uzn.rs`: the TSV zone-order test compares confidences exactly only where the build rounds them like
   the macOS arm64 Tesseract that produced the expected file; elsewhere every other column stays byte-exact
-  and `conf` must agree within 0.01 (x86-64 Tesseract itself prints 96.823975 where arm64 prints 96.823967).
+  and `conf` must agree within 0.01 (an x86-64 GCC build of Tesseract itself prints 96.823975 where arm64 and an
+  x86-64-v3 build print 96.823967).
 
 ### Security
 - `ruzstd` raised to 0.9.1 (RUSTSEC-2026-0344: a small ZSTD-compressed TIFF strip could expand to gigabytes
