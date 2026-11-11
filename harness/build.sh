@@ -61,6 +61,8 @@ has HAVE_LIBCURL && DEPS+=($(pkg-config --libs libcurl 2>/dev/null || echo -lcur
 has HAVE_TIFFIO_H && DEPS+=($(pkg-config --libs libtiff-4 2>/dev/null || echo -ltiff))
 case "$(uname -s)" in
   Darwin) grep -q "HAVE_FRAMEWORK_ACCELERATE" "$TESS_BUILD/config_auto.h" && DEPS+=(-framework Accelerate) || true ;;
+  # Windows: libtesseract links Ws2_32 privately (CMakeLists.txt), so a static consumer must add it
+  MINGW*|MSYS*|CYGWIN*) DEPS+=(-lws2_32 -lpthread -lm) ;;
   *) DEPS+=(-lpthread -lm) ;;
 esac
 # For a libtesseract built with OpenMP

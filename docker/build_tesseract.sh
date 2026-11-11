@@ -68,5 +68,13 @@ cmake -S tesseract -B tess-build -DCMAKE_BUILD_TYPE=Release -DBUILD_TRAINING_TOO
   ${TESS_CMAKE_EXTRA:-} > tess-build.cmake.log 2>&1 || { tail -40 tess-build.cmake.log; exit 1; }
 grep -E "HAVE_(AVX|AVX2|AVX512F|FMA|SSE4_1|NEON)|MARCH_NATIVE|FAST_FLOAT|compiler identification" tess-build.cmake.log || true
 cmake --build tess-build -j "$JOBS" --target libtesseract tesseract > tess-build.make.log 2>&1 || { tail -40 tess-build.make.log; exit 1; }
+# On WIN32 the library is named tesseract<major><minor> (CMakeLists.txt OUTPUT_NAME, e.g. libtesseract55.a with
+# MinGW, in 5.5.3 as in 5.5.4); the harness and ref_suite.sh link "$TESS_BUILD/libtesseract.a" -> copy it there.
+if [ ! -f tess-build/libtesseract.a ]; then
+  lib=$(find tess-build -maxdepth 2 -name 'libtesseract*.a' ! -name '*.dll.a' | head -1)
+  [ -n "$lib" ] || { echo "no static libtesseract*.a in tess-build:"; find tess-build -maxdepth 2 -name '*tesseract*' | head; tail -20 tess-build.make.log; exit 1; }
+  cp "$lib" tess-build/libtesseract.a
+  echo "$lib -> tess-build/libtesseract.a"
+fi
 ls -l tess-build/libtesseract.a
 echo "PKG_CONFIG_PATH=$PKG_CONFIG_PATH"
