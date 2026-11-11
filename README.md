@@ -128,7 +128,7 @@ tox list.txt out --jobs auto pdf            # image list / multi-page TIFF, page
 Output files, stdout/stderr messages and exit codes match Tesseract's; tools that drive the `tesseract`
 executable, such as pytesseract, work with `tesseroxide` in its place (pytesseract's own test suite passes).
 tesseroxide additions: `--jobs N|auto` (`TESSEROXIDE_JOBS`) and `--threads N` (`TESSEROXIDE_THREADS`), see
-[Server deployment](#server-deployment-throughput). `--version` reports `5.5.4-tesseroxide-<version>` on its first
+[Server deployment](#server-deployment-throughput). `--version` reports `5.5.4+tesseroxide.<version>` on its first
 line, followed by the compiled-in image codecs.
 
 **Zone files.** As in Tesseract, when the input image `page.tif` has a UNLV zone file `page.uzn` next to it

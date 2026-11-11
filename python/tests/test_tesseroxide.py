@@ -15,7 +15,7 @@ LINE = os.path.join(HERE, "data", "line.png")
 
 
 def test_version():
-    assert tesseroxide.get_tesseract_version().startswith("5.5.4-tesseroxide-")
+    assert tesseroxide.get_tesseract_version().startswith("5.5.4+tesseroxide.")
 
 
 def test_languages():

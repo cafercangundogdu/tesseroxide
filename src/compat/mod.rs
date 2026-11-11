@@ -32,9 +32,11 @@ use std::sync::{Arc, Mutex};
 /// Simulated Tesseract version (CLI `--version`, hOCR `ocr-system`).
 pub const TESSERACT_COMPAT_VERSION: &str = "5.5.4";
 
-/// The version on the first line of `TessVersion()` / `tesseroxide --version`: `5.5.4-tesseroxide-<crate version>`.
-/// Parsers such as pytesseract drop what follows `-` and see 5.5.4.
-pub fn version_string() -> &'static str { concat!("5.5.4-tesseroxide-", env!("CARGO_PKG_VERSION")) }
+/// The version on the first line of `TessVersion()` / `tesseroxide --version`: `5.5.4+tesseroxide.<crate version>`.
+/// The tesseroxide part is a PEP 440 local version label / SemVer build metadata, so version parsers see
+/// 5.5.4: OCRmyPDF (`packaging` with a Tesseract-specific pattern) rejects `5.5.4-tesseroxide-<v>`, and
+/// SemVer would order that form before 5.5.4 (pre-release).
+pub fn version_string() -> &'static str { concat!("5.5.4+tesseroxide.", env!("CARGO_PKG_VERSION")) }
 
 /// Embedded copies of the configs Tesseract ships under tessdata/configs: so that `txt`, `tsv`, ... also work
 /// when there is no `configs/` in the tessdata directory (e.g. when only model files were copied). If the file
@@ -853,7 +855,7 @@ mod tests {
         assert!(!api.set_variable("no_such_param", "1"));
         assert!(api.params().bool("tessedit_create_tsv"));
         assert_eq!(api.requested_formats(), vec![OutputFormat::Tsv]);
-        assert!(version_string().starts_with("5.5.4-tesseroxide-"));
+        assert_eq!(version_string(), concat!("5.5.4+tesseroxide.", env!("CARGO_PKG_VERSION")));
         let m = with_tessdata_hint(vec!["Error opening data file /x/zzz.traineddata".into(), "Failed loading language 'zzz'".into()]);
         assert_eq!(m.len(), 3);
         assert!(m[1].starts_with("Please make sure"));

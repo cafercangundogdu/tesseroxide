@@ -228,7 +228,7 @@ unsafe fn c_strings(p: *mut *mut c_char, n: c_int) -> Vec<String> {
 
 // ============================================================ general
 
-/// Version string: "5.5.4-tesseroxide-<version>".
+/// Version string: "5.5.4+tesseroxide.<version>".
 #[unsafe(no_mangle)]
 pub extern "C" fn TessVersion() -> *const c_char {
     static V: std::sync::OnceLock<CString> = std::sync::OnceLock::new();
@@ -1472,7 +1472,7 @@ mod tests {
     #[test]
     fn strings_and_arrays() {
         let v = unsafe { CStr::from_ptr(TessVersion()) }.to_str().unwrap();
-        assert!(v.starts_with("5.5.4-tesseroxide-"));
+        assert!(v.starts_with("5.5.4+tesseroxide."));
         let a = to_c_array(vec!["eng".into(), "tur".into()]);
         unsafe {
             assert_eq!(CStr::from_ptr(*a.add(1)).to_str().unwrap(), "tur");

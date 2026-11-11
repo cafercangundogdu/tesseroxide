@@ -274,7 +274,7 @@ fn list_languages(tessdata_dir: Option<String>) -> (String, Vec<String>) {
     (dd.path, langs)
 }
 
-/// "5.5.4-tesseroxide-<version>"
+/// "5.5.4+tesseroxide.<version>"
 #[pyfunction]
 fn version() -> &'static str { compat::version_string() }
 

@@ -22,8 +22,9 @@ crates.io). Package names: crate and PyPI distribution `tesseroxide`, CLI `tesse
 - SemVer. Throughout 0.x a minor release = breaking change. The surface to be considered stable before 1.0:
   `Engine`, `Session`, `Options`, `PageOptions`, `result::*` (grows by addition only), `compat::TessApi`, the
   C ABI. 0.1.0 already changed `io::Image` (packed storage, accessors instead of `data: Vec<u32>`).
-- Format of `TessVersion()` / `tesseroxide --version`: `5.5.4-tesseroxide-<crate version>` (the mimicked Tesseract
-  version + tesseroxide). Parsers such as pytesseract discard everything after `-`.
+- Format of `TessVersion()` / `tesseroxide --version`: `5.5.4+tesseroxide.<crate version>` (the mimicked Tesseract
+  version + tesseroxide as a PEP 440 local version / SemVer build-metadata label). Version parsers (pytesseract,
+  OCRmyPDF, `packaging`, SemVer) read it as 5.5.4.
 - The crate, wheel and C library carry the same version number: bump `Cargo.toml`, `capi/Cargo.toml`,
   `python/Cargo.toml` and `python/pyproject.toml` together, and move the `[Unreleased]` section of
   `CHANGELOG.md` under the new version.
@@ -188,7 +189,7 @@ class Tesseroxide < Formula
   end
 
   test do
-    assert_match "5.5.4-tesseroxide", shell_output("#{bin}/tesseroxide --version")
+    assert_match "5.5.4+tesseroxide", shell_output("#{bin}/tesseroxide --version")
   end
 end
 ```

@@ -32,7 +32,7 @@ __all__ = [
     "images_to_outputs",
 ]
 
-__version__ = _native.version().split("-tesseroxide-")[-1]
+__version__ = _native.version().split("+tesseroxide.")[-1]
 
 
 class Output:
@@ -276,5 +276,5 @@ def get_languages(config: str = "") -> List[str]:
 
 
 def get_tesseract_version() -> str:
-    """Emulated Tesseract version + tesseroxide (``5.5.4-tesseroxide-<version>``)."""
+    """Emulated Tesseract version + tesseroxide (``5.5.4+tesseroxide.<version>``)."""
     return _native.version()
