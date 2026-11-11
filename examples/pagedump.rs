@@ -51,12 +51,50 @@ pub fn binarize(pix: &Pix) -> Bitmap {
     Bitmap::from_bools(&layout::binarize(&refs), pix.w(), pix.h())
 }
 
+/// `pagedump simd`: the code paths this build and CPU select (docker/ref_suite.sh writes it to env.txt next to
+/// the reference Tesseract's `--version` SIMD lines).
+fn print_simd() {
+    use tesseroxide::act::{fused, Site, CXX};
+    use tesseroxide::gemm::{dot_kind, isa, x86_tail, DotKind, Isa};
+    println!("tesseroxide {} target {}-{}", env!("CARGO_PKG_VERSION"), std::env::consts::ARCH, std::env::consts::OS);
+    println!("int8 kernel: {:?} (auto {:?}; TESSEROXIDE_ISA)", isa(), Isa::detect());
+    println!("f32 dot product: {:?} (Tesseract auto {:?}; TESSEROXIDE_DOTPRODUCT), SIMD kernel: {}", dot_kind(), DotKind::detect(), dot_kind().simd_available());
+    println!("x86 reference ISA level: {:?} (TESSEROXIDE_X86_MARCH; only read on x86-64)", tesseroxide::act::x86_level());
+    println!("x86 dot-product tails: Fma/Avx512 {:?} (TESSEROXIDE_X86_DOT_TAIL), Avx/Sse {:?}", x86_tail(), tesseroxide::gemm::avx_sse_tail());
+    let sites = [
+        Site::ActInterp, Site::LstmCellAcc, Site::WordConfidence, Site::ChoiceConfidence, Site::NeonDotTail4,
+        Site::NeonDotTail, Site::DotGeneric, Site::X86DotTail, Site::LlsqAdd, Site::LlsqAddPair, Site::LlsqRemove,
+        Site::Contract,
+    ];
+    let f: Vec<String> = sites.iter().map(|s| format!("{s:?}={}", fused(*s) as u8)).collect();
+    println!("assumed reference compiler: {CXX:?}; FMA contraction: {}", f.join(" "));
+    #[cfg(target_arch = "x86_64")]
+    {
+        let feats = [
+            ("sse4.1", std::arch::is_x86_feature_detected!("sse4.1")),
+            ("avx", std::arch::is_x86_feature_detected!("avx")),
+            ("avx2", std::arch::is_x86_feature_detected!("avx2")),
+            ("fma", std::arch::is_x86_feature_detected!("fma")),
+            ("avx512f", std::arch::is_x86_feature_detected!("avx512f")),
+            ("avx512bw", std::arch::is_x86_feature_detected!("avx512bw")),
+            ("avx512vnni", std::arch::is_x86_feature_detected!("avx512vnni")),
+            ("avxvnni", std::arch::is_x86_feature_detected!("avxvnni")),
+        ];
+        let on: Vec<&str> = feats.iter().filter(|f| f.1).map(|f| f.0).collect();
+        println!("cpu features: {}", on.join(" "));
+    }
+}
+
 /// Vertical resolution of the image file (Tesseract `pixGetYRes`)
 fn image_dpi(path: &str) -> i32 { tesseroxide::io::read_images(path).ok().and_then(|v| v.first().map(|i| i.yres)).unwrap_or(0) }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let a: Vec<String> = std::env::args().collect();
     let mode = a[1].as_str();
+    if mode == "simd" {
+        print_simd();
+        return Ok(());
+    }
     let pix = match tesseroxide::io::read_images(&a[2]) { Ok(v) if !v.is_empty() => v[0].tesseract_input().to_pix(), _ => Pix::open(&a[2])? };
     let ol = std::env::var_os("OL").is_some();
     match mode {

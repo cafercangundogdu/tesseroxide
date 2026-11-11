@@ -95,6 +95,14 @@ Steps (for every model × language × set):
 
 Results are written to the screen and to `$OUT/summary.tsv`; details in `$OUT/<m>/<lang>/<set>/*.txt`.
 
+`docker/ref_suite.sh` (Docker and CI) adds `$OUT/env.txt` (OS, compiler and its default `-march`, CPU flags, the
+per-file flags of Tesseract's dot-product sources, `tesseract --version` SIMD lines, `pagedump simd` = the paths
+tesseroxide chose), `$OUT/forward_matrix.tsv` when the best-model forward is not bit-exact (which
+`TESSEROXIDE_X86_MARCH` × `TESSEROXIDE_DOTPRODUCT` × `TESSEROXIDE_X86_DOT_TAIL` combination reproduces the
+reference) and `$OUT/diffs/psm<N>_<lang>/` (unified Tesseract → tesseroxide diffs of the first `DIFFS`=3
+differing pages per format). On x86-64 it sets `TESSEROXIDE_X86_MARCH=x86-64-v3` when `$CC` targets FMA by
+default (Ubuntu 26.04 amd64v3 GCC), since a Tesseract built with that compiler contracts multiply-adds.
+
 ### Dump formats
 
 - `.in`: `i32 h, w, c, int_mode` + body (`i8` if int_mode, else `f32`), `[t][c]`, `t = y*w + x`

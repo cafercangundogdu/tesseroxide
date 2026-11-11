@@ -53,9 +53,94 @@ clitd() {
 # cargo build; on error show the last lines
 cbuild() { (cd "$REPO" && cargo build --release -q --features dev-tools "$@" 2>&1 | tail -30; exit "${PIPESTATUS[0]}"); }
 
+# $OUT/env.txt: everything a reference difference can depend on (OS image, compiler + its default target,
+# CPU, how Tesseract was compiled, which SIMD paths both engines picked at run time).
+write_env() {
+  local cc=${CC:-gcc} cxx=${CXX:-g++}
+  {
+    echo "date: $(date -u +%FT%TZ)  plat: $PLAT"
+    uname -a
+    [ -f /etc/os-release ] && grep -E '^PRETTY_NAME=' /etc/os-release
+    [ -n "${ImageOS:-}" ] && echo "runner image: ${ImageOS:-} ${ImageVersion:-}"
+    command -v sw_vers > /dev/null && sw_vers | tr '\n' ' ' && echo
+    command -v ldd > /dev/null && ldd --version 2>&1 | head -1
+    echo "## compiler"
+    "$cxx" --version 2>&1 | head -1
+    # default target: -march/-mtune and the ISA macros it enables (FMA contraction needs __FMA__)
+    "$cc" -Q --help=target 2>/dev/null | grep -E '^ +-m(arch|tune|fpmath)=' | tr -s ' \t' ' '
+    echo | "$cc" -dM -E - 2>/dev/null | grep -oE '__(AVX512F|AVX2|AVX|FMA|SSE4_1|ARM_FEATURE_FMA|aarch64)__' | sort -u | tr '\n' ' '
+    echo
+    echo "## cpu"
+    if [ -r /proc/cpuinfo ]; then
+      grep -m1 -E '^(model name|CPU part|Hardware)' /proc/cpuinfo
+      grep -m1 -E '^(flags|Features)' /proc/cpuinfo | tr ' ' '\n' \
+        | grep -xE 'sse4_1|avx|avx2|fma|avx512f|avx512bw|avx512_vnni|avx_vnni|asimd|asimddp|i8mm|osxsave|xsave' | sort -u | tr '\n' ' '
+      echo
+    elif command -v sysctl > /dev/null; then
+      sysctl -n machdep.cpu.brand_string 2>/dev/null
+    fi
+    echo "## tesseract build ($TESS_BUILD)"
+    grep -E '^(CMAKE_BUILD_TYPE|CMAKE_CXX_FLAGS|CMAKE_CXX_FLAGS_RELEASE|CMAKE_CXX_COMPILER):' "$TESS_BUILD/CMakeCache.txt" 2>/dev/null
+    # per-file flags of the dot product / int matrix sources (each is compiled with its own -m flags)
+    python3 - "$TESS_BUILD/compile_commands.json" <<'PY' 2>/dev/null
+import json, re, sys
+for e in json.load(open(sys.argv[1])):
+    f = e["file"]
+    if re.search(r"/arch/(dotproduct|intsimdmatrix)\w*\.cpp$|/lstm/functions\.cpp$", f):
+        cmd = e.get("command") or " ".join(e.get("arguments", []))
+        flags = [t for t in cmd.split() if re.match(r"-(O\d|m[a-z]|ffp-contract|ffast-math|march|DFAST_FLOAT|flto)", t)]
+        print(f.split("/src/")[-1] + ": " + " ".join(flags))
+PY
+    echo "## tesseract --version (runtime SIMD detection; selection order avx512f > avx2 > avx > sse4.1)"
+    command -v tesseract > /dev/null && tesseract --version 2>&1 | grep -E 'tesseract|Found'
+    echo "## tesseroxide (pagedump simd)"
+    [ -x "$R/examples/pagedump" ] && "$R/examples/pagedump" simd
+    env | grep -E '^(TESSEROXIDE_|DOTPRODUCT=)' | sort
+  } > "$OUT/env.txt" 2>&1
+}
+
+# x86-64: a compiler whose default target already has FMA (Ubuntu 26.04's amd64v3 gcc-15 is configured
+# --with-arch-64=x86-64-v3) built a Tesseract in which GCC contracts multiply-adds -> select tesseroxide's
+# matching flavor (src/act.rs X86Level) unless the caller chose one.
+if [ "$arch" = x86_64 ] && [ -z "${TESSEROXIDE_X86_MARCH:-}" ] && echo | "${CC:-gcc}" -dM -E - 2>/dev/null | grep -q '__FMA__'; then
+  export TESSEROXIDE_X86_MARCH=x86-64-v3
+  echo "reference compiler targets FMA by default -> TESSEROXIDE_X86_MARCH=$TESSEROXIDE_X86_MARCH"
+fi
+
 echo "PLAT=$PLAT REF=$REF BIN=$BIN OUT=$OUT"
 echo "TESS_BUILD=$TESS_BUILD CARGO_TARGET_DIR=$CARGO_TARGET_DIR"
 [ -f /opt/ref-env.txt ] && cat /opt/ref-env.txt
+cbuild --example pagedump > /dev/null 2>&1 || true
+write_env
+cat "$OUT/env.txt"
+
+# Which Tesseract dot-product variant and x86 tail shape reproduce this reference's float (best) forward?
+# Run when the best-model forward is not bit-exact: one tesseroxide comparison per combination on the
+# first set (scalar emulation where the CPU lacks the kernel) -> $OUT/forward_matrix.tsv.
+forward_matrix() {
+  local D lines
+  D=$(ls -d "$OUT"/best/*/line 2>/dev/null | head -1)
+  [ -n "$D" ] || return 0
+  lines=$(ls "$D"/f*.in 2>/dev/null | sed 's/\.in$//')
+  [ -n "$lines" ] || return 0
+  local M="$OUT/forward_matrix.tsv" kinds tails marches
+  printf "x86_march\tdotproduct\tx86_tail\tresult (%s)\n" "${D#"$OUT"/}" > "$M"
+  case "$arch" in
+    x86_64) marches="x86-64 x86-64-v3"; kinds="avx512 avx fma sse generic";;
+    *) marches="auto"; kinds="neon generic";;
+  esac
+  for m in $marches; do for k in $kinds; do
+    # the tail shape only matters for the -mfma / -mavx512f files
+    case "$k" in fma|avx512) tails="gcc-o3 gcc-o2 fused";; *) tails="auto";; esac
+    for t in $tails; do
+      # shellcheck disable=SC2086
+      r=$(env TESSEROXIDE_X86_MARCH=$m TESSEROXIDE_DOTPRODUCT=$k TESSEROXIDE_X86_DOT_TAIL=$t REPS=1 \
+        "$R/compare" "$TD/best/$(basename "$(dirname "$D")").traineddata" $lines 2>&1 | tail -1)
+      printf "%s\t%s\t%s\t%s\n" "$m" "$k" "$t" "$(echo "$r" | sed 's/.*\(all_bit_exact=.*\)/\1/')" >> "$M"
+    done
+  done; done
+  echo "forward matrix (best, which variant reproduces the reference):"; cat "$M"
+}
 
 for step in $STEPS; do
   case "$step" in
@@ -80,6 +165,7 @@ for step in $STEPS; do
     # Produces the dumps and runs the verify.sh comparisons (summary.tsv = base table)
     REF=$REF TD=$TD BIN=$BIN DATA=${DATA:-$REF/data} OUT=$OUT R=$R "$REPO/harness/verify.sh" || FAIL=1
     note dumps "$OUT/summary.tsv"
+    grep -qE '^forward	best	.*all_bit_exact=false' "$OUT/summary.tsv" && forward_matrix
     ;;
   expect)
     # Equivalents of the expected data produced on macOS, from this platform's Tesseract/Leptonica/OpenJPEG
