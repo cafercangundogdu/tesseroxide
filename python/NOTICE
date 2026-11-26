@@ -122,6 +122,7 @@ Apache License 2.0), commit 232ff181c66516116ec0e84c4963f70de15050fd.
 http://www.leptonica.org/  https://github.com/DanBloomberg/leptonica
 
   Copyright (C) 2001-2020 Leptonica.  All rights reserved.
+  Copyright (C) 2017 Milner Technologies, Inc.  (pngio.c)
 
   Redistribution and use in source and binary forms, with or without
   modification, are permitted provided that the following conditions
@@ -187,7 +188,7 @@ inherited from the IJG's libjpeg, and SIMD code):
                         and the SIMD upsampling routines
   src/io/jpeg_lj.rs     jdhuff.c / jdmarker.c / jdatasrc.c warning behaviour
   src/render/jpegenc.rs jccolor.c, jcsample.c, jcprepct.c, jfdctint.c, jcdctmgr.c, jccoefct.c,
-                        jchuff.c, jcmarker.c (encoder)
+                        jchuff.c, jcmarker.c, jcparam.c, jstdhuff.c (encoder)
   src/render/jpegenc_simd.rs  simd/arm/jfdctint-neon.c, jquanti-neon.c;
                         simd/x86_64/jfdctint-sse2.asm, jquanti-sse2.asm, jchuff-sse2.asm
                         (nonzero coefficient mask)
@@ -393,6 +394,17 @@ inherited from the IJG's libjpeg, and SIMD code):
     Copyright (C) 1999, Ken Murchison.
     libjpeg-turbo Modifications:
     Copyright (C) 2010, 2022, D. R. Commander.
+  jcparam.c
+    Copyright (C) 1991-1998, Thomas G. Lane.
+    Modified 2003-2008 by Guido Vollbeding.
+    Lossless JPEG Modifications:
+    Copyright (C) 1999, Ken Murchison.
+    libjpeg-turbo Modifications:
+    Copyright (C) 2009-2011, 2018, 2023-2024, D. R. Commander.
+  jstdhuff.c
+    Copyright (C) 1991-1998, Thomas G. Lane.
+    libjpeg-turbo Modifications:
+    Copyright (C) 2013, 2022, 2024, D. R. Commander.
 
 3c. libjpeg-turbo SIMD code: zlib License
 
@@ -483,6 +495,8 @@ https://libtiff.gitlab.io/libtiff/
 
   Copyright (c) 1988-1997 Sam Leffler
   Copyright (c) 1991-1997 Silicon Graphics, Inc.
+  Copyright (c) 2017, Planet Labs  (tif_zstd.c)
+  Copyright (c) 2010, Andrey Kiselev <dron@ak4719.spb.edu>  (tif_lzma.c)
 
   Permission to use, copy, modify, distribute, and sell this software and
   its documentation for any purpose is hereby granted without fee, provided
