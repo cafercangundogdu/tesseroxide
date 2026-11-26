@@ -1,3 +1,13 @@
+// Derived from Tesseract OCR 5.5.3, with its 5.5.4 changes (https://github.com/tesseract-ocr/tesseract),
+// Apache License, Version 2.0: src/ccmain/tesseractclass.cpp, src/textord/textord.cpp,
+// src/textord/makerow.cpp, src/classify/classify.cpp, src/wordrec/wordrec.cpp,
+// src/dict/dict.cpp and related files listed in NOTICE
+//   (C) Copyright 2008, Google Inc.
+//   (C) Copyright 2009, Google Inc.
+//   (C) Copyright 1992, Hewlett-Packard Ltd.
+//   (C) Copyright 2006, Google Inc.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 1.
+
 // AUTOMATICALLY GENERATED: ref/lang/gen_params.py (the *_VAR / *_MEMBER declarations in the Tesseract 5.5.3 source;
 // 5.5.4 additions `chop_max_seam_evals` / `chop_max_seam_evals_pass` (wordrec.cpp) inserted by hand at their
 // registration position, checked against `tesseract --print-parameters` 5.5.4).

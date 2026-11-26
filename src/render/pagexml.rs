@@ -1,3 +1,8 @@
+// Derived from Tesseract OCR 5.5.3, with its 5.5.4 changes (https://github.com/tesseract-ocr/tesseract),
+// Apache License, Version 2.0: src/api/pagerenderer.cpp
+//   (C) Copyright 2024
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 1.
+
 //! PAGE XML (2019-07-15): `TessBaseAPI::GetPAGEText` + `TessPAGERenderer` (pagerenderer.cpp).
 //!
 //! Polygon computations are ported bit-exactly from Leptonica `Pta` (f32 points, `ptaGetIPt` = `(int)(v + 0.5)`) and

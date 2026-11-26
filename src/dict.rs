@@ -1,3 +1,9 @@
+// Derived from Tesseract OCR 5.5.3, with its 5.5.4 changes (https://github.com/tesseract-ocr/tesseract),
+// Apache License, Version 2.0: src/dict/dawg.cpp, src/dict/dawg.h, src/dict/dict.cpp
+//   (c) Copyright 1987, Hewlett-Packard Company.
+//   (C) Copyright 2006, Google Inc.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 1.
+
 //! Tesseract Dict (LSTM path only): SquishedDawg + user Tries (user_words / user_patterns)
 //! + default_dawgs + def_letter_is_okay (including ProcessPatternEdges for the pattern dawg).
 use crate::model::Unicharset;

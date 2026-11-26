@@ -1,3 +1,10 @@
+// Derived from Tesseract OCR 5.5.3, with its 5.5.4 changes (https://github.com/tesseract-ocr/tesseract),
+// Apache License, Version 2.0: src/ccstruct/imagedata.cpp, src/lstm/input.cpp,
+// src/lstm/networkio.cpp
+//   (C) Copyright 2013, Google Inc.
+//   (C) Copyright 2014, Google Inc.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 1.
+
 //! Line image -> network input. Tesseract ImageData::PreScale + Leptonica pixScale (8 bpp path)
 //! + Input::PreparePixInput + NetworkIO::FromPix bit-exact.
 //!

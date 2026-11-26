@@ -1,3 +1,11 @@
+// Derived from Tesseract OCR 5.5.3, with its 5.5.4 changes (https://github.com/tesseract-ocr/tesseract),
+// Apache License, Version 2.0: src/ccutil/tessdatamanager.cpp, src/lstm/network.cpp,
+// src/lstm/lstmrecognizer.cpp, src/ccutil/unicharcompress.cpp and related files listed in NOTICE
+//   (C) Copyright 2009, Google Inc.
+//   (C) Copyright 2013, Google Inc.
+//   (C) Copyright 2015, Google Inc.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 1.
+
 //! .traineddata container + Rust equivalent of LSTM network serialization (network.cpp CreateFromFile).
 //! Returns `Err(String)` instead of panicking on corrupt/unsupported data.
 use crate::reader::Reader;

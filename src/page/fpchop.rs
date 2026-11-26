@@ -1,3 +1,8 @@
+// Derived from Tesseract OCR 5.5.3, with its 5.5.4 changes (https://github.com/tesseract-ocr/tesseract),
+// Apache License, Version 2.0: src/textord/fpchop.cpp
+//   (C) Copyright 1993, Hewlett-Packard Ltd.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 1.
+
 //! fpchop.cpp port: splitting outlines at a vertical chop line (`split_to_blob`,
 //! `fixed_chop_cblob`, `fixed_split_coutline`, `fixed_chop_coutline`, C_OUTLINE_FRAG merging) and
 //! word generation from a fixed-pitch row (`fixed_pitch_words`, `add_repeated_word`).

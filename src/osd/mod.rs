@@ -1,3 +1,9 @@
+// Derived from Tesseract OCR 5.5.3, with its 5.5.4 changes (https://github.com/tesseract-ocr/tesseract),
+// Apache License, Version 2.0: src/ccmain/osdetect.cpp, src/api/baseapi.cpp
+//   (C) Copyright 2008, Google Inc.
+//   (C) Copyright 2006, Google Inc.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 1.
+
 //! Orientation and script detection (OSD): port of Tesseract osdetect.cpp (`orientation_and_script_detection`,
 //! `os_detect`, `os_detect_blobs`, `os_detect_blob`, `OrientationDetector`, `ScriptDetector`,
 //! `OSResults`) and `TessBaseAPI::DetectOrientationScript` / `GetOsdText` (PSM 0 output).

@@ -1,3 +1,8 @@
+// Derived from Tesseract OCR 5.5.3, with its 5.5.4 changes (https://github.com/tesseract-ocr/tesseract),
+// Apache License, Version 2.0: src/textord/textord.cpp
+//   (C) Copyright 2009, Google Inc.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 1.
+
 //! Port of textord.cpp: `Textord::TextordPage` (without column finding: PSM 5-13 and after ColumnFinder
 //! the shared line/word stage for blocks).
 #![allow(dead_code)]

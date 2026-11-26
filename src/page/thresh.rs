@@ -1,3 +1,8 @@
+// Derived from Tesseract OCR 5.5.3, with its 5.5.4 changes (https://github.com/tesseract-ocr/tesseract),
+// Apache License, Version 2.0: src/ccmain/thresholder.cpp
+//   (C) Copyright 2008, Google Inc.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 1.
+
 //! Binarization (Tesseract `thresholding_method`): 0 = Tesseract Otsu (`OtsuThresholdRectToPix`,
 //! `layout::binarize`), 1 = LeptonicaOtsu (`pixOtsuAdaptiveThreshold`), 2 = Sauvola
 //! (`pixSauvolaBinarizeTiled`). thresholder.cpp `ImageThresholder::Threshold` and Leptonica 1.87

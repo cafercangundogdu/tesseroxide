@@ -1,3 +1,8 @@
+// Derived from Tesseract OCR 5.5.3, with its 5.5.4 changes (https://github.com/tesseract-ocr/tesseract),
+// Apache License, Version 2.0: src/textord/tabvector.cpp, src/textord/tabvector.h
+//   (C) Copyright 2008, Google Inc.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 1.
+
 //! tabvector.h/.cpp port: TabVector (tab stop / separator line vector) and TabConstraint.
 //!
 //! Storage: all TabVectors live in the `TabVectors::v` arena. `TabVector_LIST` (ELIST2) membership

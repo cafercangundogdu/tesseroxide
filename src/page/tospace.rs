@@ -1,3 +1,7 @@
+// Derived from Tesseract OCR 5.5.3, with its 5.5.4 changes (https://github.com/tesseract-ocr/tesseract),
+// Apache License, Version 2.0: src/textord/tospace.cpp, src/textord/gap_map.cpp
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 1.
+
 //! tospace.cpp (+ gap_map.cpp) port: word spacing thresholds in proportional lines (`to_spacing`,
 //! `block_spacing_stats`, `row_spacing_stats`, `old_to_method`, `isolated_row_stats`,
 //! `improve_row_threshold`) and word building (`make_prop_words`, `make_a_word_break`, `narrow_blob`,

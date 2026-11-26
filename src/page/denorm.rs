@@ -1,3 +1,8 @@
+// Derived from Tesseract OCR 5.5.3, with its 5.5.4 changes (https://github.com/tesseract-ocr/tesseract),
+// Apache License, Version 2.0: src/ccstruct/normalis.cpp
+//   (C) Copyright 1992, Hewlett-Packard Ltd.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 1.
+
 //! The subset of normalis.cpp DENORM used in page layout: a layer chain containing rotation and scale
 //! (ColumnFinder `denorm_`: the `rotation_` layer, the RTL mirror layer (x scale -1),
 //! the deskew layer). Origin 0, final shift 0; no block; no x/y map.

@@ -1,3 +1,10 @@
+// Derived from Tesseract OCR 5.5.3, with its 5.5.4 changes (https://github.com/tesseract-ocr/tesseract),
+// Apache License, Version 2.0: src/classify/adaptmatch.cpp, src/classify/intmatcher.cpp,
+// src/classify/normmatch.cpp, src/classify/classify.cpp and related files listed in NOTICE
+//   (c) Copyright Hewlett-Packard Company, 1988.
+//   (C) Copyright 2006, Google Inc.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 1.
+
 //! The subset of the legacy static classifier used by OSD:
 //! - adaptmatch.cpp: `AdaptiveClassifier` -> `DoAdaptiveMatch` (`tess_cn_matching = true`:
 //!   `CharNormClassifier` only), `CharNormTrainingSample`, `MasterMatcher`,

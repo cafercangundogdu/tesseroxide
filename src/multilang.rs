@@ -1,3 +1,8 @@
+// Derived from Tesseract OCR 5.5.3, with its 5.5.4 changes (https://github.com/tesseract-ocr/tesseract),
+// Apache License, Version 2.0: src/ccmain/control.cpp, src/ccmain/tessedit.cpp
+//   (C) Copyright 1992, Hewlett-Packard Ltd.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 1.
+
 //! Multilingual recognition (`-l eng+tur`, roadmap 3.5): Tesseract's language selection in LSTM mode is bit-exact.
 //!
 //! Tesseract (control.cpp) processes every recognition unit (the page's WERD_RES; the line's units in PSM 7, the whole

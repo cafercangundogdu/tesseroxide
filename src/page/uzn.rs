@@ -1,3 +1,11 @@
+// Derived from Tesseract OCR 5.5.3, with its 5.5.4 changes (https://github.com/tesseract-ocr/tesseract),
+// Apache License, Version 2.0: src/ccstruct/blread.cpp, src/ccutil/scanutils.cpp,
+// src/ccmain/pagesegmain.cpp
+//   (C) Copyright 1991, Hewlett-Packard Ltd.
+//   Copyright 2006 Google Inc.
+//   (C) Copyright 2008, Google Inc.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 1.
+
 //! UNLV zone files (`.uzn`): port of blread.cpp `read_unlv_file` with the subset of scanutils.cpp
 //! `tfscanf` it uses (`"%d %d %d %d %*s"`), and the zone-file part of pagesegmain.cpp
 //! `Tesseract::SegmentPage`.

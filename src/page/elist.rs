@@ -1,3 +1,8 @@
+// Derived from Tesseract OCR 5.5.3, with its 5.5.4 changes (https://github.com/tesseract-ocr/tesseract),
+// Apache License, Version 2.0: src/ccutil/elst.h, src/ccutil/elst2.h, src/ccutil/clst.h
+//   (C) Copyright 1991, Hewlett-Packard Ltd.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 1.
+
 //! Bit-exact imitation of Tesseract's embedded-list (ELIST / ELIST2) and cons-list (CLIST) iterators.
 //!
 //! Tesseract layout analysis results depend on list order in many places (sorts with equal keys,

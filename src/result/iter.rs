@@ -1,3 +1,10 @@
+// Derived from Tesseract OCR 5.5.3, with its 5.5.4 changes (https://github.com/tesseract-ocr/tesseract),
+// Apache License, Version 2.0: src/ccmain/pageiterator.cpp, src/ccmain/ltrresultiterator.cpp,
+// src/ccmain/resultiterator.cpp
+//   (C) Copyright 2010, Google Inc.
+//   (C) Copyright 2011, Google Inc.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 1.
+
 //! Result iterator: bit-exact port of the behaviour of Tesseract `PageIterator` / `LTRResultIterator`
 //! / `ResultIterator` (pageiterator.cpp, ltrresultiterator.cpp, resultiterator.cpp),
 //! on [`Page`].

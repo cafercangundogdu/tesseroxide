@@ -1,3 +1,8 @@
+// Derived from Tesseract OCR 5.5.3, with its 5.5.4 changes (https://github.com/tesseract-ocr/tesseract),
+// Apache License, Version 2.0: src/textord/bbgrid.cpp, src/textord/bbgrid.h
+//   (C) Copyright 2007, Google Inc.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 1.
+
 //! bbgrid.h/.cpp port: GridBase, IntGrid, BBGrid (CLIST per cell, `SortByBoxLeft` sorted insert) and
 //! GridSearch (full, radius, side, vertical, rectangle searches; `RemoveBBox` / `RepositionIterator`).
 //!

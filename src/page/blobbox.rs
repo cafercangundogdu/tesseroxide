@@ -1,3 +1,8 @@
+// Derived from Tesseract OCR 5.5.3, with its 5.5.4 changes (https://github.com/tesseract-ocr/tesseract),
+// Apache License, Version 2.0: src/ccstruct/blobbox.cpp, src/ccstruct/blobbox.h
+//   (C) Copyright 1992, Hewlett-Packard Ltd.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 1.
+
 //! blobbox.h/.cpp port: BLOBNBOX, TO_ROW, TO_BLOCK and the "heap" (`Heap`) holding their lists.
 //!
 //! In Tesseract the objects live in embedded lists traversed via pointers; here every type is kept in an arena

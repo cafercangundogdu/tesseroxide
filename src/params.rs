@@ -1,3 +1,9 @@
+// Derived from Tesseract OCR 5.5.3, with its 5.5.4 changes (https://github.com/tesseract-ocr/tesseract),
+// Apache License, Version 2.0: src/ccutil/params.cpp, src/ccutil/params.h, src/ccmain/tessedit.cpp
+//   (C) Copyright 1991, Hewlett-Packard Ltd.
+//   (C) Copyright 1992, Hewlett-Packard Ltd.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 1.
+
 //! Tesseract parameters (roadmap 3.6).
 //!
 //! - Type-aware registration: all `*_VAR` / `*_MEMBER` parameters of Tesseract 5.5.4 (name, type, default,

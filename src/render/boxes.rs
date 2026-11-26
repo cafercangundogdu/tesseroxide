@@ -1,3 +1,10 @@
+// Derived from Tesseract OCR 5.5.3, with its 5.5.4 changes (https://github.com/tesseract-ocr/tesseract),
+// Apache License, Version 2.0: src/api/baseapi.cpp, src/api/lstmboxrenderer.cpp,
+// src/api/wordstrboxrenderer.cpp
+//   (C) Copyright 2006, Google Inc.
+//   (C) Copyright 2019, Google Inc.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 1.
+
 //! Box files: `GetBoxText` (baseapi.cpp), `GetLSTMBoxText` (lstmboxrenderer.cpp),
 //! `GetWordStrBoxText` (wordstrboxrenderer.cpp). All traverse strictly left to right (`LTRResultIterator`);
 //! the y axis is flipped bottom-up with the full image height (`image_height_` = [`Page::height`]).

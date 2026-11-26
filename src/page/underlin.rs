@@ -1,3 +1,8 @@
+// Derived from Tesseract OCR 5.5.3, with its 5.5.4 changes (https://github.com/tesseract-ocr/tesseract),
+// Apache License, Version 2.0: src/textord/underlin.cpp
+//   (C) Copyright 1994, Hewlett-Packard Ltd.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 1.
+
 //! underlin.cpp port: `restore_underlined_blobs`, `most_overlapping_row`, `find_underlined_blobs`,
 //! `vertical_cunderline_projection`.
 #![allow(dead_code)]

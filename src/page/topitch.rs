@@ -1,3 +1,9 @@
+// Derived from Tesseract OCR 5.5.3, with its 5.5.4 changes (https://github.com/tesseract-ocr/tesseract),
+// Apache License, Version 2.0: src/textord/topitch.cpp, src/textord/pithsync.cpp
+//   (C) Copyright 1993, Hewlett-Packard Ltd.
+//   (C) Copyright 1992, Hewlett-Packard Ltd.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 1.
+
 //! topitch.cpp + pithsync.cpp port: fixed-pitch type detection.
 //! `compute_fixed_pitch`, `compute_block_pitch`, `find_repeated_chars`, `compute_rows_pitch`,
 //! `row_pitch_stats`, `find_row_pitch`, `count_pitch_stats`, `try_rows_fixed`, `fixed_pitch_row`,

@@ -1,3 +1,8 @@
+// Derived from Tesseract OCR 5.5.3, with its 5.5.4 changes (https://github.com/tesseract-ocr/tesseract),
+// Apache License, Version 2.0: src/classify/intfx.cpp
+//   (c) Copyright Hewlett-Packard Company, 1988.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 1.
+
 //! Subset of intfx.cpp: `Classify::ExtractFeatures` / `BlobToTrainingSample` character
 //! normalized (cn) features, polygon path (`src_outline == nullptr`,
 //! `poly_allow_detailed_fx = false`; `classify_nonlinear_norm = false`). Baseline (bl)

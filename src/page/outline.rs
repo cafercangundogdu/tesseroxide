@@ -1,3 +1,9 @@
+// Derived from Tesseract OCR 5.5.3, with its 5.5.4 changes (https://github.com/tesseract-ocr/tesseract),
+// Apache License, Version 2.0: src/textord/scanedg.cpp, src/textord/edgloop.cpp,
+// src/ccstruct/coutln.cpp, src/ccstruct/stepblob.cpp, src/textord/edgblob.cpp
+//   (C) Copyright 1991, Hewlett-Packard Ltd.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 1.
+
 //! Edge extraction and blob construction: bit-exact port of scanedg.cpp (`block_edges`, `line_edges`,
 //! `h_edge`, `v_edge`, `join_edges`), edgloop.cpp (`complete_edge`, `check_path_legal`,
 //! `loop_bounding_box`), coutln.cpp (C_OUTLINE: area, perimeter, transition count, containment

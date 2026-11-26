@@ -1,3 +1,8 @@
+// Derived from Tesseract OCR 5.5.3, with its 5.5.4 changes (https://github.com/tesseract-ocr/tesseract),
+// Apache License, Version 2.0: src/textord/wordseg.cpp
+//   (C) Copyright 1992, Hewlett-Packard Ltd.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 1.
+
 //! wordseg.cpp port: `make_single_word`, `make_words`, `make_real_words`, `make_real_word`,
 //! `set_row_spaces`, `row_words`, `row_words2`, `make_rep_words`.
 #![allow(dead_code)]

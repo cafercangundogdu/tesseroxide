@@ -1,3 +1,10 @@
+// Derived from Tesseract OCR 5.5.3, with its 5.5.4 changes (https://github.com/tesseract-ocr/tesseract),
+// Apache License, Version 2.0: src/lstm/input.cpp, src/ccstruct/imagedata.cpp,
+// src/lstm/networkio.cpp
+//   (C) Copyright 2014, Google Inc.
+//   (C) Copyright 2013, Google Inc.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 1.
+
 //! Generic network-input preparation: color (RGB, depth 3) images, height 1 (1D gray strip),
 //! variable height (0) and fixed-width (noise-padded) input shapes.
 //! Tesseract equivalents: ImageData::PreScale, Input::PrepareLSTMInputs / PreparePixInput,

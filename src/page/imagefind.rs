@@ -1,3 +1,8 @@
+// Derived from Tesseract OCR 5.5.3, with its 5.5.4 changes (https://github.com/tesseract-ocr/tesseract),
+// Apache License, Version 2.0: src/textord/imagefind.cpp
+//   (C) Copyright 2008, Google Inc.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 1.
+
 //! Port of imagefind.cpp: `ImageFind::FindImages` (photo region mask via the Leptonica halftone mask).
 //! Leptonica `pixGenerateHalftoneMask` (pageseg.c) is here too. Also `FindImagePartitions` /
 //! `TransferImagePartsToImageMask` and their helpers (building image ColPartitions from the mask).

@@ -1,3 +1,9 @@
+// Derived from Tesseract OCR 5.5.3, with its 5.5.4 changes (https://github.com/tesseract-ocr/tesseract),
+// Apache License, Version 2.0: src/api/pdfrenderer.cpp, src/api/pdf_ttf.h
+//   (C) Copyright 2011, Google Inc.
+//   (C) Copyright 2020, Google Inc.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 1.
+
 //! Searchable PDF: `TessPDFRenderer` (pdfrenderer.cpp) + Leptonica `l_generateCIDataForPdf` image
 //! embedding decisions (pdfio1.c / pdfio2.c).
 //!

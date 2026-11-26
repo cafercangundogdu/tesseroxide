@@ -1,3 +1,8 @@
+// Derived from Tesseract OCR 5.5.3, with its 5.5.4 changes (https://github.com/tesseract-ocr/tesseract),
+// Apache License, Version 2.0: src/textord/tabfind.cpp
+//   (C) Copyright 2008, Google Inc.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 1.
+
 //! Port of tabfind.cpp: TabFind (a blob grid that finds and holds tab-stop vectors).
 //!
 //! The `TabFind : AlignedBlob : BlobGrid` inheritance from C++ is built with composition: `ab.grid` blob grid,

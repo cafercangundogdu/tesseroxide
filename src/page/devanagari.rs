@@ -1,3 +1,10 @@
+// Derived from Tesseract OCR 5.5.3, with its 5.5.4 changes (https://github.com/tesseract-ocr/tesseract),
+// Apache License, Version 2.0: src/textord/devanagari_processing.cpp, src/ccstruct/ocrblock.cpp,
+// src/ccstruct/werd.cpp
+//   (C) Copyright 2008, Google Inc.
+//   (C) Copyright 1991, Hewlett-Packard Ltd.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 1.
+
 //! devanagari_processing.cpp port: `ShiroRekhaSplitter` (splitting the Devanagari top line — shirorekha — for
 //! the page layout) and the `RefreshWordBlobsFromNewBlobs` /
 //! `WERD::ConstructWerdWithNewBlobs` in `Tesseract::PrepareForTessOCR` (ocrblock.cpp, werd.cpp): replacing the

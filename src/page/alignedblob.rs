@@ -1,3 +1,8 @@
+// Derived from Tesseract OCR 5.5.3, with its 5.5.4 changes (https://github.com/tesseract-ocr/tesseract),
+// Apache License, Version 2.0: src/textord/alignedblob.cpp, src/textord/alignedblob.h
+//   (C) Copyright 2008, Google Inc.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 1.
+
 //! alignedblob.h/.cpp port: AlignedBlobParams and AlignedBlob (finding TabVectors from vertically
 //! aligned blob edges). Used by both the line finder (linefind) and the tab finder (TabFind).
 //!

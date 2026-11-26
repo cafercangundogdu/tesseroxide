@@ -1,3 +1,8 @@
+// Derived from Tesseract OCR 5.5.3, with its 5.5.4 changes (https://github.com/tesseract-ocr/tesseract),
+// Apache License, Version 2.0: src/tesseract.cpp
+//   (C) Copyright 1992, Hewlett-Packard Ltd.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 1.
+
 //! `tesseroxide` — command line compatible with Tesseract 5.5 (port of src/tesseract.cpp `ParseArgs` / `main1`).
 //!
 //! ```text

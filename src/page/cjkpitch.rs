@@ -1,3 +1,8 @@
+// Derived from Tesseract OCR 5.5.3, with its 5.5.4 changes (https://github.com/tesseract-ocr/tesseract),
+// Apache License, Version 2.0: src/textord/cjkpitch.cpp
+//   Copyright 2011 Google Inc. All Rights Reserved.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 1.
+
 //! Port of cjkpitch.cpp: `compute_fixed_pitch_cjk` (`textord_use_cjk_fp_model`; chi_*, jpn*). `FPAnalyzer`,
 //! `FPRow`, `FPChar`, `SimpleStats`, `LocalCorrelation`. `textord_space_size_is_variable` off (default).
 //! float/double types and libtesseract's FMA contractions (per the disassembly) are preserved.

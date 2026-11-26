@@ -1,3 +1,11 @@
+// Derived from Tesseract OCR 5.5.3, with its 5.5.4 changes (https://github.com/tesseract-ocr/tesseract),
+// Apache License, Version 2.0: src/api/baseapi.cpp, src/ccmain/thresholder.cpp,
+// src/ccmain/linerec.cpp
+//   (C) Copyright 2006, Google Inc.
+//   (C) Copyright 2008, Google Inc.
+//   (C) Copyright 2013, Google Inc.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 1.
+
 //! Image input and PNG reading: the bit-exact equivalent of the Leptonica `pixRead` + Tesseract `SetImage` path.
 //!
 //! The general input type is [`Pix`] (`netinput::Pix`: 8 bpp gray or 24 bit RGB); [`Gray`] is the gray convenience type.

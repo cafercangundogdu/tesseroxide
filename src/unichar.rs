@@ -1,3 +1,8 @@
+// Derived from Tesseract OCR 5.5.3, with its 5.5.4 changes (https://github.com/tesseract-ocr/tesseract),
+// Apache License, Version 2.0: src/ccutil/unicharset.cpp, src/ccutil/unicharmap.cpp
+//   (C) Copyright 2006, Google Inc.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 1.
+
 //! The part of UNICHARSET needed by the dictionary (Trie / user dictionary / pattern) side:
 //! the `load_via_fgets` insertion logic (including old_style_included_), `CleanupString`, `encode_string`
 //! (UNICHARMAP::minmatch + shortest-first DFS), `step`, `unichar_to_id`, `unichar_insert`,

@@ -1,3 +1,8 @@
+// Derived from Tesseract OCR 5.5.3, with its 5.5.4 changes (https://github.com/tesseract-ocr/tesseract),
+// Apache License, Version 2.0: src/api/baseapi.cpp and related files listed in NOTICE
+//   (C) Copyright 2006, Google Inc.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 1.
+
 //! Tesseract compatibility layer: a stateful [`TessApi`] that mimics the behaviour of `TessBaseAPI`.
 //! The CLI (`src/bin/tesseroxide.rs`), the C ABI (`capi/`) and the Python binding (`python/`) are built on it.
 //!

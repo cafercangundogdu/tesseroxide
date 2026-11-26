@@ -1,3 +1,10 @@
+// Derived from Tesseract OCR 5.5.3, with its 5.5.4 changes (https://github.com/tesseract-ocr/tesseract),
+// Apache License, Version 2.0: src/ccstruct/pageres.cpp, src/ccmain/control.cpp,
+// src/ccmain/linerec.cpp
+//   (C) Copyright 1992, Hewlett-Packard Ltd.
+//   (C) Copyright 2013, Google Inc.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 1.
+
 //! Page recognition: textord output (BLOCK/ROW/WERD) -> LSTM recognition units -> `result::Page`.
 //!
 //! Tesseract equivalents:

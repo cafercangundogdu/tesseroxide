@@ -1,3 +1,13 @@
+// Derived from Tesseract OCR 5.5.3, with its 5.5.4 changes (https://github.com/tesseract-ocr/tesseract),
+// Apache License, Version 2.0: src/arch/intsimdmatrix.cpp, src/arch/simddetect.cpp,
+// src/arch/dotproductsse.cpp, src/arch/dotproductavx.cpp, src/arch/dotproductfma.cpp,
+// src/arch/dotproductavx512.cpp
+//   (C) Copyright 2017, Google Inc.
+//   (C) Copyright 2014, Google Inc.
+//   (C) Copyright 2015, Google Inc.
+//   (C) Copyright 2022
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 1.
+
 //! int8 x int8 -> int32 matrix multiplication. The results are EXACT (no overflow/saturation), so they are
 //! bit-exact with Tesseract's IntSimdMatrix GEMV regardless of the addition order.
 //!

@@ -1,3 +1,9 @@
+// Derived from Tesseract OCR 5.5.3, with its 5.5.4 changes (https://github.com/tesseract-ocr/tesseract),
+// Apache License, Version 2.0: src/api/baseapi.cpp, src/ccmain/thresholder.cpp
+//   (C) Copyright 2006, Google Inc.
+//   (C) Copyright 2008, Google Inc.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 1.
+
 //! Image file readers: bit-exact equivalent of Leptonica `pixRead` (1.87) + the Tesseract `SetImage` path.
 //!
 //! There are two layers:

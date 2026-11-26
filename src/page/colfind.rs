@@ -1,3 +1,9 @@
+// Derived from Tesseract OCR 5.5.3, with its 5.5.4 changes (https://github.com/tesseract-ocr/tesseract),
+// Apache License, Version 2.0: src/textord/colfind.cpp, src/ccmain/pagesegmain.cpp
+//   (C) Copyright 2007, Google Inc.
+//   (C) Copyright 2008, Google Inc.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 1.
+
 //! colfind.cpp + pagesegmain.cpp (AutoPageSeg / SetupPageSegAndDetectOrientation) port:
 //! ColumnFinder — column finding, partition (ColPartition) production and BLOCK/TO_BLOCK conversion.
 //!

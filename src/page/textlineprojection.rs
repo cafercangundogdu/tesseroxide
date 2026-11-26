@@ -1,3 +1,8 @@
+// Derived from Tesseract OCR 5.5.3, with its 5.5.4 changes (https://github.com/tesseract-ocr/tesseract),
+// Apache License, Version 2.0: src/textord/textlineprojection.cpp
+//   Copyright 2011 Google Inc. All Rights Reserved.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 1.
+
 //! textlineprojection.cpp port: TextlineProjection — the projection of blobs spread along the text line
 //! direction (8 bpp, scale = resolution/100) and box/partition evaluations on that projection.
 #![allow(dead_code)]

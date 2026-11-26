@@ -1,3 +1,7 @@
+// Derived from Tesseract OCR 5.5.3, with its 5.5.4 changes (https://github.com/tesseract-ocr/tesseract),
+// Apache License, Version 2.0: src/arch/dotproductneon.cpp
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 1.
+
 //! aarch64 int8 GEMM kernels (called by gemm.rs). Since integer sums are exact the
 //! accumulation order is free -> all kernels are bit-exact with the scalar reference.
 //!

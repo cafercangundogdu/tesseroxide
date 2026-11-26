@@ -1,3 +1,8 @@
+// Derived from Tesseract OCR 5.5.3, with its 5.5.4 changes (https://github.com/tesseract-ocr/tesseract),
+// Apache License, Version 2.0: src/api/hocrrenderer.cpp
+//   (C) Copyright 2006, Google Inc.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 1.
+
 //! hOCR: `TessBaseAPI::GetHOCRText` + `TessHOcrRenderer` (hocrrenderer.cpp).
 use super::fmt::{fma64, g};
 use super::{hocr_escape, Doc, PageInput, RenderOptions, Renderer, TESSERACT_VERSION};

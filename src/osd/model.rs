@@ -1,3 +1,9 @@
+// Derived from Tesseract OCR 5.5.3, with its 5.5.4 changes (https://github.com/tesseract-ocr/tesseract),
+// Apache License, Version 2.0: src/classify/intproto.cpp, src/classify/cutoffs.cpp,
+// src/classify/clusttool.cpp
+//   (c) Copyright Hewlett-Packard Company, 1988.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 1.
+
 //! `osd.traineddata` (legacy static classifier) loader: unicharset (script table, fragments),
 //! inttemp (`Classify::ReadIntTemplates`, version >= 2; fontinfo + fontset tables), pffmtable
 //! (`Classify::ReadNewCutoffs`) and normproto (`Classify::ReadNormProtos`, clusttool.cpp

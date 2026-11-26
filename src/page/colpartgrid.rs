@@ -1,3 +1,9 @@
+// Derived from Tesseract OCR 5.5.3, with its 5.5.4 changes (https://github.com/tesseract-ocr/tesseract),
+// Apache License, Version 2.0: src/textord/colpartitiongrid.cpp, src/textord/colpartition.cpp
+//   (C) Copyright 2009, Google Inc.
+//   (C) Copyright 2008, Google Inc.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 1.
+
 //! Port of colpartitiongrid.cpp (ColPartitionGrid: the BBGrid of ColPartitions) and
 //! ColPartition::RefinePartners / RefineTextPartnersByMerge (the ones that need the grid).
 #![allow(dead_code)]

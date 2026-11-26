@@ -1,3 +1,9 @@
+// Derived from Tesseract OCR 5.5.3, with its 5.5.4 changes (https://github.com/tesseract-ocr/tesseract),
+// Apache License, Version 2.0: src/ccutil/ccutil.cpp, src/api/baseapi.cpp
+//   Copyright 2008 Google Inc. All Rights Reserved.
+//   (C) Copyright 2006, Google Inc.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 1.
+
 //! Tessdata discovery: bit-exact equivalent of Tesseract's `CCUtil::main_setup` rules + language list.
 //!
 //! Priority order (ccutil.cpp):

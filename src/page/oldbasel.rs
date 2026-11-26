@@ -1,3 +1,8 @@
+// Derived from Tesseract OCR 5.5.3, with its 5.5.4 changes (https://github.com/tesseract-ocr/tesseract),
+// Apache License, Version 2.0: src/textord/oldbasel.cpp
+//   (C) Copyright 1993, Hewlett-Packard Ltd.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 1.
+
 //! oldbasel.cpp port (paths active with default parameters): `make_old_baselines`, `correlate_lines`,
 //! `correlate_neighbours`, `find_textlines`, `get_blob_coords`, `make_first_baseline`,
 //! `make_holed_baseline`, `partition_line`, `merge_oldbl_parts`, `get_ydiffs`, `choose_partition`,

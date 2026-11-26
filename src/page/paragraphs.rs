@@ -1,3 +1,10 @@
+// Derived from Tesseract OCR 5.5.3, with its 5.5.4 changes (https://github.com/tesseract-ocr/tesseract),
+// Apache License, Version 2.0: src/ccmain/paragraphs.cpp, src/ccmain/paragraphs_internal.h,
+// src/ccstruct/ocrpara.cpp and related files listed in NOTICE
+//   (C) Copyright 2011, Google Inc.
+//   (C) Copyright 2010, Google Inc.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 1.
+
 //! Paragraph detection: bit-exact port of Tesseract ccmain/paragraphs.cpp (+ paragraphs_internal.h,
 //! ccstruct/ocrpara.cpp `ParagraphModel`, ocrblock.cpp `BLOCK::compute_row_margins`, polyblk.cpp
 //! `PB_LINE_IT::get_line`).

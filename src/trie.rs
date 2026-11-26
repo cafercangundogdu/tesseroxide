@@ -1,3 +1,8 @@
+// Derived from Tesseract OCR 5.5.3, with its 5.5.4 changes (https://github.com/tesseract-ocr/tesseract),
+// Apache License, Version 2.0: src/dict/trie.cpp, src/dict/trie.h
+//   (c) Copyright 1987, Hewlett-Packard Company.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 1.
+
 //! Tesseract `Trie` (trie.cpp/trie.h) port: dynamic dawg built at load time for the user dictionary
 //! (`user_words`) and user patterns (`user_patterns`). The EDGE_RECORD / EDGE_REF bit layout,
 //! forward/backward edge vectors, sorted insertion + binary search at the root node, linear search at

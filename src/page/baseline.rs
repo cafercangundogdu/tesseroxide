@@ -1,3 +1,8 @@
+// Derived from Tesseract OCR 5.5.3, with its 5.5.4 changes (https://github.com/tesseract-ocr/tesseract),
+// Apache License, Version 2.0: src/textord/baselinedetect.cpp
+//   Copyright 2012 Google Inc. All Rights Reserved.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 1.
+
 //! baselinedetect.cpp port: BaselineRow / BaselineBlock / BaselineDetect (`ComputeStraightBaselines`,
 //! `ComputeBaselineSplinesAndXheights`).
 #![allow(dead_code)]

@@ -1,3 +1,9 @@
+// Derived from Tesseract OCR 5.5.3, with its 5.5.4 changes (https://github.com/tesseract-ocr/tesseract),
+// Apache License, Version 2.0: src/ccstruct/ocrblock.cpp, src/ccstruct/ocrrow.cpp,
+// src/ccstruct/werd.cpp
+//   (C) Copyright 1991, Hewlett-Packard Ltd.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 1.
+
 //! ocrblock / ocrrow / werd port: BLOCK, ROW, WERD (textord output; recognition runs on these).
 #![allow(dead_code)]
 

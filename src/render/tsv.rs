@@ -1,3 +1,9 @@
+// Derived from Tesseract OCR 5.5.3, with its 5.5.4 changes (https://github.com/tesseract-ocr/tesseract),
+// Apache License, Version 2.0: src/api/baseapi.cpp, src/api/renderer.cpp
+//   (C) Copyright 2006, Google Inc.
+//   (C) Copyright 2011, Google Inc.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 1.
+
 //! TSV: `TessBaseAPI::GetTSVText` + `TessTsvRenderer`.
 use super::fmt::f6;
 use super::{Doc, PageInput, Renderer};

@@ -1,3 +1,11 @@
+// Derived from Tesseract OCR 5.5.3, with its 5.5.4 changes (https://github.com/tesseract-ocr/tesseract),
+// Apache License, Version 2.0: src/textord/textord.cpp, src/ccmain/tesseractclass.cpp,
+// src/textord/tabvector.cpp, src/textord/wordseg.cpp and related files listed in NOTICE
+//   (C) Copyright 2009, Google Inc.
+//   (C) Copyright 2008, Google Inc.
+//   (C) Copyright 1992, Hewlett-Packard Ltd.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 1.
+
 //! Page layout parameters that the language configuration can change (Tesseract `Textord` members and
 //! `pageseg_/ocr_devanagari_split_strategy`, `textord_use_cjk_fp_model`, `edges_*`, `textord_noise_*`,
 //! `textord_tabfind_*`/`textord_tabvector_*` ...): all page layout parameters that the embedded

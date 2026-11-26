@@ -1,3 +1,9 @@
+// Derived from Tesseract OCR 5.5.3, with its 5.5.4 changes (https://github.com/tesseract-ocr/tesseract),
+// Apache License, Version 2.0: src/ccstruct/blobs.cpp, src/ccstruct/normalis.cpp
+//   (c) Copyright 1989, Hewlett-Packard Company.
+//   (C) Copyright 1992, Hewlett-Packard Ltd.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 1.
+
 //! blobs.cpp subset: `TBLOB::PolygonalCopy` (`ApproximateOutline`: `edgesteps_to_edgepts`,
 //! `fix2`, `poly2`, `cutline`; `poly_allow_detailed_fx = false`), `TBLOB::Normalize`
 //! (`DENORM::LocalNormBlob`: Move / Scale / Rotate), `TBLOB::bounding_box` and

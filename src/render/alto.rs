@@ -1,3 +1,8 @@
+// Derived from Tesseract OCR 5.5.3, with its 5.5.4 changes (https://github.com/tesseract-ocr/tesseract),
+// Apache License, Version 2.0: src/api/altorenderer.cpp
+//   (C) Copyright 2018
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 1.
+
 //! ALTO XML (v3): `TessBaseAPI::GetAltoText` + `TessAltoRenderer` (altorenderer.cpp).
 use super::{hocr_escape, Doc, PageInput, Renderer, TESSERACT_VERSION};
 use crate::result::iter::{Level, ResultIter};

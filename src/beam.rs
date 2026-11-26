@@ -1,3 +1,11 @@
+// Derived from Tesseract OCR 5.5.3, with its 5.5.4 changes (https://github.com/tesseract-ocr/tesseract),
+// Apache License, Version 2.0: src/lstm/recodebeam.cpp, src/lstm/recodebeam.h,
+// src/ccutil/genericheap.h, src/ccutil/kdpair.h
+//   (C) Copyright 2015, Google Inc.
+//   Copyright 2012 Google Inc. All Rights Reserved.
+//   (C) Copyright 2012, Google Inc.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 1.
+
 //! RecodeBeamSearch (recodebeam.cpp) port. Heap behaviour (GenericHeap), operation order and
 //! float/double conversions are preserved bit-exact; thus the same path is chosen even for equal scores.
 //! `lstm_choice_mode` (timestep alternatives, CTC symbol alternatives + secondary beams) and the

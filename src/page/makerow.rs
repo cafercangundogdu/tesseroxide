@@ -1,3 +1,8 @@
+// Derived from Tesseract OCR 5.5.3, with its 5.5.4 changes (https://github.com/tesseract-ocr/tesseract),
+// Apache License, Version 2.0: src/textord/makerow.cpp
+//   (C) Copyright 1992, Hewlett-Packard Ltd.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 1.
+
 //! makerow.cpp port: row creation (`make_rows`, `make_single_row`, `assign_blobs_to_rows`,
 //! `most_overlapping_row`, `cleanup_rows_making`, dropout row deletion, `expand_rows`, `compute_row_stats`),
 //! x-height (`compute_block_xheight`, `compute_row_xheight`, `compute_xheight_from_modes`,

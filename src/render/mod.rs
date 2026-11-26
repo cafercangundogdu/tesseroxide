@@ -1,3 +1,9 @@
+// Derived from Tesseract OCR 5.5.3, with its 5.5.4 changes (https://github.com/tesseract-ocr/tesseract),
+// Apache License, Version 2.0: src/api/renderer.cpp, src/api/baseapi.cpp
+//   (C) Copyright 2011, Google Inc.
+//   (C) Copyright 2006, Google Inc.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 1.
+
 //! Output renderers: a bit-exact port of Tesseract's `TessResultRenderer` family (renderer.cpp,
 //! hocrrenderer.cpp, altorenderer.cpp, pagerenderer.cpp, lstmboxrenderer.cpp,
 //! wordstrboxrenderer.cpp, pdfrenderer.cpp and baseapi.cpp `GetUTF8Text`/`GetTSVText`/`GetBoxText`).

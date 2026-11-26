@@ -1,3 +1,8 @@
+// Derived from Tesseract OCR 5.5.3, with its 5.5.4 changes (https://github.com/tesseract-ocr/tesseract),
+// Apache License, Version 2.0: src/lstm/lstmrecognizer.cpp, src/ccmain/linerec.cpp
+//   (C) Copyright 2013, Google Inc.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 1.
+
 //! End-to-end line recognition: image -> (PSM 7 crop) -> preprocessing -> LSTM -> (inverted-colour retry if needed)
 //! -> beam+dictionary -> words. Equivalent to LSTMRecognizer::RecognizeLine + RecodeBeamSearch::ExtractBestPathAsWords.
 use crate::beam::{BeamSearch, LineResult, Recoder, Word};

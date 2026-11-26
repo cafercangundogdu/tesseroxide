@@ -1,3 +1,11 @@
+// Derived from Tesseract OCR 5.5.3, with its 5.5.4 changes (https://github.com/tesseract-ocr/tesseract),
+// Apache License, Version 2.0: src/lstm/lstm.cpp, src/lstm/fullyconnected.cpp,
+// src/lstm/convolve.cpp, src/lstm/series.cpp, src/lstm/networkio.cpp,
+// src/lstm/weightmatrix.cpp and related files listed in NOTICE
+//   (C) Copyright 2013, Google Inc.
+//   (C) Copyright 2014, Google Inc.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 1.
+
 //! Forward pass. A flat `[h][w][c]` tensor instead of NetworkIO/StrideMap (batch=1; t = y*w + x,
 //! identical to Tesseract's t ordering).
 use crate::act::{self, TRand};

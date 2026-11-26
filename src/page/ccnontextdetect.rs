@@ -1,3 +1,8 @@
+// Derived from Tesseract OCR 5.5.3, with its 5.5.4 changes (https://github.com/tesseract-ocr/tesseract),
+// Apache License, Version 2.0: src/textord/ccnontextdetect.cpp
+//   Copyright 2011 Google Inc. All Rights Reserved.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 1.
+
 //! ccnontextdetect.cpp port: CCNonTextDetect — produces a non-text (image) mask from small/noise blob
 //! density; marks large/medium blobs inside images into the mask and removes them from the lists.
 #![allow(dead_code)]
