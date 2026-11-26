@@ -1,7 +1,10 @@
 // Derived from Tesseract OCR 5.5.3, with its 5.5.4 changes (https://github.com/tesseract-ocr/tesseract),
 // Apache License, Version 2.0: src/api/pagerenderer.cpp
 //   (C) Copyright 2024
-// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 1.
+// Derived from Leptonica 1.87.0 (https://github.com/DanBloomberg/leptonica),
+// BSD-2-Clause: src/ptabasic.c, src/ptafunc1.c, src/ptafunc2.c, src/numafunc1.c
+//   Copyright (C) 2001 Leptonica.  All rights reserved.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, sections 1 and 2.
 
 //! PAGE XML (2019-07-15): `TessBaseAPI::GetPAGEText` + `TessPAGERenderer` (pagerenderer.cpp).
 //!

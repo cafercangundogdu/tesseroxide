@@ -3,7 +3,10 @@
 // src/lstm/networkio.cpp
 //   (C) Copyright 2014, Google Inc.
 //   (C) Copyright 2013, Google Inc.
-// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 1.
+// Derived from Leptonica 1.87.0 (https://github.com/DanBloomberg/leptonica),
+// BSD-2-Clause: src/scale1.c, src/pixconv.c, src/pix2.c
+//   Copyright (C) 2001 Leptonica.  All rights reserved.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, sections 1 and 2.
 
 //! Generic network-input preparation: color (RGB, depth 3) images, height 1 (1D gray strip),
 //! variable height (0) and fixed-width (noise-padded) input shapes.

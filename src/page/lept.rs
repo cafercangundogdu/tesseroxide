@@ -1,3 +1,9 @@
+// Derived from Leptonica 1.87.0 (https://github.com/DanBloomberg/leptonica),
+// BSD-2-Clause: src/morph.c, src/seedfill.c, src/binreduce.c, src/binexpand.c, src/conncomp.c,
+// src/pix3.c and related files listed in NOTICE
+//   Copyright (C) 2001 Leptonica.  All rights reserved.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 2.
+
 //! Pixel-level bit-exact ports of Leptonica binary image operations (morph.c, seedfill.c, binreduce.c, binexpand.c, conncomp.c,
 //! pix3.c). Line finding (linefind) and image region finding
 //! (imagefind) use them.

@@ -1,3 +1,8 @@
+// Derived from Leptonica 1.87.0 (https://github.com/DanBloomberg/leptonica),
+// BSD-2-Clause: src/tiffio.c
+//   Copyright (C) 2001 Leptonica.  All rights reserved.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 2.
+
 //! TIFF -> [`Image`] (Leptonica `pixReadFromTiffStream` + libtiff 4.7.2 behavior).
 //!
 //! - Header: classic TIFF (42) and BigTIFF (43; 8-byte offsets, `LONG8`/`IFD8` types), both byte orders.

@@ -1,3 +1,8 @@
+// Derived from Leptonica 1.87.0 (https://github.com/DanBloomberg/leptonica),
+// BSD-2-Clause: src/jpegio.c
+//   Copyright (C) 2001 Leptonica.  All rights reserved.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 2.
+
 //! JPEG decoder: produces bit-exactly the pixels libjpeg-turbo 3.x produces with Leptonica's settings
 //! (`pixReadStreamJpeg`: default `JDCT_ISLOW`, `do_fancy_upsampling = TRUE`, no colour quantization).
 //!

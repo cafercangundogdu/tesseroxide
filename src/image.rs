@@ -4,7 +4,11 @@
 //   (C) Copyright 2006, Google Inc.
 //   (C) Copyright 2008, Google Inc.
 //   (C) Copyright 2013, Google Inc.
-// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 1.
+// Derived from Leptonica 1.87.0 (https://github.com/DanBloomberg/leptonica),
+// BSD-2-Clause: src/pngio.c, src/pixconv.c, src/blend.c
+//   Copyright (C) 2001 Leptonica.  All rights reserved.
+//   Copyright (C) 2017 Milner Technologies, Inc.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, sections 1 and 2.
 
 //! Image input and PNG reading: the bit-exact equivalent of the Leptonica `pixRead` + Tesseract `SetImage` path.
 //!

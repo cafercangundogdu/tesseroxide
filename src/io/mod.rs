@@ -2,7 +2,11 @@
 // Apache License, Version 2.0: src/api/baseapi.cpp, src/ccmain/thresholder.cpp
 //   (C) Copyright 2006, Google Inc.
 //   (C) Copyright 2008, Google Inc.
-// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 1.
+// Derived from Leptonica 1.87.0 (https://github.com/DanBloomberg/leptonica),
+// BSD-2-Clause: src/readfile.c, src/pix1.c, src/pixconv.c, src/rotateorth.c,
+// src/tiffio.c and related files listed in NOTICE
+//   Copyright (C) 2001 Leptonica.  All rights reserved.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, sections 1 and 2.
 
 //! Image file readers: bit-exact equivalent of Leptonica `pixRead` (1.87) + the Tesseract `SetImage` path.
 //!

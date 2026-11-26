@@ -1,3 +1,8 @@
+// Derived from Leptonica 1.87.0 (https://github.com/DanBloomberg/leptonica),
+// BSD-2-Clause: src/jpegio.c
+//   Copyright (C) 2001 Leptonica.  All rights reserved.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 2.
+
 //! Baseline JPEG encoder: bit-exact port of Leptonica `pixWriteStreamJpeg` (optimize_coding=FALSE, JFIF,
 //! quality-scaled standard tables) + the libjpeg-turbo 3.x default compression path:
 //! `rgb_ycc_convert` (jccolor.c), `fullsize_downsample`/`h2v2_downsample` + edge expansion

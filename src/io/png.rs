@@ -1,3 +1,9 @@
+// Derived from Leptonica 1.87.0 (https://github.com/DanBloomberg/leptonica),
+// BSD-2-Clause: src/pngio.c
+//   Copyright (C) 2001 Leptonica.  All rights reserved.
+//   Copyright (C) 2017 Milner Technologies, Inc.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 2.
+
 //! PNG -> [`Image`] (Leptonica `pixReadStreamPng`, `PNG_TRANSFORM_STRIP_16`).
 use super::{Image, ImageFormat};
 use crate::error::{Error, Result};

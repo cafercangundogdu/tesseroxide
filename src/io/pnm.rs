@@ -1,3 +1,8 @@
+// Derived from Leptonica 1.87.0 (https://github.com/DanBloomberg/leptonica),
+// BSD-2-Clause: src/pnmio.c
+//   Copyright (C) 2001 Leptonica.  All rights reserved.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 2.
+
 //! PNM/PAM -> [`Image`] (Leptonica `pixReadStreamPnm`, `freadHeaderPnm`): P1–P7.
 //!
 //! Leptonica's `fscanf`-based parsing and its quirks are preserved verbatim: values are not

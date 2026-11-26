@@ -1,7 +1,10 @@
 // Derived from Tesseract OCR 5.5.3, with its 5.5.4 changes (https://github.com/tesseract-ocr/tesseract),
 // Apache License, Version 2.0: src/textord/tordmain.cpp
 //   (C) Copyright 1992, Hewlett-Packard Ltd.
-// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 1.
+// Derived from Leptonica 1.87.0 (https://github.com/DanBloomberg/leptonica),
+// BSD-2-Clause: src/seedfill.c
+//   Copyright (C) 2001 Leptonica.  All rights reserved.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, sections 1 and 2.
 
 //! `SetBlobStrokeWidth` (tordmain.cpp) and Leptonica `pixDistanceFunction(pix, 4, 8, L_BOUNDARY_BG)`.
 #![allow(dead_code)]

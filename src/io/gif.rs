@@ -1,3 +1,8 @@
+// Derived from Leptonica 1.87.0 (https://github.com/DanBloomberg/leptonica),
+// BSD-2-Clause: src/gifio.c
+//   Copyright (C) 2001 Leptonica.  All rights reserved.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 2.
+
 //! GIF -> [`Image`] (Leptonica `gifToPix`, giflib `DGifSlurp`): only the first (and sole) frame; if there are
 //! multiple frames, error like Leptonica. Image size is taken from the frame descriptor (screen size and frame
 //! position are treated as absent); depth is chosen from the palette size (<=2: 1, <=4: 2, <=16: 4, else 8 bpp), palette kept.

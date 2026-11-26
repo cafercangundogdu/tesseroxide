@@ -1,3 +1,8 @@
+// Derived from Leptonica 1.87.0 (https://github.com/DanBloomberg/leptonica),
+// BSD-2-Clause: src/webpio.c
+//   Copyright (C) 2001 Leptonica.  All rights reserved.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 2.
+
 //! WebP -> [`Image`] (Leptonica `pixReadMemWebP`: libwebp `WebPDecodeRGBAInto`, default "fancy"
 //! upsampling). Always 32 bpp; if alpha is present spp=4, otherwise the alpha byte is 255. libwebp does not
 //! decode animated WebP with this call; it returns an error.

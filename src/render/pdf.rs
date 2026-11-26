@@ -2,7 +2,11 @@
 // Apache License, Version 2.0: src/api/pdfrenderer.cpp, src/api/pdf_ttf.h
 //   (C) Copyright 2011, Google Inc.
 //   (C) Copyright 2020, Google Inc.
-// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 1.
+// Derived from Leptonica 1.87.0 (https://github.com/DanBloomberg/leptonica),
+// BSD-2-Clause: src/pdfio1.c, src/pdfio2.c, src/tiffio.c,
+// src/utils1.c and related files listed in NOTICE
+//   Copyright (C) 2001 Leptonica.  All rights reserved.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, sections 1 and 2.
 
 //! Searchable PDF: `TessPDFRenderer` (pdfrenderer.cpp) + Leptonica `l_generateCIDataForPdf` image
 //! embedding decisions (pdfio1.c / pdfio2.c).

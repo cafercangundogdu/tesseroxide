@@ -1,3 +1,8 @@
+// Derived from Leptonica 1.87.0 (https://github.com/DanBloomberg/leptonica),
+// BSD-2-Clause: src/zlibmem.c
+//   Copyright (C) 2001 Leptonica.  All rights reserved.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 2.
+
 //! Bit-exact port of zlib 1.2.12 `deflate` (level 6, default strategy, windowBits 15, memLevel 8):
 //! deflate.c (`deflate`, `deflate_slow`, `fill_window`, generic `longest_match`) and trees.c.
 //! Together with the Leptonica `zlibCompress` loop (32 KB input/output buffers, `Z_SYNC_FLUSH`

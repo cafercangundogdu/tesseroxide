@@ -1,3 +1,10 @@
+// Derived from Leptonica 1.87.0 (https://github.com/DanBloomberg/leptonica),
+// BSD-2-Clause: src/readfile.c, src/pngio.c, src/jpegio.c,
+// src/tiffio.c and related files listed in NOTICE
+//   Copyright (C) 2001 Leptonica.  All rights reserved.
+//   Copyright (C) 2017 Milner Technologies, Inc.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 2.
+
 //! Imitation of Leptonica `pixRead` / `pixReadMem`: format detection on the Tesseract CLI's image reading path and
 //! Leptonica (and libpng/libjpeg/openjpeg/giflib/libwebp) error lines for unreadable images.
 //!

@@ -1,3 +1,9 @@
+// Derived from Leptonica 1.87.0 (https://github.com/DanBloomberg/leptonica),
+// BSD-2-Clause: src/morph.c, src/seedfill.c, src/binreduce.c, src/conncomp.c,
+// src/pix3.c and related files listed in NOTICE
+//   Copyright (C) 2001 Leptonica.  All rights reserved.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 2.
+
 //! Packed 1 bpp images (Leptonica word layout: 32 pixels per `u32`, the first pixel in the most significant
 //! bit, `wpl` words per row) and the binary operations of line finding. Pixel-for-pixel identical to the
 //! byte-per-pixel versions in [`super::lept`] (tested against them), with 1/8 of the memory traffic.

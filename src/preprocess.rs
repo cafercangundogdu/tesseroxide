@@ -3,7 +3,10 @@
 // src/lstm/networkio.cpp
 //   (C) Copyright 2013, Google Inc.
 //   (C) Copyright 2014, Google Inc.
-// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 1.
+// Derived from Leptonica 1.87.0 (https://github.com/DanBloomberg/leptonica),
+// BSD-2-Clause: src/scale1.c, src/enhance.c, src/pix2.c
+//   Copyright (C) 2001 Leptonica.  All rights reserved.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, sections 1 and 2.
 
 //! Line image -> network input. Tesseract ImageData::PreScale + Leptonica pixScale (8 bpp path)
 //! + Input::PreparePixInput + NetworkIO::FromPix bit-exact.

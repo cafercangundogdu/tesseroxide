@@ -1,3 +1,8 @@
+// Derived from Leptonica 1.87.0 (https://github.com/DanBloomberg/leptonica),
+// BSD-2-Clause: src/bmpio.c
+//   Copyright (C) 2001 Leptonica.  All rights reserved.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 2.
+
 //! BMP -> [`Image`] (Leptonica `pixReadMemBmp`): uncompressed only; 1/2/4/8/16/24/32 bit.
 use super::{err, Image, ImageFormat};
 use crate::error::Result;
