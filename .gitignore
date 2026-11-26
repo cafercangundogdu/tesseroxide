@@ -4,6 +4,6 @@ target/
 /ref/
 /.venv/
 /.pipcache/
-# Python bytecode (a tracked .pyc leftover was cleaned up)
+# Python bytecode
 __pycache__/
 *.pyc

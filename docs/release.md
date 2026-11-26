@@ -105,7 +105,7 @@ zone-file and license work was merged; the other rows are from 2026-11-10.
 | 1 | `cargo audit`: 0 vulnerabilities in `Cargo.lock` (48 crates) and `fuzz/Cargo.lock` (34) after `ruzstd` 0.9.0 → 0.9.1 (RUSTSEC-2026-0344); same result on 2026-11-11 |
 | 2 | lib 179 passed, 0 failed, 5 ignored; integration tests fixtures 3, langqa 3, osd 1, reference 5, units 9, uzn 6; capi 1; python 1 |
 | 3 | io corpus: files 283/283, files2 168/168, files3 2883/2883 (`dumps`), files 283/283 and files2 168/168 (`tdumps`), 0 different; `TESSEROXIDE_REF` suite and `check_corpus.sh` not run |
-| 4 | not run |
+| 4 | CI run of 2026-11-11: all jobs green except the experimental Windows MinGW reference job (see `roadmap.md`, "Open") |
 | 5 | build.sh + compare.sh against Homebrew Tesseract 5.5.4: `tests/data/eng*`+`hard*` PSM 7 12/12 in both modes; pytesseract's two page images PSM 3 2/2 in both modes; header regenerated without diff |
 | 6 | wheel (cp315, macOS arm64) contains `LICENSE`, `NOTICE` and `THIRD-PARTY-LICENSES` (checked on a dev-profile wheel on 2026-11-11); `pytest python/tests` (2026-11-10): 11 passed, 2 skipped (pytesseract not installed in that environment, `TESSEROXIDE_CORPUS` not set) |
 | 7 | 56 passed, 2 skipped (same result as Homebrew Tesseract 5.5.4 on the same suite) |
