@@ -1,7 +1,7 @@
 //! pagedump <mod> <png> : page layout intermediate states (same format as ref/layout/dump.cpp output).
 //!   blobs : Otsu binary image -> extract_edges: good/rejected blobs (outlines with OL=1)
 use tesseroxide::page::outline::{self, Bitmap, CBlob, Outlines};
-use tesseroxide::{layout, Pix};
+use tesseroxide::{Pix, layout};
 
 fn hash_steps(steps: &[u8]) -> u32 {
     let mut h = 2166136261u32;
@@ -36,7 +36,15 @@ fn dump_outlines(s: &Outlines, l: u32, depth: usize) {
 
 fn dump_blob(tag: &str, s: &Outlines, b: &CBlob, ol: bool) {
     let bx = s.blob_box(b);
-    println!("{tag} {} {} {} {} area {} perim {}", bx.l, bx.b, bx.r, bx.t, s.blob_area(b), s.blob_perimeter(b));
+    println!(
+        "{tag} {} {} {} {} area {} perim {}",
+        bx.l,
+        bx.b,
+        bx.r,
+        bx.t,
+        s.blob_area(b),
+        s.blob_perimeter(b)
+    );
     if ol {
         dump_outlines(s, b.outlines, 0);
     }
@@ -45,7 +53,13 @@ fn dump_blob(tag: &str, s: &Outlines, b: &CBlob, ol: bool) {
 pub fn binarize(pix: &Pix) -> Bitmap {
     let planes: Vec<tesseroxide::Gray> = match pix {
         Pix::Gray(g) => vec![g.clone()],
-        Pix::Rgb(c) => (0..3).map(|k| tesseroxide::Gray { w: c.w, h: c.h, data: c.data.iter().skip(k).step_by(3).copied().collect() }).collect(),
+        Pix::Rgb(c) => (0..3)
+            .map(|k| tesseroxide::Gray {
+                w: c.w,
+                h: c.h,
+                data: c.data.iter().skip(k).step_by(3).copied().collect(),
+            })
+            .collect(),
     };
     let refs: Vec<&tesseroxide::Gray> = planes.iter().collect();
     Bitmap::from_bools(&layout::binarize(&refs), pix.w(), pix.h())
@@ -54,20 +68,56 @@ pub fn binarize(pix: &Pix) -> Bitmap {
 /// `pagedump simd`: the code paths this build and CPU select (docker/ref_suite.sh writes it to env.txt next to
 /// the reference Tesseract's `--version` SIMD lines).
 fn print_simd() {
-    use tesseroxide::act::{fused, Site, CXX};
-    use tesseroxide::gemm::{dot_kind, isa, x86_tail, DotKind, Isa};
-    println!("tesseroxide {} target {}-{}", env!("CARGO_PKG_VERSION"), std::env::consts::ARCH, std::env::consts::OS);
-    println!("int8 kernel: {:?} (auto {:?}; TESSEROXIDE_ISA)", isa(), Isa::detect());
-    println!("f32 dot product: {:?} (Tesseract auto {:?}; TESSEROXIDE_DOTPRODUCT), SIMD kernel: {}", dot_kind(), DotKind::detect(), dot_kind().simd_available());
-    println!("x86 reference ISA level: {:?} (TESSEROXIDE_X86_MARCH; only read on x86-64)", tesseroxide::act::x86_level());
-    println!("x86 dot-product tails: Fma/Avx512 {:?} (TESSEROXIDE_X86_DOT_TAIL), Avx/Sse {:?}", x86_tail(), tesseroxide::gemm::avx_sse_tail());
+    use tesseroxide::act::{CXX, Site, fused};
+    use tesseroxide::gemm::{DotKind, Isa, dot_kind, isa, x86_tail};
+    println!(
+        "tesseroxide {} target {}-{}",
+        env!("CARGO_PKG_VERSION"),
+        std::env::consts::ARCH,
+        std::env::consts::OS
+    );
+    println!(
+        "int8 kernel: {:?} (auto {:?}; TESSEROXIDE_ISA)",
+        isa(),
+        Isa::detect()
+    );
+    println!(
+        "f32 dot product: {:?} (Tesseract auto {:?}; TESSEROXIDE_DOTPRODUCT), SIMD kernel: {}",
+        dot_kind(),
+        DotKind::detect(),
+        dot_kind().simd_available()
+    );
+    println!(
+        "x86 reference ISA level: {:?} (TESSEROXIDE_X86_MARCH; only read on x86-64)",
+        tesseroxide::act::x86_level()
+    );
+    println!(
+        "x86 dot-product tails: Fma/Avx512 {:?} (TESSEROXIDE_X86_DOT_TAIL), Avx/Sse {:?}",
+        x86_tail(),
+        tesseroxide::gemm::avx_sse_tail()
+    );
     let sites = [
-        Site::ActInterp, Site::LstmCellAcc, Site::WordConfidence, Site::ChoiceConfidence, Site::NeonDotTail4,
-        Site::NeonDotTail, Site::DotGeneric, Site::X86DotTail, Site::LlsqAdd, Site::LlsqAddPair, Site::LlsqRemove,
+        Site::ActInterp,
+        Site::LstmCellAcc,
+        Site::WordConfidence,
+        Site::ChoiceConfidence,
+        Site::NeonDotTail4,
+        Site::NeonDotTail,
+        Site::DotGeneric,
+        Site::X86DotTail,
+        Site::LlsqAdd,
+        Site::LlsqAddPair,
+        Site::LlsqRemove,
         Site::Contract,
     ];
-    let f: Vec<String> = sites.iter().map(|s| format!("{s:?}={}", fused(*s) as u8)).collect();
-    println!("assumed reference compiler: {CXX:?}; FMA contraction: {}", f.join(" "));
+    let f: Vec<String> = sites
+        .iter()
+        .map(|s| format!("{s:?}={}", fused(*s) as u8))
+        .collect();
+    println!(
+        "assumed reference compiler: {CXX:?}; FMA contraction: {}",
+        f.join(" ")
+    );
     #[cfg(target_arch = "x86_64")]
     {
         let feats = [
@@ -77,7 +127,10 @@ fn print_simd() {
             ("fma", std::arch::is_x86_feature_detected!("fma")),
             ("avx512f", std::arch::is_x86_feature_detected!("avx512f")),
             ("avx512bw", std::arch::is_x86_feature_detected!("avx512bw")),
-            ("avx512vnni", std::arch::is_x86_feature_detected!("avx512vnni")),
+            (
+                "avx512vnni",
+                std::arch::is_x86_feature_detected!("avx512vnni"),
+            ),
             ("avxvnni", std::arch::is_x86_feature_detected!("avxvnni")),
         ];
         let on: Vec<&str> = feats.iter().filter(|f| f.1).map(|f| f.0).collect();
@@ -86,7 +139,12 @@ fn print_simd() {
 }
 
 /// Vertical resolution of the image file (Tesseract `pixGetYRes`)
-fn image_dpi(path: &str) -> i32 { tesseroxide::io::read_images(path).ok().and_then(|v| v.first().map(|i| i.yres)).unwrap_or(0) }
+fn image_dpi(path: &str) -> i32 {
+    tesseroxide::io::read_images(path)
+        .ok()
+        .and_then(|v| v.first().map(|i| i.yres))
+        .unwrap_or(0)
+}
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let a: Vec<String> = std::env::args().collect();
@@ -95,7 +153,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         print_simd();
         return Ok(());
     }
-    let pix = match tesseroxide::io::read_images(&a[2]) { Ok(v) if !v.is_empty() => v[0].tesseract_input().to_pix(), _ => Pix::open(&a[2])? };
+    let pix = match tesseroxide::io::read_images(&a[2]) {
+        Ok(v) if !v.is_empty() => v[0].tesseract_input().to_pix(),
+        _ => Pix::open(&a[2])?,
+    };
     let ol = std::env::var_os("OL").is_some();
     match mode {
         "blobs" => {
@@ -111,9 +172,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
         "rows" => {
-            let psm: i32 = std::env::var("PSM").ok().and_then(|v| v.parse().ok()).unwrap_or(6);
+            let psm: i32 = std::env::var("PSM")
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(6);
             let bin = binarize(&pix);
-            let (h, tbs, gradient) = tesseroxide::page::textord::textord_rows_single_block(&bin, psm, &Default::default());
+            let (h, tbs, gradient) = tesseroxide::page::textord::textord_rows_single_block(
+                &bin,
+                psm,
+                &Default::default(),
+            );
             println!("gradient {:.6}", gradient);
             let blobs_env = std::env::var_os("BLOBS").is_some();
             for &tb in &tbs {
@@ -134,7 +202,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 for r in h.rowl.ids(t.rows) {
                     let row = &h.rows[r as usize];
                     let segs = row.baseline.segments();
-                    let xs: Vec<String> = row.baseline.xcoords.iter().map(|x| x.to_string()).collect();
+                    let xs: Vec<String> =
+                        row.baseline.xcoords.iter().map(|x| x.to_string()).collect();
                     println!(
                         " ROW n {} ymin {:.4} ymax {:.4} m {} c {} err {} pc {} yo {} xh {:.4} asc {:.4} desc {:.4} ev {} segs {} {} y0 {:.4}",
                         h.bbl.length(row.blobs),
@@ -156,22 +225,45 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     if blobs_env {
                         for b in h.bbl.ids(row.blobs) {
                             let bb = &h.bb[b as usize];
-                            println!("  b {} {} {} {}{}{}", bb.bx.l, bb.bx.b, bb.bx.r, bb.bx.t, if bb.joined { " j" } else { "" }, if bb.cblob == u32::MAX { " f" } else { "" });
+                            println!(
+                                "  b {} {} {} {}{}{}",
+                                bb.bx.l,
+                                bb.bx.b,
+                                bb.bx.r,
+                                bb.bx.t,
+                                if bb.joined { " j" } else { "" },
+                                if bb.cblob == u32::MAX { " f" } else { "" }
+                            );
                         }
                     }
                 }
             }
         }
         "lines" => {
-            let psm: i32 = std::env::var("PSM").ok().and_then(|v| v.parse().ok()).unwrap_or(6);
+            let psm: i32 = std::env::var("PSM")
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(6);
             let bin = binarize(&pix);
             // If LANG_ is set, the language's configuration (tosp_*, Devanagari split) and orientation are used
             let (lp, rtl) = match std::env::var("LANG_") {
                 Ok(lang) => {
-                    let td = std::env::var("TD").unwrap_or_else(|_| "/opt/homebrew/share/tessdata".into());
-                    let m = tesseroxide::multilang::MultiEngine::load(std::path::Path::new(&td), &lang, &[], &[])?;
-                    let lp = tesseroxide::page::lparams::LayoutParams::from_langs(&m.langs[0].params, m.langs[1..].iter().map(|l| &l.params));
-                    (lp, tesseroxide::page::recog::major_right_to_left(&m.langs[0].us))
+                    let td = std::env::var("TD")
+                        .unwrap_or_else(|_| "/opt/homebrew/share/tessdata".into());
+                    let m = tesseroxide::multilang::MultiEngine::load(
+                        std::path::Path::new(&td),
+                        &lang,
+                        &[],
+                        &[],
+                    )?;
+                    let lp = tesseroxide::page::lparams::LayoutParams::from_langs(
+                        &m.langs[0].params,
+                        m.langs[1..].iter().map(|l| &l.params),
+                    );
+                    (
+                        lp,
+                        tesseroxide::page::recog::major_right_to_left(&m.langs[0].us),
+                    )
                 }
                 Err(_) => (Default::default(), false),
             };
@@ -182,15 +274,32 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             for &b in &blocks {
                 let blk = &h.ocr.blocks[b as usize];
                 let bb = blk.bx;
-                println!("BLOCK {} {} {} {} text {} rows {}", bb.l, bb.b, bb.r, bb.t, blk.is_text() as i32, h.ocr.rowl.length(blk.rows));
+                println!(
+                    "BLOCK {} {} {} {} text {} rows {}",
+                    bb.l,
+                    bb.b,
+                    bb.r,
+                    bb.t,
+                    blk.is_text() as i32,
+                    h.ocr.rowl.length(blk.rows)
+                );
                 if extra {
                     if let Some(p) = &blk.poly {
-                        let pts: Vec<String> = p.pts.iter().map(|q| format!(" {},{}", q.x, q.y)).collect();
+                        let pts: Vec<String> =
+                            p.pts.iter().map(|q| format!(" {},{}", q.x, q.y)).collect();
                         println!(" POLY type {} pts{}", p.kind as i32, pts.join(""));
                     }
                     println!(
                         " BROT rerot {:.6} {:.6} crot {:.6} {:.6} skew {:.6} {:.6} idx {} rtl {} xh {}",
-                        blk.re_rotation.x, blk.re_rotation.y, blk.classify_rotation.x, blk.classify_rotation.y, blk.skew.x, blk.skew.y, blk.index, blk.right_to_left as i32, blk.xheight
+                        blk.re_rotation.x,
+                        blk.re_rotation.y,
+                        blk.classify_rotation.x,
+                        blk.classify_rotation.y,
+                        blk.skew.x,
+                        blk.skew.y,
+                        blk.index,
+                        blk.right_to_left as i32,
+                        blk.xheight
                     );
                 }
                 for r in h.ocr.rowl.ids(blk.rows) {
@@ -214,8 +323,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     for w in h.ocr.werdl.ids(row.words) {
                         let wd = &h.ocr.werds[w as usize];
                         let wb = h.werd_box(w);
-                        let flags: Vec<String> = (0..16).filter(|f| wd.flags & (1 << f) != 0).map(|f| format!(" {f}")).collect();
-                        println!("  WERD {} {} {} {} blanks {} flags{} nblobs {}", wb.l, wb.b, wb.r, wb.t, wd.blanks, flags.join(""), h.cbl.length(wd.cblobs));
+                        let flags: Vec<String> = (0..16)
+                            .filter(|f| wd.flags & (1 << f) != 0)
+                            .map(|f| format!(" {f}"))
+                            .collect();
+                        println!(
+                            "  WERD {} {} {} {} blanks {} flags{} nblobs {}",
+                            wb.l,
+                            wb.b,
+                            wb.r,
+                            wb.t,
+                            wd.blanks,
+                            flags.join(""),
+                            h.cbl.length(wd.cblobs)
+                        );
                         if std::env::var_os("REJ").is_some() {
                             for c in h.cbl.ids(wd.rej_cblobs) {
                                 let rb2 = h.cblob_box(c);
@@ -234,27 +355,78 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         "tsv" => {
             // Tesseract TSV (levels 1-5); env: PSM, LANG (eng), TD (tessdata), THREADS
-            let psm: i32 = std::env::var("PSM").ok().and_then(|v| v.parse().ok()).unwrap_or(6);
+            let psm: i32 = std::env::var("PSM")
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(6);
             let lang = std::env::var("LANG_").unwrap_or_else(|_| "eng".into());
             let td = std::env::var("TD").unwrap_or_else(|_| "/opt/homebrew/share/tessdata".into());
-            let threads: usize = std::env::var("THREADS").ok().and_then(|v| v.parse().ok()).unwrap_or(1);
+            let threads: usize = std::env::var("THREADS")
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(1);
             let e = tesseroxide::Engine::load(&format!("{td}/{lang}.traineddata"))?;
-            let opt = tesseroxide::PageOptions { psm, threads, ..Default::default() };
+            let opt = tesseroxide::PageOptions {
+                psm,
+                threads,
+                ..Default::default()
+            };
             let page = e.recognize_page(&pix, &opt)?;
-            println!("level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext");
-            println!("1\t1\t0\t0\t0\t0\t0\t0\t{}\t{}\t-1\t", page.width, page.height);
+            println!(
+                "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext"
+            );
+            println!(
+                "1\t1\t0\t0\t0\t0\t0\t0\t{}\t{}\t-1\t",
+                page.width, page.height
+            );
             for (bi, b) in page.blocks.iter().enumerate() {
                 let bb = b.bbox;
-                println!("2\t1\t{}\t0\t0\t0\t{}\t{}\t{}\t{}\t-1\t", bi + 1, bb.left, bb.top, bb.width(), bb.height());
+                println!(
+                    "2\t1\t{}\t0\t0\t0\t{}\t{}\t{}\t{}\t-1\t",
+                    bi + 1,
+                    bb.left,
+                    bb.top,
+                    bb.width(),
+                    bb.height()
+                );
                 for (pi, p) in b.paragraphs.iter().enumerate() {
                     let pb = p.bbox;
-                    println!("3\t1\t{}\t{}\t0\t0\t{}\t{}\t{}\t{}\t-1\t", bi + 1, pi + 1, pb.left, pb.top, pb.width(), pb.height());
+                    println!(
+                        "3\t1\t{}\t{}\t0\t0\t{}\t{}\t{}\t{}\t-1\t",
+                        bi + 1,
+                        pi + 1,
+                        pb.left,
+                        pb.top,
+                        pb.width(),
+                        pb.height()
+                    );
                     for (li, l) in p.lines.iter().enumerate() {
                         let lb = l.bbox;
-                        println!("4\t1\t{}\t{}\t{}\t0\t{}\t{}\t{}\t{}\t-1\t", bi + 1, pi + 1, li + 1, lb.left, lb.top, lb.width(), lb.height());
+                        println!(
+                            "4\t1\t{}\t{}\t{}\t0\t{}\t{}\t{}\t{}\t-1\t",
+                            bi + 1,
+                            pi + 1,
+                            li + 1,
+                            lb.left,
+                            lb.top,
+                            lb.width(),
+                            lb.height()
+                        );
                         for (wi, w) in l.words.iter().enumerate() {
                             let wb = w.bbox;
-                            println!("5\t1\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{:.6}\t{}", bi + 1, pi + 1, li + 1, wi + 1, wb.left, wb.top, wb.width(), wb.height(), w.confidence, w.text);
+                            println!(
+                                "5\t1\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{:.6}\t{}",
+                                bi + 1,
+                                pi + 1,
+                                li + 1,
+                                wi + 1,
+                                wb.left,
+                                wb.top,
+                                wb.width(),
+                                wb.height(),
+                                w.confidence,
+                                w.text
+                            );
                         }
                     }
                 }
@@ -265,7 +437,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             // env PSM, LANG_ (a+b), TD, FMT (txt,tsv,hocr,alto,box,lstmbox,wordstrbox), OUT (output base),
             // NAME (input name; default image path), VARS (a=b;c=d)
             use tesseroxide::render::{self, Format, PageInput, RenderOptions};
-            let psm: i32 = std::env::var("PSM").ok().and_then(|v| v.parse().ok()).unwrap_or(3);
+            let psm: i32 = std::env::var("PSM")
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(3);
             let lang = std::env::var("LANG_").unwrap_or_else(|_| "eng".into());
             let td = std::env::var("TD").unwrap_or_else(|_| "/opt/homebrew/share/tessdata".into());
             let vars: Vec<(String, String)> = std::env::var("VARS")
@@ -277,7 +452,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     (a.to_string(), b.to_string())
                 })
                 .collect();
-            let mut m = tesseroxide::multilang::MultiEngine::load(std::path::Path::new(&td), &lang, &[], &vars)?;
+            let mut m = tesseroxide::multilang::MultiEngine::load(
+                std::path::Path::new(&td),
+                &lang,
+                &[],
+                &vars,
+            )?;
             m.set_page_seg_mode(psm);
             let imgs = tesseroxide::io::read_images(&a[2])?;
             let img = imgs[0].tesseract_input();
@@ -286,12 +466,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let mut opt = tesseroxide::PageOptions::from_params(m.main_params(), yres);
             opt.psm = psm;
             // THREADS: number of threads within a page (the result must be identical)
-            opt.threads = std::env::var("THREADS").ok().and_then(|v| v.parse().ok()).unwrap_or(1);
+            opt.threads = std::env::var("THREADS")
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(1);
             let page = tesseroxide::page::api::recognize_page_multi(&m, (&pix).into(), &opt)?;
             let ro = RenderOptions::from_params(m.main_params());
             let name = std::env::var("NAME").unwrap_or_else(|_| a[2].clone());
             let out = std::env::var("OUT").unwrap_or_else(|_| "/tmp/tesseroxide_render".into());
-            for f in std::env::var("FMT").unwrap_or_else(|_| "txt,tsv,hocr".into()).split(',') {
+            for f in std::env::var("FMT")
+                .unwrap_or_else(|_| "txt,tsv,hocr".into())
+                .split(',')
+            {
                 let (fmt, ext) = match f {
                     "txt" => (Format::Txt, "txt"),
                     "tsv" => (Format::Tsv, "tsv"),
@@ -302,19 +488,32 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     "wordstrbox" => (Format::WordStrBox, "wordstr.box"),
                     _ => continue,
                 };
-                let pi = PageInput { page: &page, input_name: Some(&name), image: None };
+                let pi = PageInput {
+                    page: &page,
+                    input_name: Some(&name),
+                    image: None,
+                };
                 let bytes = render::render_document(fmt, &[pi], "", &ro, None)?;
                 std::fs::write(format!("{out}.{ext}"), bytes)?;
             }
         }
         "rawbox" => {
             // ref/lang/rawbox format: path<TAB>x y w h (per image)
-            let psm: i32 = std::env::var("PSM").ok().and_then(|v| v.parse().ok()).unwrap_or(13);
+            let psm: i32 = std::env::var("PSM")
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(13);
             for p in &a[2..] {
                 let pix = Pix::open(p)?;
                 let planes: Vec<tesseroxide::Gray> = match &pix {
                     Pix::Gray(g) => vec![g.clone()],
-                    Pix::Rgb(c) => (0..3).map(|k| tesseroxide::Gray { w: c.w, h: c.h, data: c.data.iter().skip(k).step_by(3).copied().collect() }).collect(),
+                    Pix::Rgb(c) => (0..3)
+                        .map(|k| tesseroxide::Gray {
+                            w: c.w,
+                            h: c.h,
+                            data: c.data.iter().skip(k).step_by(3).copied().collect(),
+                        })
+                        .collect(),
                 };
                 let refs: Vec<&tesseroxide::Gray> = planes.iter().collect();
                 let r = layout::single_word_box(&refs, psm);
@@ -323,9 +522,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         "pitch" => {
             // ref/layout/dump pitch format: line stage + compute_fixed_pitch
-            let psm: i32 = std::env::var("PSM").ok().and_then(|v| v.parse().ok()).unwrap_or(6);
+            let psm: i32 = std::env::var("PSM")
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(6);
             let bin = binarize(&pix);
-            let (mut h, tbs, gradient) = tesseroxide::page::textord::textord_rows_single_block(&bin, psm, &Default::default());
+            let (mut h, tbs, gradient) = tesseroxide::page::textord::textord_rows_single_block(
+                &bin,
+                psm,
+                &Default::default(),
+            );
             tesseroxide::page::topitch::compute_fixed_pitch(&mut h, &tbs, gradient);
             for &tb in &tbs {
                 let t = &h.to_blocks[tb as usize];
@@ -342,7 +548,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 );
                 for r in h.rowl.ids(t.rows) {
                     let row = &h.rows[r as usize];
-                    let cells: String = row.char_cells.iter().map(|c| format!(" {}", c.x)).collect();
+                    let cells: String =
+                        row.char_cells.iter().map(|c| format!(" {}", c.x)).collect();
                     println!(
                         " PROW pd {} fp {} fps {} fpn {} prs {} prn {} kern {} space {} minsp {} maxnsp {} thr {} dm {} rep {} blobs {} cells{}",
                         row.pitch_decision as i32,
@@ -383,5 +590,9 @@ pub fn g9(x: f64) -> String {
     }
     let dec = (8 - e).max(0) as usize;
     let f = format!("{:.*}", dec, x);
-    if f.contains('.') { f.trim_end_matches('0').trim_end_matches('.').to_string() } else { f }
+    if f.contains('.') {
+        f.trim_end_matches('0').trim_end_matches('.').to_string()
+    } else {
+        f
+    }
 }

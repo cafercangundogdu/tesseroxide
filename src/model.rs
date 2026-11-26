@@ -72,30 +72,107 @@ pub fn split_traineddata(data: &[u8]) -> Result<Vec<Option<&[u8]>>, String> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(i8)]
 pub enum NT {
-    None = 0, Input, Convolve, Maxpool, Parallel, Replicated, ParRlLstm, ParUdLstm, Par2dLstm,
-    Series, Reconfig, XReversed, YReversed, XYTranspose, Lstm, LstmSummary, Logistic, PosClip,
-    SymClip, Tanh, Relu, Linear, Softmax, SoftmaxNoCtc, LstmSoftmax, LstmSoftmaxEncoded, TensorFlow,
+    None = 0,
+    Input,
+    Convolve,
+    Maxpool,
+    Parallel,
+    Replicated,
+    ParRlLstm,
+    ParUdLstm,
+    Par2dLstm,
+    Series,
+    Reconfig,
+    XReversed,
+    YReversed,
+    XYTranspose,
+    Lstm,
+    LstmSummary,
+    Logistic,
+    PosClip,
+    SymClip,
+    Tanh,
+    Relu,
+    Linear,
+    Softmax,
+    SoftmaxNoCtc,
+    LstmSoftmax,
+    LstmSoftmaxEncoded,
+    TensorFlow,
 }
 const ALL_NT: [NT; 27] = [
-    NT::None, NT::Input, NT::Convolve, NT::Maxpool, NT::Parallel, NT::Replicated, NT::ParRlLstm,
-    NT::ParUdLstm, NT::Par2dLstm, NT::Series, NT::Reconfig, NT::XReversed, NT::YReversed,
-    NT::XYTranspose, NT::Lstm, NT::LstmSummary, NT::Logistic, NT::PosClip, NT::SymClip, NT::Tanh,
-    NT::Relu, NT::Linear, NT::Softmax, NT::SoftmaxNoCtc, NT::LstmSoftmax, NT::LstmSoftmaxEncoded,
+    NT::None,
+    NT::Input,
+    NT::Convolve,
+    NT::Maxpool,
+    NT::Parallel,
+    NT::Replicated,
+    NT::ParRlLstm,
+    NT::ParUdLstm,
+    NT::Par2dLstm,
+    NT::Series,
+    NT::Reconfig,
+    NT::XReversed,
+    NT::YReversed,
+    NT::XYTranspose,
+    NT::Lstm,
+    NT::LstmSummary,
+    NT::Logistic,
+    NT::PosClip,
+    NT::SymClip,
+    NT::Tanh,
+    NT::Relu,
+    NT::Linear,
+    NT::Softmax,
+    NT::SoftmaxNoCtc,
+    NT::LstmSoftmax,
+    NT::LstmSoftmaxEncoded,
     NT::TensorFlow,
 ];
 const TYPE_NAMES: [&str; 27] = [
-    "Invalid", "Input", "Convolve", "Maxpool", "Parallel", "Replicated", "ParBidiLSTM",
-    "DepParUDLSTM", "Par2dLSTM", "Series", "Reconfig", "RTLReversed", "TTBReversed", "XYTranspose",
-    "LSTM", "SummLSTM", "Logistic", "LinLogistic", "LinTanh", "Tanh", "Relu", "Linear", "Softmax",
-    "SoftmaxNoCTC", "LSTMSoftmax", "LSTMBinarySoftmax", "TensorFlow",
+    "Invalid",
+    "Input",
+    "Convolve",
+    "Maxpool",
+    "Parallel",
+    "Replicated",
+    "ParBidiLSTM",
+    "DepParUDLSTM",
+    "Par2dLSTM",
+    "Series",
+    "Reconfig",
+    "RTLReversed",
+    "TTBReversed",
+    "XYTranspose",
+    "LSTM",
+    "SummLSTM",
+    "Logistic",
+    "LinLogistic",
+    "LinTanh",
+    "Tanh",
+    "Relu",
+    "Linear",
+    "Softmax",
+    "SoftmaxNoCTC",
+    "LSTMSoftmax",
+    "LSTMBinarySoftmax",
+    "TensorFlow",
 ];
 fn nt_from(i: i8) -> Result<NT, String> {
-    ALL_NT.get(i as usize).filter(|_| i >= 0).copied().ok_or_else(|| format!("invalid layer type {i}"))
+    ALL_NT
+        .get(i as usize)
+        .filter(|_| i >= 0)
+        .copied()
+        .ok_or_else(|| format!("invalid layer type {i}"))
 }
 
 /// i32 size field: error if negative (Tesseract's `ni < 0 || no < 0` rejection).
 fn dim(v: i32, what: &str) -> Result<usize, String> {
-    if v < 0 { Err(format!("negative {what}: {v}")) } else { Ok(v as usize) }
+    if v < 0 {
+        Err(format!("negative {what}: {v}"))
+    } else {
+        Ok(v as usize)
+    }
 }
 
 /// Before reading, verifies that `n` elements (each `elem` bytes) remain in the buffer
@@ -103,22 +180,38 @@ fn dim(v: i32, what: &str) -> Result<usize, String> {
 fn check_avail(r: &Reader, n: usize, elem: usize) -> Result<(), String> {
     let need = n.checked_mul(elem).ok_or("size overflow")?;
     if need > r.buf.len() - r.pos {
-        return Err(format!("EOF: {need} bytes needed, {} remaining", r.buf.len() - r.pos));
+        return Err(format!(
+            "EOF: {need} bytes needed, {} remaining",
+            r.buf.len() - r.pos
+        ));
     }
     Ok(())
 }
 
 /// WeightMatrix: int8 (per-row scale) or float. The last column is the bias.
 pub enum Weights {
-    Int { rows: usize, cols: usize, w: Vec<i8>, scales: Vec<f32> },
-    Float { rows: usize, cols: usize, w: Vec<f32> },
+    Int {
+        rows: usize,
+        cols: usize,
+        w: Vec<i8>,
+        scales: Vec<f32>,
+    },
+    Float {
+        rows: usize,
+        cols: usize,
+        w: Vec<f32>,
+    },
 }
 impl Weights {
     pub fn rows(&self) -> usize {
-        match self { Weights::Int { rows, .. } | Weights::Float { rows, .. } => *rows }
+        match self {
+            Weights::Int { rows, .. } | Weights::Float { rows, .. } => *rows,
+        }
     }
     pub fn cols(&self) -> usize {
-        match self { Weights::Int { cols, .. } | Weights::Float { cols, .. } => *cols }
+        match self {
+            Weights::Int { cols, .. } | Weights::Float { cols, .. } => *cols,
+        }
     }
     pub fn is_int(&self) -> bool {
         matches!(self, Weights::Int { .. })
@@ -166,7 +259,12 @@ impl Weights {
             if scales.len() < d1 {
                 return Err(format!("scale count {} < row count {d1}", scales.len()));
             }
-            Ok(Weights::Int { rows: d1, cols: d2, w, scales })
+            Ok(Weights::Int {
+                rows: d1,
+                cols: d2,
+                w,
+                scales,
+            })
         } else {
             let (d1, d2, w) = Self::read_f64_array(r)?;
             if training {
@@ -175,29 +273,75 @@ impl Weights {
                     Self::read_f64_array(r)?; // dw_sq_sum_
                 }
             }
-            Ok(Weights::Float { rows: d1, cols: d2, w })
+            Ok(Weights::Float {
+                rows: d1,
+                cols: d2,
+                w,
+            })
         }
     }
 }
 
 pub enum Layer {
     /// `ni` = Tesseract Input::ni_ (height; depth if height is 1), `no` = depth.
-    Input { ni: usize, no: usize, height: i32, width: i32, depth: i32 },
+    Input {
+        ni: usize,
+        no: usize,
+        height: i32,
+        width: i32,
+        depth: i32,
+    },
     Series(Vec<Layer>),
-    Parallel { kind: NT, subs: Vec<Layer> },
-    Reversed { kind: NT, sub: Box<Layer> },
-    Convolve { ni: usize, hx: usize, hy: usize },
-    Maxpool { ni: usize, sx: usize, sy: usize },
-    Reconfig { ni: usize, sx: usize, sy: usize },
-    FC { kind: NT, ni: usize, no: usize, w: Weights },
+    Parallel {
+        kind: NT,
+        subs: Vec<Layer>,
+    },
+    Reversed {
+        kind: NT,
+        sub: Box<Layer>,
+    },
+    Convolve {
+        ni: usize,
+        hx: usize,
+        hy: usize,
+    },
+    Maxpool {
+        ni: usize,
+        sx: usize,
+        sy: usize,
+    },
+    Reconfig {
+        ni: usize,
+        sx: usize,
+        sy: usize,
+    },
+    FC {
+        kind: NT,
+        ni: usize,
+        no: usize,
+        w: Weights,
+    },
     /// `nf`: width of the softmax feedback (LSTMSoftmax: no, Encoded: ceil_log2(no), others: 0).
     /// `gates`: CI, GI, GF1, GO (+ GFS if 2D); each is ns x (na+1).
-    Lstm { kind: NT, ni: usize, ns: usize, no: usize, nf: usize, is_2d: bool, gates: Vec<Weights>, softmax: Option<Box<Layer>> },
+    Lstm {
+        kind: NT,
+        ni: usize,
+        ns: usize,
+        no: usize,
+        nf: usize,
+        is_2d: bool,
+        gates: Vec<Weights>,
+        softmax: Option<Box<Layer>>,
+    },
 }
 
 /// lstm.cpp ceil_log2
 fn ceil_log2(n: usize) -> usize {
-    if n <= 1 { 0 } else { (usize::BITS - (n - 1).leading_zeros()) as usize }
+    if n <= 1 {
+        0
+    } else {
+        (usize::BITS - (n - 1).leading_zeros()) as usize
+    }
 }
 
 impl Layer {
@@ -237,7 +381,10 @@ impl Layer {
                     s.release_weights();
                 }
             }
-            Layer::Input { .. } | Layer::Convolve { .. } | Layer::Maxpool { .. } | Layer::Reconfig { .. } => {}
+            Layer::Input { .. }
+            | Layer::Convolve { .. }
+            | Layer::Maxpool { .. }
+            | Layer::Reconfig { .. } => {}
         }
     }
 
@@ -260,14 +407,34 @@ impl Layer {
                 "{pad}FC {kind:?} {ni}->{no} ({})\n",
                 if w.is_int() { "int8" } else { "f32" }
             )),
-            Layer::Lstm { kind, ni, ns, no, is_2d, softmax, .. } => {
-                out.push_str(&format!("{pad}{kind:?} ni={ni} ns={ns} no={no}{}\n", if *is_2d { " 2D" } else { "" }));
+            Layer::Lstm {
+                kind,
+                ni,
+                ns,
+                no,
+                is_2d,
+                softmax,
+                ..
+            } => {
+                out.push_str(&format!(
+                    "{pad}{kind:?} ni={ni} ns={ns} no={no}{}\n",
+                    if *is_2d { " 2D" } else { "" }
+                ));
                 if let Some(s) = softmax {
                     s.describe(depth + 1, out);
                 }
             }
-            Layer::Input { height, width, depth: d, .. } => out.push_str(&format!("{pad}Input h={height} w={width} d={d}\n")),
-            Layer::Convolve { ni, hx, hy } => out.push_str(&format!("{pad}Convolve ni={ni} {}x{}\n", 2 * hx + 1, 2 * hy + 1)),
+            Layer::Input {
+                height,
+                width,
+                depth: d,
+                ..
+            } => out.push_str(&format!("{pad}Input h={height} w={width} d={d}\n")),
+            Layer::Convolve { ni, hx, hy } => out.push_str(&format!(
+                "{pad}Convolve ni={ni} {}x{}\n",
+                2 * hx + 1,
+                2 * hy + 1
+            )),
             Layer::Maxpool { sx, sy, .. } => out.push_str(&format!("{pad}Maxpool {sx}x{sy}\n")),
             Layer::Reconfig { sx, sy, .. } => out.push_str(&format!("{pad}Reconfig {sx}x{sy}\n")),
         }
@@ -286,7 +453,10 @@ fn read_network_d(r: &mut Reader, depth: usize) -> Result<Layer, String> {
     let mut t = r.i8()?;
     if t == 0 {
         let name = r.string()?;
-        t = TYPE_NAMES.iter().position(|n| *n == name).ok_or(format!("unknown layer {name}"))? as i8;
+        t = TYPE_NAMES
+            .iter()
+            .position(|n| *n == name)
+            .ok_or(format!("unknown layer {name}"))? as i8;
     }
     let kind = nt_from(t)?;
     let training = r.i8()? == 1; // TS_ENABLED
@@ -306,10 +476,24 @@ fn read_network_d(r: &mut Reader, depth: usize) -> Result<Layer, String> {
             let depth = r.i32()?;
             let _loss = r.i32()?;
             // Reasonable limits: prevents huge image/tensor allocations on a corrupt file
-            if height < 0 || width < 0 || depth <= 0 || height > 4096 || width > 1 << 20 || depth > 4096 {
-                return Err(format!("invalid input shape h={height} w={width} d={depth}"));
+            if height < 0
+                || width < 0
+                || depth <= 0
+                || height > 4096
+                || width > 1 << 20
+                || depth > 4096
+            {
+                return Err(format!(
+                    "invalid input shape h={height} w={width} d={depth}"
+                ));
             }
-            Layer::Input { ni, no, height, width, depth }
+            Layer::Input {
+                ni,
+                no,
+                height,
+                width,
+                depth,
+            }
         }
         Convolve => {
             let hx = r.i32()?;
@@ -318,7 +502,10 @@ fn read_network_d(r: &mut Reader, depth: usize) -> Result<Layer, String> {
                 return Err(format!("invalid Convolve ni={ni} hx={hx} hy={hy}"));
             }
             let (hx, hy) = (hx as usize, hy as usize);
-            ni.checked_mul(2 * hx + 1).and_then(|v| v.checked_mul(2 * hy + 1)).filter(|&v| v <= i32::MAX as usize).ok_or("Convolve output overflow")?;
+            ni.checked_mul(2 * hx + 1)
+                .and_then(|v| v.checked_mul(2 * hy + 1))
+                .filter(|&v| v <= i32::MAX as usize)
+                .ok_or("Convolve output overflow")?;
             Layer::Convolve { ni, hx, hy }
         }
         Maxpool | Reconfig => {
@@ -328,11 +515,18 @@ fn read_network_d(r: &mut Reader, depth: usize) -> Result<Layer, String> {
                 return Err(format!("invalid {kind:?} ni={ni} sx={sx} sy={sy}"));
             }
             let (sx, sy) = (sx as usize, sy as usize);
-            ni.checked_mul(sx).and_then(|v| v.checked_mul(sy)).filter(|&v| v <= i32::MAX as usize).ok_or("Reconfig output overflow")?;
-            if kind == Maxpool { Layer::Maxpool { ni, sx, sy } } else { Layer::Reconfig { ni, sx, sy } }
+            ni.checked_mul(sx)
+                .and_then(|v| v.checked_mul(sy))
+                .filter(|&v| v <= i32::MAX as usize)
+                .ok_or("Reconfig output overflow")?;
+            if kind == Maxpool {
+                Layer::Maxpool { ni, sx, sy }
+            } else {
+                Layer::Reconfig { ni, sx, sy }
+            }
         }
-        Series | Parallel | Replicated | ParRlLstm | ParUdLstm | Par2dLstm | XReversed | YReversed
-        | XYTranspose => {
+        Series | Parallel | Replicated | ParRlLstm | ParUdLstm | Par2dLstm | XReversed
+        | YReversed | XYTranspose => {
             let n = r.u32()?;
             if n > 10000 {
                 return Err("too many sub-networks".into());
@@ -357,9 +551,15 @@ fn read_network_d(r: &mut Reader, depth: usize) -> Result<Layer, String> {
                 Series => Layer::Series(subs),
                 XReversed | YReversed | XYTranspose => {
                     if subs.len() != 1 {
-                        return Err(format!("{kind:?} expects a single sub-network, {} present", subs.len()));
+                        return Err(format!(
+                            "{kind:?} expects a single sub-network, {} present",
+                            subs.len()
+                        ));
                     }
-                    Layer::Reversed { kind, sub: Box::new(subs.pop().unwrap()) }
+                    Layer::Reversed {
+                        kind,
+                        sub: Box::new(subs.pop().unwrap()),
+                    }
                 }
                 _ => Layer::Parallel { kind, subs },
             }
@@ -391,11 +591,18 @@ fn read_network_d(r: &mut Reader, depth: usize) -> Result<Layer, String> {
             let ns = gates[0].rows();
             let want_na = ni + nf + ns + if is_2d { ns } else { 0 };
             if na != want_na {
-                return Err(format!("LSTM na={na} expected {want_na} (ni={ni} nf={nf} ns={ns})"));
+                return Err(format!(
+                    "LSTM na={na} expected {want_na} (ni={ni} nf={nf} ns={ns})"
+                ));
             }
             for g in &gates {
                 if g.rows() != ns || g.cols() != na + 1 || g.is_int() != gates[0].is_int() {
-                    return Err(format!("LSTM gate size {}x{} (expected {ns}x{})", g.rows(), g.cols(), na + 1));
+                    return Err(format!(
+                        "LSTM gate size {}x{} (expected {ns}x{})",
+                        g.rows(),
+                        g.cols(),
+                        na + 1
+                    ));
                 }
             }
             if ns == 0 {
@@ -404,7 +611,12 @@ fn read_network_d(r: &mut Reader, depth: usize) -> Result<Layer, String> {
             let softmax = if matches!(kind, LstmSoftmax | LstmSoftmaxEncoded) {
                 let s = read_network_d(r, depth + 1)?;
                 match &s {
-                    Layer::FC { ni: sni, no: sno, w, .. } if *sni == ns && *sno == no && w.is_int() == gates[0].is_int() => {}
+                    Layer::FC {
+                        ni: sni,
+                        no: sno,
+                        w,
+                        ..
+                    } if *sni == ns && *sno == no && w.is_int() == gates[0].is_int() => {}
                     _ => return Err("LSTM softmax sub-layer incompatible".into()),
                 }
                 Some(Box::new(s))
@@ -414,12 +626,26 @@ fn read_network_d(r: &mut Reader, depth: usize) -> Result<Layer, String> {
                 }
                 Option::None
             };
-            Layer::Lstm { kind, ni, ns, no, nf, is_2d, gates, softmax }
+            Layer::Lstm {
+                kind,
+                ni,
+                ns,
+                no,
+                nf,
+                is_2d,
+                gates,
+                softmax,
+            }
         }
         Logistic | PosClip | SymClip | Tanh | Relu | Linear | Softmax | SoftmaxNoCtc => {
             let w = Weights::read(r, training)?;
             if w.rows() != no || w.cols() != ni + 1 {
-                return Err(format!("FC weight size {}x{} (expected {no}x{})", w.rows(), w.cols(), ni + 1));
+                return Err(format!(
+                    "FC weight size {}x{} (expected {no}x{})",
+                    w.rows(),
+                    w.cols(),
+                    ni + 1
+                ));
             }
             Layer::FC { kind, ni, no, w }
         }
@@ -447,7 +673,11 @@ fn fgets<'a>(r: &mut Reader<'a>) -> Option<&'a [u8]> {
             break;
         }
     }
-    if size > 0 { Some(&r.buf[start..r.pos]) } else { None }
+    if size > 0 {
+        Some(&r.buf[start..r.pos])
+    } else {
+        None
+    }
 }
 
 impl Unicharset {
@@ -459,42 +689,83 @@ impl Unicharset {
     pub fn load(r: &mut Reader) -> Result<Unicharset, String> {
         let first = fgets(r).ok_or("unicharset empty")?;
         let first = String::from_utf8_lossy(first);
-        let n: usize = first.split_ascii_whitespace().next().and_then(|t| t.parse().ok()).ok_or("unicharset size could not be read")?;
+        let n: usize = first
+            .split_ascii_whitespace()
+            .next()
+            .and_then(|t| t.parse().ok())
+            .ok_or("unicharset size could not be read")?;
         let cap = n.min(r.buf.len() - r.pos);
-        let (mut s, mut props, mut script) = (Vec::with_capacity(cap), Vec::with_capacity(cap), Vec::with_capacity(cap));
+        let (mut s, mut props, mut script) = (
+            Vec::with_capacity(cap),
+            Vec::with_capacity(cap),
+            Vec::with_capacity(cap),
+        );
         for id in 0..n {
             let l = fgets(r).ok_or("unicharset truncated")?;
             let l = String::from_utf8_lossy(l);
             let mut t: Vec<&str> = l.split_ascii_whitespace().collect();
-            let uni = *t.first().ok_or_else(|| format!("unicharset line {id} empty"))?;
+            let uni = *t
+                .first()
+                .ok_or_else(|| format!("unicharset line {id} empty"))?;
             // `stream >> std::hex >> properties`: reads the hex prefix of the token; the rest of the token
             // (garbage after the number) is what the next extraction reads
-            let (p, used) = t.get(1).and_then(|p| crate::unichar::istream_hex_prefix(p.as_bytes()))
+            let (p, used) = t
+                .get(1)
+                .and_then(|p| crate::unichar::istream_hex_prefix(p.as_bytes()))
                 .ok_or_else(|| format!("unicharset line {id}: property could not be read"))?;
             if used < t[1].len() {
                 let rest = &t[1][used..];
                 t.insert(2, rest);
             }
-            s.push(if uni == "NULL" { " ".to_string() } else { uni.to_string() });
+            s.push(if uni == "NULL" {
+                " ".to_string()
+            } else {
+                uni.to_string()
+            });
             props.push(p);
-            let numeric = |f: &str| f.contains(',') && f.bytes().next().is_some_and(|b| b.is_ascii_digit() || b == b'-' || b == b'+');
-            let sc = if t.len() > 2 && numeric(t[2]) { t.get(3) } else { t.get(2) };
+            let numeric = |f: &str| {
+                f.contains(',')
+                    && f.bytes()
+                        .next()
+                        .is_some_and(|b| b.is_ascii_digit() || b == b'-' || b == b'+')
+            };
+            let sc = if t.len() > 2 && numeric(t[2]) {
+                t.get(3)
+            } else {
+                t.get(2)
+            };
             script.push(sc.unwrap_or(&"NULL").to_string());
         }
         Ok(Unicharset { s, props, script })
     }
-    pub fn len(&self) -> usize { self.s.len() }
-    pub fn is_empty(&self) -> bool { self.s.is_empty() }
+    pub fn len(&self) -> usize {
+        self.s.len()
+    }
+    pub fn is_empty(&self) -> bool {
+        self.s.is_empty()
+    }
     /// script names per unichar (for OSD `AddAllScriptsConverted`; may contain duplicates)
-    pub fn scripts(&self) -> impl Iterator<Item = &str> { self.script.iter().map(|s| s.as_str()) }
-    pub fn is_digit(&self, id: i32) -> bool { id >= 0 && self.props.get(id as usize).is_some_and(|p| p & 8 != 0) }
+    pub fn scripts(&self) -> impl Iterator<Item = &str> {
+        self.script.iter().map(|s| s.as_str())
+    }
+    pub fn is_digit(&self, id: i32) -> bool {
+        id >= 0 && self.props.get(id as usize).is_some_and(|p| p & 8 != 0)
+    }
     pub fn is_space_delimited(&self, id: i32) -> bool {
-        if id < 0 { return true; }
-        !matches!(self.script.get(id as usize).map(|s| s.as_str()), Some("Han" | "Thai" | "Hangul" | "Hiragana" | "Katakana"))
+        if id < 0 {
+            return true;
+        }
+        !matches!(
+            self.script.get(id as usize).map(|s| s.as_str()),
+            Some("Han" | "Thai" | "Hangul" | "Hiragana" | "Katakana")
+        )
     }
     /// Dict::IsSpaceDelimitedLang
     pub fn space_delimited_lang(&self) -> bool {
-        !self.script.iter().any(|s| matches!(s.as_str(), "Han" | "Katakana" | "Thai"))
+        !self
+            .script
+            .iter()
+            .any(|s| matches!(s.as_str(), "Han" | "Katakana" | "Thai"))
     }
     /// UNICHARSET::has_special_codes
     pub(crate) fn has_special_codes(&self) -> bool {
@@ -518,9 +789,16 @@ const MSG_SPACE_GARBLED: &str = "Space was garbled in recoding!!";
 /// message while loading the LSTM model, that message (one stderr line). Tesseract then writes
 /// `Error: Failed to load the LSTM model from <path>` and `Failed loading language '<lang>'`.
 pub fn tesseract_load_message(err: &str) -> Option<&str> {
-    const PREFIXES: [&str; 4] =
-        ["Error: null_char ", "Error: recoder code range ", "Error: unicharset has ", crate::unichar::DUP_UNICHAR_MSG_PREFIX];
-    if err == MSG_OLD_WEIGHTS || err == MSG_SPACE_GARBLED || PREFIXES.iter().any(|p| err.starts_with(p)) {
+    const PREFIXES: [&str; 4] = [
+        "Error: null_char ",
+        "Error: recoder code range ",
+        "Error: unicharset has ",
+        crate::unichar::DUP_UNICHAR_MSG_PREFIX,
+    ];
+    if err == MSG_OLD_WEIGHTS
+        || err == MSG_SPACE_GARBLED
+        || PREFIXES.iter().any(|p| err.starts_with(p))
+    {
         Some(err)
     } else {
         None
@@ -584,10 +862,13 @@ impl Model {
     /// (old format, `include_charsets`) they are read from inside the LSTM block.
     pub fn from_bytes(data: &[u8]) -> Result<Model, String> {
         let comps = split_traineddata(data)?;
-        let lstm = comps[TESSDATA_LSTM].as_deref().ok_or("LSTM component missing")?;
+        let lstm = comps[TESSDATA_LSTM]
+            .as_deref()
+            .ok_or("LSTM component missing")?;
         let mut r = Reader::new(lstm);
         let net = read_network(&mut r)?;
-        let include_charsets = comps[TESSDATA_LSTM_UNICHARSET].is_none() || comps[TESSDATA_LSTM_RECODER].is_none();
+        let include_charsets =
+            comps[TESSDATA_LSTM_UNICHARSET].is_none() || comps[TESSDATA_LSTM_RECODER].is_none();
         let embedded_us = if include_charsets {
             let start = r.pos;
             let us = Unicharset::load(&mut r);
@@ -604,7 +885,9 @@ impl Model {
         // LSTMRecognizer::DeSerialize (5.5.4): null_char indexes the softmax output
         let num_outputs = net.no();
         if null_char < 0 || null_char as usize >= num_outputs {
-            return Err(format!("Error: null_char {null_char} out of range for network with {num_outputs} outputs"));
+            return Err(format!(
+                "Error: null_char {null_char} out of range for network with {num_outputs} outputs"
+            ));
         }
         let _adam_beta = r.f32()?;
         let _learning_rate = r.f32()?;
@@ -613,9 +896,14 @@ impl Model {
         let (unicharset, rec_bytes): (Unicharset, Option<&[u8]>) = match embedded_us {
             Some(us) => (us, None),
             None => {
-                let us = comps[TESSDATA_LSTM_UNICHARSET].as_deref().unwrap_or_default();
+                let us = comps[TESSDATA_LSTM_UNICHARSET]
+                    .as_deref()
+                    .unwrap_or_default();
                 check_unicharset(us)?;
-                (Unicharset::load(&mut Reader::new(us))?, comps[TESSDATA_LSTM_RECODER].as_deref())
+                (
+                    Unicharset::load(&mut Reader::new(us))?,
+                    comps[TESSDATA_LSTM_RECODER].as_deref(),
+                )
             }
         };
         // LSTMRecognizer::LoadRecoder
@@ -638,17 +926,37 @@ impl Model {
         // LSTMRecognizer::Load (5.5.4): the recoder's code range (max code + 1; pass-through: one code per
         // unichar, plus one if the unicharset has no special codes) must fit the network output
         let code_range = if recoding {
-            encoder.iter().flatten().map(|&c| c + 1).max().unwrap_or(0).max(0) as usize
+            encoder
+                .iter()
+                .flatten()
+                .map(|&c| c + 1)
+                .max()
+                .unwrap_or(0)
+                .max(0) as usize
         } else {
             unicharset.len() + usize::from(!unicharset.has_special_codes())
         };
         if num_outputs > 0 && code_range > num_outputs {
-            return Err(format!("Error: recoder code range {code_range} exceeds network output count {num_outputs}"));
+            return Err(format!(
+                "Error: recoder code range {code_range} exceeds network output count {num_outputs}"
+            ));
         }
         let int_mode = training_flags & TF_INT_MODE != 0;
         let (dict, dict_warnings) = crate::dict::Dict::load_logged(&comps, &unicharset);
         let simple_text = output_kind(&net) == Some(NT::SoftmaxNoCtc);
-        let m = Model { net, spec, null_char, sample_iteration, training_flags, unicharset, dict, simple_text, encoder, int_mode, dict_warnings };
+        let m = Model {
+            net,
+            spec,
+            null_char,
+            sample_iteration,
+            training_flags,
+            unicharset,
+            dict,
+            simple_text,
+            encoder,
+            int_mode,
+            dict_warnings,
+        };
         m.validate()?;
         Ok(m)
     }
@@ -666,10 +974,17 @@ impl Model {
             return Err("network output empty".into());
         }
         if self.null_char < 0 || self.null_char as usize >= out_c {
-            return Err(format!("null_char {} outside output range ({out_c})", self.null_char));
+            return Err(format!(
+                "null_char {} outside output range ({out_c})",
+                self.null_char
+            ));
         }
         if self.encoder.len() > self.unicharset.len() {
-            return Err(format!("recoder {} unichars, unicharset {}", self.encoder.len(), self.unicharset.len()));
+            return Err(format!(
+                "recoder {} unichars, unicharset {}",
+                self.encoder.len(),
+                self.unicharset.len()
+            ));
         }
         for c in self.encoder.iter().flatten() {
             if *c < 0 || *c as usize >= out_c {
@@ -702,13 +1017,21 @@ fn check_shape(l: &Layer, c: usize, int: bool, top: bool) -> Result<(usize, bool
 fn check_shape_inner(l: &Layer, c: usize, int: bool, top: bool) -> Result<(usize, bool), String> {
     let wmode = |w: &Weights, int: bool| -> Result<(), String> {
         if w.is_int() != int {
-            Err(format!("weight mode ({}) incompatible with input mode ({})", if w.is_int() { "int" } else { "float" }, if int { "int" } else { "float" }))
+            Err(format!(
+                "weight mode ({}) incompatible with input mode ({})",
+                if w.is_int() { "int" } else { "float" },
+                if int { "int" } else { "float" }
+            ))
         } else {
             Ok(())
         }
     };
     let need = |ni: usize, what: &str| -> Result<(), String> {
-        if ni != c { Err(format!("{what}: ni={ni} but incoming depth {c}")) } else { Ok(()) }
+        if ni != c {
+            Err(format!("{what}: ni={ni} but incoming depth {c}"))
+        } else {
+            Ok(())
+        }
     };
     Ok(match l {
         Layer::Input { .. } => {
@@ -752,13 +1075,29 @@ fn check_shape_inner(l: &Layer, c: usize, int: bool, top: bool) -> Result<(usize
         Layer::FC { kind, ni, no, w } => {
             need(*ni, "FC")?;
             wmode(w, int)?;
-            if !matches!(kind, NT::Logistic | NT::PosClip | NT::SymClip | NT::Tanh | NT::Relu | NT::Linear | NT::Softmax | NT::SoftmaxNoCtc) {
+            if !matches!(
+                kind,
+                NT::Logistic
+                    | NT::PosClip
+                    | NT::SymClip
+                    | NT::Tanh
+                    | NT::Relu
+                    | NT::Linear
+                    | NT::Softmax
+                    | NT::SoftmaxNoCtc
+            ) {
                 return Err(format!("FC type {kind:?}"));
             }
             // FullyConnected::Forward: only the NT_SOFTMAX output is always float
             (*no, int && *kind != NT::Softmax)
         }
-        Layer::Lstm { ni, no, gates, softmax, .. } => {
+        Layer::Lstm {
+            ni,
+            no,
+            gates,
+            softmax,
+            ..
+        } => {
             need(*ni, "LSTM")?;
             wmode(&gates[0], int)?;
             if let Some(s) = softmax {
@@ -780,7 +1119,9 @@ fn output_kind(l: &Layer) -> Option<NT> {
         Layer::Series(v) => v.last().and_then(output_kind),
         Layer::Parallel { subs, .. } => subs.first().and_then(output_kind),
         Layer::Reversed { sub, .. } => output_kind(sub),
-        Layer::Lstm { softmax: Some(s), .. } => output_kind(s),
+        Layer::Lstm {
+            softmax: Some(s), ..
+        } => output_kind(s),
         _ => None,
     }
 }
@@ -790,14 +1131,25 @@ impl Model {
     /// 0 = variable height (ImageData::PreScale target becomes min(h, 48)).
     pub fn input_height(&self) -> usize {
         match first_layer(&self.net) {
-            Layer::Input { height, depth, .. } => if *height == 1 { *depth as usize } else { *height as usize },
+            Layer::Input { height, depth, .. } => {
+                if *height == 1 {
+                    *depth as usize
+                } else {
+                    *height as usize
+                }
+            }
             _ => 36,
         }
     }
     /// Network::InputShape (height, width, depth) — StaticShape values.
     pub fn input_shape(&self) -> (usize, usize, usize) {
         match first_layer(&self.net) {
-            Layer::Input { height, width, depth, .. } => (*height as usize, *width as usize, *depth as usize),
+            Layer::Input {
+                height,
+                width,
+                depth,
+                ..
+            } => (*height as usize, *width as usize, *depth as usize),
             _ => (36, 0, 1),
         }
     }
@@ -837,9 +1189,17 @@ mod tests {
 
     /// Runs the loaded model with a small random input (must not panic).
     fn smoke(m: &Model) {
-        let Ok(prep) = forward::try_prepare(&m.net) else { return };
+        let Ok(prep) = forward::try_prepare(&m.net) else {
+            return;
+        };
         let (h, w, d) = m.input_shape();
-        let h = if h == 1 { 1 } else if h == 0 { 20 } else { h };
+        let h = if h == 1 {
+            1
+        } else if h == 0 {
+            20
+        } else {
+            h
+        };
         let w = if w == 0 { 24 } else { w };
         let n = h * w * d;
         let mut rng = TRand::new(7);
@@ -849,7 +1209,16 @@ mod tests {
             Data::F((0..n).map(|_| rng.signed_rand(1.0) as f32).collect())
         };
         let mut ctx = Ctx::new(m.sample_iteration);
-        let out = forward::forward(&prep, Tensor { h, w, c: d, d: data }, &mut ctx);
+        let out = forward::forward(
+            &prep,
+            Tensor {
+                h,
+                w,
+                c: d,
+                d: data,
+            },
+            &mut ctx,
+        );
         assert!(out.c > 0);
     }
 
@@ -857,7 +1226,14 @@ mod tests {
     fn corrupt_data_no_panic() {
         let d = ref_dir().join("layers/models");
         let mut files = vec![];
-        for n in ["emb_lstm2d_int", "emb_lsoftmax_float", "lstm2d_int", "reconfig_int", "lsoftenc_float", "color_int"] {
+        for n in [
+            "emb_lstm2d_int",
+            "emb_lsoftmax_float",
+            "lstm2d_int",
+            "reconfig_int",
+            "lsoftenc_float",
+            "color_int",
+        ] {
             if let Some(b) = read_opt(d.join(format!("{n}.traineddata"))) {
                 files.push((n, b));
             }
@@ -876,7 +1252,10 @@ mod tests {
             let comps = split_traineddata(data).unwrap();
             let lstm = comps[TESSDATA_LSTM].as_ref().unwrap();
             // start of the LSTM component (from the offset table)
-            let start = data.windows(lstm.len().min(64)).position(|w| w == &lstm[..lstm.len().min(64)]).unwrap();
+            let start = data
+                .windows(lstm.len().min(64))
+                .position(|w| w == &lstm[..lstm.len().min(64)])
+                .unwrap();
             // 1) Truncation: every byte for a small file, sampled for a large one
             let step = (data.len() / (3000 / k)).max(1);
             let mut cut = 0;
@@ -899,7 +1278,11 @@ mod tests {
             for it in 0..200 / k {
                 let mut b = data.clone();
                 let pos = 4 + (rng.int_rand() as usize) % (8 * 24);
-                b[pos] = if it % 2 == 0 { 0xff } else { rng.int_rand() as u8 };
+                b[pos] = if it % 2 == 0 {
+                    0xff
+                } else {
+                    rng.int_rand() as u8
+                };
                 let _ = Model::from_bytes(&b);
             }
         }
@@ -907,8 +1290,12 @@ mod tests {
 
     #[test]
     fn embedded_unicharset_matches() {
-        let Some(emb) = read_opt(ref_dir().join("layers/models/emb_eng.traineddata")) else { return };
-        let Some(std) = read_opt("/opt/homebrew/share/tessdata/eng.traineddata".into()) else { return };
+        let Some(emb) = read_opt(ref_dir().join("layers/models/emb_eng.traineddata")) else {
+            return;
+        };
+        let Some(std) = read_opt("/opt/homebrew/share/tessdata/eng.traineddata".into()) else {
+            return;
+        };
         let a = Model::from_bytes(&emb).unwrap();
         let b = Model::from_bytes(&std).unwrap();
         assert!(split_traineddata(&emb).unwrap()[TESSDATA_LSTM_UNICHARSET].is_none());
@@ -917,18 +1304,25 @@ mod tests {
         // reads them in hexadecimal, so they differ in the embedded copy (same behavior as Tesseract).
         assert_eq!(a.unicharset.script, b.unicharset.script);
         assert_eq!(a.encoder, b.encoder);
-        assert_eq!((a.null_char, a.int_mode, a.spec.as_str()), (b.null_char, b.int_mode, b.spec.as_str()));
+        assert_eq!(
+            (a.null_char, a.int_mode, a.spec.as_str()),
+            (b.null_char, b.int_mode, b.spec.as_str())
+        );
         assert!(a.dict.is_none() && b.dict.is_some());
     }
 
     #[test]
     fn all_tessdata_loads() {
-        let Ok(rd) = std::fs::read_dir("/opt/homebrew/share/tessdata") else { return };
+        let Ok(rd) = std::fs::read_dir("/opt/homebrew/share/tessdata") else {
+            return;
+        };
         for e in rd.flatten() {
             let p = e.path();
             let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("");
             // only a few representatives in a debug build (different writing systems)
-            if cfg!(debug_assertions) && !["eng", "tur", "chi_sim", "ara", "hin", "kor"].contains(&stem) {
+            if cfg!(debug_assertions)
+                && !["eng", "tur", "chi_sim", "ara", "hin", "kor"].contains(&stem)
+            {
                 continue;
             }
             if p.extension().is_some_and(|x| x == "traineddata") {
@@ -945,7 +1339,16 @@ mod tests {
 
     #[test]
     fn ceil_log2_correct() {
-        for (n, v) in [(1, 0), (2, 1), (3, 2), (4, 2), (5, 3), (111, 7), (128, 7), (129, 8)] {
+        for (n, v) in [
+            (1, 0),
+            (2, 1),
+            (3, 2),
+            (4, 2),
+            (5, 3),
+            (111, 7),
+            (128, 7),
+            (129, 8),
+        ] {
             assert_eq!(ceil_log2(n), v, "n={n}");
         }
     }

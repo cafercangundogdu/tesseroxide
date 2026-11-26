@@ -8,7 +8,9 @@
 //! `DetLineFit::ConstrainedFit` median point) depends on these algorithms.
 
 /// `std::sort(first, last, comp)` (libc++; branchy path).
-pub fn sort<T: Copy>(v: &mut [T], less: impl Fn(&T, &T) -> bool) { crate::cxxsort::sort(v, less) }
+pub fn sort<T: Copy>(v: &mut [T], less: impl Fn(&T, &T) -> bool) {
+    crate::cxxsort::sort(v, less)
+}
 
 fn sort3<T>(v: &mut [T], x: usize, y: usize, z: usize, c: &impl Fn(&T, &T) -> bool) -> bool {
     if !c(&v[y], &v[x]) {
@@ -236,7 +238,9 @@ mod tests {
             let k = (seed as usize) % n;
             nth_element(&mut v, k, |a, b| a.0 < b.0);
             assert_eq!(v[k].0, s[k], "n={n} k={k}");
-            assert!(v[..k].iter().all(|x| x.0 <= v[k].0) && v[k + 1..].iter().all(|x| x.0 >= v[k].0));
+            assert!(
+                v[..k].iter().all(|x| x.0 <= v[k].0) && v[k + 1..].iter().all(|x| x.0 >= v[k].0)
+            );
         }
     }
 }

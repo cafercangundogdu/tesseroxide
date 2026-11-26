@@ -22,7 +22,7 @@
 //!
 //! Each word's language (`WERD_RES::tesseract`) is reported via `LangWord::lang` (0 = main language).
 use crate::beam::Word;
-use crate::dict::{acceptable_result, valid_word_permuter, StopperParams, TOP_CHOICE_PERM};
+use crate::dict::{StopperParams, TOP_CHOICE_PERM, acceptable_result, valid_word_permuter};
 use crate::engine::{Engine, LinePart, Options, Session};
 use crate::error::{Error, Result};
 use crate::image::ImageRef;
@@ -50,7 +50,12 @@ pub struct MultiEngine {
 
 /// Tesseract::ParseLanguageString: codes separated by `+`; `~code` goes to the do-not-load list;
 /// `prefix` (the part of the main language code up to the last `/`) is prepended to every code; duplicates are skipped.
-pub fn parse_language_string(s: &str, prefix: &str, to_load: &mut Vec<String>, not_to_load: &mut Vec<String>) {
+pub fn parse_language_string(
+    s: &str,
+    prefix: &str,
+    to_load: &mut Vec<String>,
+    not_to_load: &mut Vec<String>,
+) {
     let mut rest = s;
     while !rest.is_empty() {
         let start = rest.trim_start_matches('+');
@@ -72,26 +77,51 @@ impl MultiEngine {
     /// language's (and the sub-languages') `tessedit_load_sublangs` value is added to the list. For a language that cannot be loaded a warning is written and
     /// it is skipped; if none can be loaded, an error. `configs`: config file names (`tessdata/configs/...`),
     /// `vars`: `-c name=value`. The whitelist/blacklist is applied to all languages with the main language's parameters.
-    pub fn load(datadir: &Path, lang_str: &str, configs: &[String], vars: &[(String, String)]) -> Result<MultiEngine> {
+    pub fn load(
+        datadir: &Path,
+        lang_str: &str,
+        configs: &[String],
+        vars: &[(String, String)],
+    ) -> Result<MultiEngine> {
         Self::load_logged(datadir, lang_str, configs, vars).map_err(|(e, _)| e)
     }
 
     /// [`MultiEngine::load`]; on error also the messages Tesseract would have written before failing (the
     /// languages that could not be loaded, in order).
-    pub fn load_logged(datadir: &Path, lang_str: &str, configs: &[String], vars: &[(String, String)]) -> std::result::Result<MultiEngine, (Error, Vec<String>)> {
+    pub fn load_logged(
+        datadir: &Path,
+        lang_str: &str,
+        configs: &[String],
+        vars: &[(String, String)],
+    ) -> std::result::Result<MultiEngine, (Error, Vec<String>)> {
         let (mut to_load, mut not_to_load) = (vec![], vec![]);
         parse_language_string(lang_str, "", &mut to_load, &mut not_to_load);
         let mut langs: Vec<Lang> = vec![];
         let mut warnings = vec![];
         // GlobalParams: the global parameters shared by all languages (last writer wins)
         let mut globals = Params::default();
-        if let Err(e) = load_langs(datadir, &mut to_load, &mut not_to_load, 0, &mut globals, configs, vars, &mut langs, &mut warnings) {
+        if let Err(e) = load_langs(
+            datadir,
+            &mut to_load,
+            &mut not_to_load,
+            0,
+            &mut globals,
+            configs,
+            vars,
+            &mut langs,
+            &mut warnings,
+        ) {
             return Err((e, warnings));
         }
         if langs.is_empty() {
-            return Err((Error::Model("Tesseract couldn't load any languages!".into()), warnings));
+            return Err((
+                Error::Model("Tesseract couldn't load any languages!".into()),
+                warnings,
+            ));
         }
-        for l in &mut langs { l.params.copy_globals_from(&globals); }
+        for l in &mut langs {
+            l.params.copy_globals_from(&globals);
+        }
         let mut m = MultiEngine { langs, warnings };
         m.apply_charset_filter();
         Ok(m)
@@ -99,8 +129,19 @@ impl MultiEngine {
 
     /// From ready engines (main language first). Defaults if no parameters are given.
     pub fn from_engines(v: Vec<(String, Engine, Params, UnicharsetExt)>) -> MultiEngine {
-        let langs = v.into_iter().map(|(code, engine, params, us)| Lang { code, engine, params, us }).collect();
-        let mut m = MultiEngine { langs, warnings: vec![] };
+        let langs = v
+            .into_iter()
+            .map(|(code, engine, params, us)| Lang {
+                code,
+                engine,
+                params,
+                us,
+            })
+            .collect();
+        let mut m = MultiEngine {
+            langs,
+            warnings: vec![],
+        };
         m.apply_charset_filter();
         m
     }
@@ -117,11 +158,15 @@ impl MultiEngine {
     /// the sub-languages keep their own value (default 6). This affects `LSTMRecognizeWord`'s crop:
     /// in PSM 13 the main language recognizes the whole image, the sub-languages the word box (PSM 7-like).
     pub fn set_page_seg_mode(&mut self, psm: i32) {
-        self.langs[0].params.set("tessedit_pageseg_mode", &psm.to_string());
+        self.langs[0]
+            .params
+            .set("tessedit_pageseg_mode", &psm.to_string());
     }
 
     /// The main language's parameters (page layout, output, `preserve_interword_spaces` use them).
-    pub fn main_params(&self) -> &Params { &self.langs[0].params }
+    pub fn main_params(&self) -> &Params {
+        &self.langs[0].params
+    }
 
     pub fn session(&self) -> MultiSession<'_> {
         MultiSession::new(self.langs.iter().map(LangRef::of).collect(), None)
@@ -134,9 +179,18 @@ impl MultiEngine {
 /// from <path>`, `Failed loading language '<code>'` (5.5.3 aborted on an assertion here). Otherwise a
 /// tesseroxide message with the reason. An unreadable component table is reported like a missing file
 /// (`TessdataManager::Init` fails: `Error opening data file <path>`).
-pub(crate) fn load_failure_messages(bytes: &[u8], path: &Path, code: &str, oem: i32, e: &Error) -> Vec<String> {
+pub(crate) fn load_failure_messages(
+    bytes: &[u8],
+    path: &Path,
+    code: &str,
+    oem: i32,
+    e: &Error,
+) -> Vec<String> {
     let Ok(comps) = crate::model::split_traineddata(bytes) else {
-        return vec![format!("Error opening data file {}", path.display()), format!("Failed loading language '{code}'")];
+        return vec![
+            format!("Error opening data file {}", path.display()),
+            format!("Failed loading language '{code}'"),
+        ];
     };
     let has_lstm = comps[crate::model::TESSDATA_LSTM].is_some();
     if !has_lstm {
@@ -144,7 +198,8 @@ pub(crate) fn load_failure_messages(bytes: &[u8], path: &Path, code: &str, oem: 
         // explicit LSTM mode (1/2) logs that it falls back; then the legacy unicharset is required. Without
         // a loadable one the language fails with 5.5.4's line; with one Tesseract would load the legacy
         // engine, which tesseroxide does not have (its own message below).
-        let legacy_us = comps[crate::model::TESSDATA_UNICHARSET].is_some_and(|u| crate::unichar::UnicharsetExt::parse(u).is_ok());
+        let legacy_us = comps[crate::model::TESSDATA_UNICHARSET]
+            .is_some_and(|u| crate::unichar::UnicharsetExt::parse(u).is_ok());
         if !legacy_us {
             let mut v = vec![];
             if oem == 1 || oem == 2 {
@@ -157,8 +212,14 @@ pub(crate) fn load_failure_messages(bytes: &[u8], path: &Path, code: &str, oem: 
     }
     match e {
         Error::Model(m) if has_lstm => {
-            let mut v: Vec<String> = crate::model::tesseract_load_message(m).map(str::to_string).into_iter().collect();
-            v.push(format!("Error: Failed to load the LSTM model from {}", path.display()));
+            let mut v: Vec<String> = crate::model::tesseract_load_message(m)
+                .map(str::to_string)
+                .into_iter()
+                .collect();
+            v.push(format!(
+                "Error: Failed to load the LSTM model from {}",
+                path.display()
+            ));
             v.push(format!("Failed loading language '{code}'"));
             v
         }
@@ -184,7 +245,9 @@ fn load_langs(
     while i < to_load.len() {
         let code = to_load[i].clone();
         i += 1;
-        if not_to_load.contains(&code) { continue; }
+        if not_to_load.contains(&code) {
+            continue;
+        }
         let path = datadir.join(format!("{code}.traineddata"));
         let bytes = match std::fs::read(&path) {
             Ok(b) => b,
@@ -201,7 +264,13 @@ fn load_langs(
         let (engine, w) = match params::load_engine(&bytes, &prefix, &p) {
             Ok(x) => x,
             Err(e) => {
-                warnings.extend(load_failure_messages(&bytes, &path, &code, p.int("tessedit_ocr_engine_mode"), &e));
+                warnings.extend(load_failure_messages(
+                    &bytes,
+                    &path,
+                    &code,
+                    p.int("tessedit_ocr_engine_mode"),
+                    &e,
+                ));
                 continue;
             }
         };
@@ -214,7 +283,12 @@ fn load_langs(
         };
         let sub = p.str("tessedit_load_sublangs").to_string();
         parse_language_string(&sub, pre, to_load, not_to_load);
-        langs.push(Lang { code, engine, params: p, us });
+        langs.push(Lang {
+            code,
+            engine,
+            params: p,
+            us,
+        });
     }
     Ok(())
 }
@@ -239,7 +313,17 @@ pub(crate) fn load_sublangs(main: &mut Engine, datadir: &Path) -> Vec<String> {
     let mut globals = Params::default();
     globals.copy_globals_from(&main.params);
     let mut langs = vec![];
-    if let Err(e) = load_langs(datadir, &mut to_load, &mut not_to_load, 1, &mut globals, &[], &[], &mut langs, &mut warnings) {
+    if let Err(e) = load_langs(
+        datadir,
+        &mut to_load,
+        &mut not_to_load,
+        1,
+        &mut globals,
+        &[],
+        &[],
+        &mut langs,
+        &mut warnings,
+    ) {
         warnings.push(e.to_string());
     }
     main.params.copy_globals_from(&globals);
@@ -260,7 +344,13 @@ pub(crate) struct LangRef<'e> {
 }
 
 impl<'e> LangRef<'e> {
-    fn of(l: &'e Lang) -> Self { LangRef { engine: &l.engine, params: &l.params, us: &l.us } }
+    fn of(l: &'e Lang) -> Self {
+        LangRef {
+            engine: &l.engine,
+            params: &l.params,
+            us: &l.us,
+        }
+    }
 }
 
 /// A word recognized by a language (WERD_RES) and the values used in selection.
@@ -313,7 +403,12 @@ impl MultiLineOutput {
     /// Line result from the unit results (text: with a single space, dropping whitespace-only words).
     pub fn from_units(units: Vec<UnitOutput>) -> MultiLineOutput {
         let words: Vec<LangWord> = units.iter().flat_map(|u| u.words.iter().cloned()).collect();
-        let text = words.iter().filter(|w| !w.word.text.trim().is_empty()).map(|w| w.word.text.as_str()).collect::<Vec<_>>().join(" ");
+        let text = words
+            .iter()
+            .filter(|w| !w.word.text.trim().is_empty())
+            .map(|w| w.word.text.as_str())
+            .collect::<Vec<_>>()
+            .join(" ");
         MultiLineOutput { text, words, units }
     }
 }
@@ -323,10 +418,22 @@ impl MultiLineOutput {
     /// analysis space count and line-start information ([`UnitOutput::blanks`]/`bol`) are used;
     /// only whitespace-only words are dropped.
     pub fn text_preserving(&self, preserve: bool) -> String {
-        let per_unit: Vec<Vec<Word>> = self.units.iter()
-            .map(|u| u.words.iter().filter(|w| !w.word.text.trim().is_empty()).map(|w| w.word.clone()).collect())
+        let per_unit: Vec<Vec<Word>> = self
+            .units
+            .iter()
+            .map(|u| {
+                u.words
+                    .iter()
+                    .filter(|w| !w.word.text.trim().is_empty())
+                    .map(|w| w.word.clone())
+                    .collect()
+            })
             .collect();
-        let units: Vec<(u8, bool, &[Word])> = per_unit.iter().zip(&self.units).map(|(v, u)| (u.blanks, u.bol, v.as_slice())).collect();
+        let units: Vec<(u8, bool, &[Word])> = per_unit
+            .iter()
+            .zip(&self.units)
+            .map(|(v, u)| (u.blanks, u.bol, v.as_slice()))
+            .collect();
         params::line_text(preserve, &units)
     }
 }
@@ -344,16 +451,25 @@ pub struct MultiSession<'e> {
 
 /// Tesseract TBOX edge: `static_cast<int16_t>(...)` + line_box.left(), the TBOX(int16) constructor.
 #[inline]
-fn tbox_x(v: f32, left: usize) -> i32 { ((v as i16 as i32) + left as i32) as i16 as i32 }
+fn tbox_x(v: f32, left: usize) -> i32 {
+    ((v as i16 as i32) + left as i32) as i16 as i32
+}
 
 impl<'e> MultiSession<'e> {
     pub(crate) fn new(langs: Vec<LangRef<'e>>, main_override: Option<(i32, Options)>) -> Self {
         let sessions = langs.iter().map(|l| l.engine.session()).collect();
-        MultiSession { langs, sessions, most_recent: 0, main_override }
+        MultiSession {
+            langs,
+            sessions,
+            most_recent: 0,
+            main_override,
+        }
     }
 
     /// These instead of the main language's PSM and line options (`Session::recognize_line` path).
-    pub(crate) fn set_main_override(&mut self, psm: i32, opt: Options) { self.main_override = Some((psm, opt)); }
+    pub(crate) fn set_main_override(&mut self, psm: i32, opt: Options) {
+        self.main_override = Some((psm, opt));
+    }
 
     /// The language's page segmentation mode (`tessedit_pageseg_mode`)
     fn lang_psm(&self, lang: usize) -> i32 {
@@ -369,40 +485,71 @@ impl<'e> MultiSession<'e> {
             (Some((_, o)), 0) => o.clone(),
             _ => self.langs[lang].params.line_options(),
         };
-        Options { tight_crop: false, ..o }
+        Options {
+            tight_crop: false,
+            ..o
+        }
     }
 
     /// The languages' unicharset (`lang`: `LangWord::lang`)
-    pub fn unicharset(&self, lang: usize) -> &'e UnicharsetExt { self.langs[lang].us }
+    pub fn unicharset(&self, lang: usize) -> &'e UnicharsetExt {
+        self.langs[lang].us
+    }
 
     /// Page start: the first language to try is the main language.
-    pub fn reset_page(&mut self) { self.most_recent = 0; }
+    pub fn reset_page(&mut self) {
+        self.most_recent = 0;
+    }
 
     /// The language to try first in the next unit
-    pub fn most_recent(&self) -> usize { self.most_recent }
+    pub fn most_recent(&self) -> usize {
+        self.most_recent
+    }
 
     /// Single line (PSM 7 / 13; according to the main language's `tessedit_pageseg_mode`, see `Params::line_options`).
     /// A line counts as a page: the language order starts with the main language.
     pub fn recognize_line<'a>(&mut self, img: impl Into<ImageRef<'a>>) -> Result<MultiLineOutput> {
         let img = img.into();
         let (w, h) = (img.width(), img.height());
-        if w == 0 || h == 0 { return Err(Error::EmptyImage { w, h }); }
-        let lim = self.main_override.as_ref().map_or(Options::default().max_input_pixels, |o| o.1.max_input_pixels);
+        if w == 0 || h == 0 {
+            return Err(Error::EmptyImage { w, h });
+        }
+        let lim = self
+            .main_override
+            .as_ref()
+            .map_or(Options::default().max_input_pixels, |o| {
+                o.1.max_input_pixels
+            });
         if lim > 0 && w.saturating_mul(h) > lim {
-            return Err(Error::ImageTooLarge { w, h, reason: format!("{} pixels > max_input_pixels {lim}", w * h) });
+            return Err(Error::ImageTooLarge {
+                w,
+                h,
+                reason: format!("{} pixels > max_input_pixels {lim}", w * h),
+            });
         }
         if w > i16::MAX as usize || h > i16::MAX as usize {
-            return Err(Error::ImageTooLarge { w, h, reason: "size > 32767 for crop".into() });
+            return Err(Error::ImageTooLarge {
+                w,
+                h,
+                reason: "size > 32767 for crop".into(),
+            });
         }
         self.reset_page();
         let psm = self.lang_psm(0);
         // Tesseract does the layout with the main language (Devanagari split etc., the largest of all languages)
-        let lp = crate::page::lparams::LayoutParams::from_langs(self.langs[0].params, self.langs[1..].iter().map(|l| l.params));
+        let lp = crate::page::lparams::LayoutParams::from_langs(
+            self.langs[0].params,
+            self.langs[1..].iter().map(|l| l.params),
+        );
         let units = if psm == 13 || psm == 8 {
             // Single word (make_single_word): all blobs; only languages whose PSM is NOT 8/13 use its box.
             let planes = img.planes();
             let refs: Vec<&crate::preprocess::Gray> = planes.iter().map(|p| p.as_ref()).collect();
-            vec![crate::page::recog::LineUnit { crop: crate::layout::single_word_box_lp(&refs, psm, &lp), blanks: 0, bol: true }]
+            vec![crate::page::recog::LineUnit {
+                crop: crate::layout::single_word_box_lp(&refs, psm, &lp),
+                blanks: 0,
+                bol: true,
+            }]
         } else {
             crate::page::recog::line_units(img, 7, &lp)
         };
@@ -420,9 +567,17 @@ impl<'e> MultiSession<'e> {
     /// the word's box after GetRectImage (baseline expansion + `kImagePadding`, cropped to the image;
     /// in the source image). If a language's own `tessedit_pageseg_mode` is 8 or 13, that language recognizes the whole image
     /// (LSTMRecognizeWord). The page code passes the units to this in reading order.
-    pub fn recognize_unit(&mut self, img: ImageRef<'_>, crop: (usize, usize, usize, usize)) -> Result<UnitOutput> {
+    pub fn recognize_unit(
+        &mut self,
+        img: ImageRef<'_>,
+        crop: (usize, usize, usize, usize),
+    ) -> Result<UnitOutput> {
         let n = self.langs.len();
-        let mut imgs = UnitImages { img, crop, tight: None };
+        let mut imgs = UnitImages {
+            img,
+            crop,
+            tight: None,
+        };
         let mut parts: Vec<Option<LinePart>> = vec![None; n];
         let mru = self.most_recent;
         let mut best: Vec<LangWord> = vec![];
@@ -432,33 +587,56 @@ impl<'e> MultiSession<'e> {
         if !words_acceptable(&best) {
             if mru != 0 {
                 let nw = self.lang_words(0, &mut imgs, &mut parts)?;
-                if self.retry_with_language(0, nw, &mut best) > 0 { best_lang = 0; }
+                if self.retry_with_language(0, nw, &mut best) > 0 {
+                    best_lang = 0;
+                }
             }
             for i in 1..n {
-                if words_acceptable(&best) { break; }
+                if words_acceptable(&best) {
+                    break;
+                }
                 if mru != i {
                     let nw = self.lang_words(i, &mut imgs, &mut parts)?;
-                    if self.retry_with_language(i, nw, &mut best) > 0 { best_lang = i; }
+                    if self.retry_with_language(i, nw, &mut best) > 0 {
+                        best_lang = i;
+                    }
                 }
             }
         }
         self.most_recent = best_lang;
-        Ok(UnitOutput { crop, words: best, parts, next_lang: best_lang, blanks: 1, bol: false })
+        Ok(UnitOutput {
+            crop,
+            words: best,
+            parts,
+            next_lang: best_lang,
+            blanks: 1,
+            bol: false,
+        })
     }
 
     /// Recognizes several units; each in turn is identical to [`Self::recognize_unit`]. With a single language
     /// (units independent) the units are forwarded together ([`Session::recognize_batch`]); with several languages
     /// they go in order because `most_recently_used_` is carried from unit to unit.
-    pub fn recognize_units(&mut self, items: &[(ImageRef<'_>, (usize, usize, usize, usize))]) -> Vec<Result<UnitOutput>> {
+    pub fn recognize_units(
+        &mut self,
+        items: &[(ImageRef<'_>, (usize, usize, usize, usize))],
+    ) -> Vec<Result<UnitOutput>> {
         if self.langs.len() != 1 {
-            return items.iter().map(|&(img, c)| self.recognize_unit(img, c)).collect();
+            return items
+                .iter()
+                .map(|&(img, c)| self.recognize_unit(img, c))
+                .collect();
         }
         let opt = self.lang_opt(0);
         let psm = self.lang_psm(0);
         // the same unit image selection as lang_words
-        let whole = |img: &ImageRef<'_>, c: (usize, usize, usize, usize)| psm == 8 || psm == 13 || c == (0, 0, img.width(), img.height());
-        let owned: Vec<Option<crate::netinput::Pix>> =
-            items.iter().map(|&(img, c)| (!whole(&img, c)).then(|| img.crop_pix(c.0, c.1, c.2, c.3))).collect();
+        let whole = |img: &ImageRef<'_>, c: (usize, usize, usize, usize)| {
+            psm == 8 || psm == 13 || c == (0, 0, img.width(), img.height())
+        };
+        let owned: Vec<Option<crate::netinput::Pix>> = items
+            .iter()
+            .map(|&(img, c)| (!whole(&img, c)).then(|| img.crop_pix(c.0, c.1, c.2, c.3)))
+            .collect();
         let mut crops = Vec::with_capacity(items.len());
         let mut refs = Vec::with_capacity(items.len());
         for (&(img, c), o) in items.iter().zip(&owned) {
@@ -481,7 +659,14 @@ impl<'e> MultiSession<'e> {
                 // single language: the selection in recognize_unit is with the main language only (mru = 0)
                 let mut best = vec![];
                 self.retry_with_language(0, nw, &mut best);
-                UnitOutput { crop: item_crop, words: best, parts, next_lang: 0, blanks: 1, bol: false }
+                UnitOutput {
+                    crop: item_crop,
+                    words: best,
+                    parts,
+                    next_lang: 0,
+                    blanks: 1,
+                    bol: false,
+                }
             }));
         }
         self.most_recent = 0;
@@ -489,13 +674,28 @@ impl<'e> MultiSession<'e> {
     }
 
     /// RetryWithLanguage: SelectBestWords with language `lang`'s parameters
-    fn retry_with_language(&self, lang: usize, new: Vec<LangWord>, best: &mut Vec<LangWord>) -> i32 {
+    fn retry_with_language(
+        &self,
+        lang: usize,
+        new: Vec<LangWord>,
+        best: &mut Vec<LangWord>,
+    ) -> i32 {
         let p = self.langs[lang].params;
-        select_best_words(p.double("classify_max_rating_ratio"), p.double("classify_max_certainty_margin"), new, best)
+        select_best_words(
+            p.double("classify_max_rating_ratio"),
+            p.double("classify_max_certainty_margin"),
+            new,
+            best,
+        )
     }
 
     /// LSTMRecognizeWord + SearchWords: recognizes the unit with language `lang` and converts it to a WERD_RES list.
-    fn lang_words(&mut self, lang: usize, imgs: &mut UnitImages<'_>, parts: &mut [Option<LinePart>]) -> Result<Vec<LangWord>> {
+    fn lang_words(
+        &mut self,
+        lang: usize,
+        imgs: &mut UnitImages<'_>,
+        parts: &mut [Option<LinePart>],
+    ) -> Result<Vec<LangWord>> {
         let opt = self.lang_opt(lang);
         let psm = self.lang_psm(lang);
         let (w, h) = (imgs.img.width(), imgs.img.height());
@@ -504,7 +704,9 @@ impl<'e> MultiSession<'e> {
         } else {
             let c = imgs.crop;
             let img = imgs.img;
-            let p = imgs.tight.get_or_insert_with(|| img.crop_pix(c.0, c.1, c.2, c.3));
+            let p = imgs
+                .tight
+                .get_or_insert_with(|| img.crop_pix(c.0, c.1, c.2, c.3));
             (c, ImageRef::from(&*p))
         };
         let r = self.sessions[lang].recognize_line_raw(unit_img, &opt);
@@ -512,13 +714,21 @@ impl<'e> MultiSession<'e> {
     }
 
     /// The post-recognition part of [`Self::lang_words`]: a WERD_RES list from the line result.
-    fn lang_words_from(&self, lang: usize, crop: (usize, usize, usize, usize), r: Result<crate::engine::LineOutput>, parts: &mut [Option<LinePart>]) -> Result<Vec<LangWord>> {
+    fn lang_words_from(
+        &self,
+        lang: usize,
+        crop: (usize, usize, usize, usize),
+        r: Result<crate::engine::LineOutput>,
+        parts: &mut [Option<LinePart>],
+    ) -> Result<Vec<LangWord>> {
         let r = match r {
             Ok(r) => r,
             Err(Error::ImageTooSmall { .. }) => return Ok(vec![fake_word(lang, crop)]),
             Err(e) => return Err(e),
         };
-        let Some(mut part) = r.parts.into_iter().next() else { return Ok(vec![fake_word(lang, crop)]) };
+        let Some(mut part) = r.parts.into_iter().next() else {
+            return Ok(vec![fake_word(lang, crop)]);
+        };
         part.crop = crop;
         let words = self.to_lang_words(lang, &part);
         parts[lang] = Some(part);
@@ -534,13 +744,21 @@ impl<'e> MultiSession<'e> {
         let m = &l.engine.model;
         let (cx, ch) = (part.crop.0, part.crop.3);
         // PrepareLSTMInputs: im_factor = target height / input height; scale_factor = min_width / im_factor
-        let th = if m.input_height() == 0 { ch.min(48) } else { m.input_height() };
+        let th = if m.input_height() == 0 {
+            ch.min(48)
+        } else {
+            m.input_height()
+        };
         let im_factor = th as f32 / ch as f32;
         let sf = m.x_scale_factor() as f32 / im_factor;
         let raw = &part.raw;
         let (ids, cb) = (&raw.unichar_ids, &raw.character_boundaries);
         let dict = m.dict.as_ref();
-        let stopper = if dict.is_some() { StopperParams::default() } else { l.params.stopper() };
+        let stopper = if dict.is_some() {
+            StopperParams::default()
+        } else {
+            l.params.stopper()
+        };
         let mut out = Vec::with_capacity(raw.words.len());
         let mut ws = 0usize;
         for w in &raw.words {
@@ -558,10 +776,29 @@ impl<'e> MultiSession<'e> {
                 }
             }
             let certainty = w.scaled_certainty();
-            let accepted = acceptable_result(dict, &m.unicharset, l.us, &w.unichar_ids, certainty, &stopper);
-            out.push(LangWord { lang, word: w.clone(), left, right, blobs, rating: w.rating(), certainty, accepted, failed: false });
+            let accepted = acceptable_result(
+                dict,
+                &m.unicharset,
+                l.us,
+                &w.unichar_ids,
+                certainty,
+                &stopper,
+            );
+            out.push(LangWord {
+                lang,
+                word: w.clone(),
+                left,
+                right,
+                blobs,
+                rating: w.rating(),
+                certainty,
+                accepted,
+                failed: false,
+            });
             ws = we;
-            if ws < ids.len() && ids[ws] == crate::beam::UNICHAR_SPACE { ws += 1; }
+            if ws < ids.len() && ids[ws] == crate::beam::UNICHAR_SPACE {
+                ws += 1;
+            }
         }
         out
     }
@@ -576,7 +813,9 @@ struct UnitImages<'a> {
 
 /// The box of the PSM 13 single word used by the languages whose PSM is not 8/13 (LSTMRecognizeWord's baseline
 /// expansion + GetRectImage padding); see [`crate::layout::raw_line_word_box`] (bit-exact with Tesseract).
-pub fn raw_line_word_box(img: ImageRef<'_>) -> (usize, usize, usize, usize) { single_word_box(img, 13) }
+pub fn raw_line_word_box(img: ImageRef<'_>) -> (usize, usize, usize, usize) {
+    single_word_box(img, 13)
+}
 
 /// PSM 8 / 13 single word box (`psm`: the main language's page segmentation mode); see [`crate::layout::single_word_box`].
 pub fn single_word_box(img: ImageRef<'_>, psm: i32) -> (usize, usize, usize, usize) {
@@ -602,18 +841,32 @@ fn fake_word(lang: usize, crop: (usize, usize, usize, usize)) -> LangWord {
         segmented_timesteps: vec![],
         timesteps: vec![],
     };
-    LangWord { lang, word, left: crop.0 as i32, right: (crop.0 + crop.2) as i32, blobs: vec![], rating: 10.0, certainty: -1.0, accepted: false, failed: true }
+    LangWord {
+        lang,
+        word,
+        left: crop.0 as i32,
+        right: (crop.0 + crop.2) as i32,
+        blobs: vec![],
+        rating: 10.0,
+        certainty: -1.0,
+        accepted: false,
+        failed: true,
+    }
 }
 
 /// control.cpp WordsAcceptable
-pub fn words_acceptable(words: &[LangWord]) -> bool { words.iter().all(|w| !w.failed && w.accepted) }
+pub fn words_acceptable(words: &[LangWord]) -> bool {
+    words.iter().all(|w| !w.failed && w.accepted)
+}
 
 /// control.cpp WordGap
 fn word_gap(words: &[LangWord], index: usize) -> (i32, i32) {
     let (mut right, mut next_left) = (-i32::MAX, i32::MAX);
     if index < words.len() {
         right = words[index].right;
-        if index + 1 < words.len() { next_left = words[index + 1].left; }
+        if index + 1 < words.len() {
+            next_left = words[index + 1].left;
+        }
     }
     (right, next_left)
 }
@@ -628,14 +881,21 @@ fn evaluate_word_span(words: &[LangWord], first: usize, end: usize) -> (f32, f32
     for w in words.iter().take(end).skip(first) {
         rating += w.rating;
         certainty = certainty.min(w.certainty);
-        if !valid_word_permuter(w.word.permuter, false) { valid = false; }
+        if !valid_word_permuter(w.word.permuter, false) {
+            valid = false;
+        }
     }
     (rating, certainty, bad, valid)
 }
 
 /// control.cpp SelectBestWords. All `new` words are consumed; returns: the number of new words used -
 /// the number of old words kept.
-pub fn select_best_words(rating_ratio: f64, certainty_margin: f64, new: Vec<LangWord>, best: &mut Vec<LangWord>) -> i32 {
+pub fn select_best_words(
+    rating_ratio: f64,
+    certainty_margin: f64,
+    new: Vec<LangWord>,
+    best: &mut Vec<LangWord>,
+) -> i32 {
     let old = std::mem::take(best);
     let (nb, nn) = (old.len(), new.len());
     let mut out = vec![];
@@ -646,8 +906,14 @@ pub fn select_best_words(rating_ratio: f64, certainty_margin: f64, new: Vec<Lang
         while b < nb || n < nn {
             let (b_right, next_b_left) = word_gap(&old, b);
             let (n_right, next_n_left) = word_gap(&new, n);
-            if b_right.max(n_right) < next_b_left.min(next_n_left) { break; }
-            if (b_right < n_right && b < nb) || n == nn { b += 1; } else { n += 1; }
+            if b_right.max(n_right) < next_b_left.min(next_n_left) {
+                break;
+            }
+            if (b_right < n_right && b < nb) || n == nn {
+                b += 1;
+            } else {
+                n += 1;
+            }
         }
         let end_b = if b < nb { b + 1 } else { b };
         let end_n = if n < nn { n + 1 } else { n };
@@ -656,7 +922,10 @@ pub fn select_best_words(rating_ratio: f64, certainty_margin: f64, new: Vec<Lang
         if !n_bad
             && (b_bad
                 || (n_cert > b_cert && n_rating < b_rating)
-                || (!b_valid && n_valid && (n_rating as f64) < b_rating as f64 * rating_ratio && n_cert as f64 > b_cert as f64 - certainty_margin))
+                || (!b_valid
+                    && n_valid
+                    && (n_rating as f64) < b_rating as f64 * rating_ratio
+                    && n_cert as f64 > b_cert as f64 - certainty_margin))
         {
             out.extend(new[start_n..end_n.min(nn)].iter().cloned());
             num_new += (end_n - start_n) as i32;
@@ -678,17 +947,32 @@ mod tests {
     fn lw(left: i32, right: i32, rating: f32, cert: f32, perm: u8) -> LangWord {
         let mut w = fake_word(0, (0, 0, 0, 0));
         w.word.permuter = perm;
-        LangWord { left, right, rating, certainty: cert, failed: false, accepted: false, ..w }
+        LangWord {
+            left,
+            right,
+            rating,
+            certainty: cert,
+            failed: false,
+            accepted: false,
+            ..w
+        }
     }
 
     /// With Homebrew eng+tur (skipped if absent): Tesseract CLI `-l eng+tur --psm 7` output.
     #[test]
     fn eng_tur_line() {
         let td = Path::new("/opt/homebrew/share/tessdata");
-        let Some(img) = crate::testutil::ref_path("corpus/tur003.png") else { return };
-        if !td.join("tur.traineddata").is_file() || !img.is_file() { return; }
+        let Some(img) = crate::testutil::ref_path("corpus/tur003.png") else {
+            return;
+        };
+        if !td.join("tur.traineddata").is_file() || !img.is_file() {
+            return;
+        }
         let mut m = MultiEngine::load(td, "eng+tur", &[], &[]).unwrap();
-        assert_eq!(m.langs.iter().map(|l| l.code.as_str()).collect::<Vec<_>>(), ["eng", "tur"]);
+        assert_eq!(
+            m.langs.iter().map(|l| l.code.as_str()).collect::<Vec<_>>(),
+            ["eng", "tur"]
+        );
         m.set_page_seg_mode(7);
         let pix = crate::Pix::open(img.to_str().unwrap()).unwrap();
         let mut s = m.session();
@@ -697,9 +981,21 @@ mod tests {
         assert!(r.words.iter().all(|w| w.lang == 1));
         assert_eq!(format!("{:.6}", r.words[1].word.confidence()), "66.755737");
         // tessedit_load_sublangs + exclusion with ~
-        let m = MultiEngine::load(td, "eng+~tur", &[], &[("tessedit_load_sublangs".into(), "tur".into())]).unwrap();
+        let m = MultiEngine::load(
+            td,
+            "eng+~tur",
+            &[],
+            &[("tessedit_load_sublangs".into(), "tur".into())],
+        )
+        .unwrap();
         assert_eq!(m.langs.len(), 1);
-        let m = MultiEngine::load(td, "eng", &[], &[("tessedit_load_sublangs".into(), "tur".into())]).unwrap();
+        let m = MultiEngine::load(
+            td,
+            "eng",
+            &[],
+            &[("tessedit_load_sublangs".into(), "tur".into())],
+        )
+        .unwrap();
         assert_eq!(m.langs.len(), 2);
         assert!(MultiEngine::load(td, "missing_lang", &[], &[]).is_err());
     }
@@ -719,10 +1015,20 @@ mod tests {
     fn best_word_selection() {
         // empty best: all new words are taken
         let mut best = vec![];
-        let r = select_best_words(1.5, 5.5, vec![lw(0, 10, 1.0, -1.0, 2), lw(20, 30, 1.0, -1.0, 2)], &mut best);
+        let r = select_best_words(
+            1.5,
+            5.5,
+            vec![lw(0, 10, 1.0, -1.0, 2), lw(20, 30, 1.0, -1.0, 2)],
+            &mut best,
+        );
         assert_eq!((r, best.len()), (2, 2));
         // new: the second word is better (both certainty and rating), the first is worse
-        let r = select_best_words(1.5, 5.5, vec![lw(0, 10, 2.0, -2.0, 2), lw(21, 30, 0.5, -0.5, 2)], &mut best);
+        let r = select_best_words(
+            1.5,
+            5.5,
+            vec![lw(0, 10, 2.0, -2.0, 2), lw(21, 30, 0.5, -0.5, 2)],
+            &mut best,
+        );
         assert_eq!(r, 0);
         assert_eq!(best[1].rating, 0.5);
         assert_eq!(best[0].rating, 1.0);

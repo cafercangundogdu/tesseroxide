@@ -28,7 +28,11 @@ fn main() {
     }
     for f in &args {
         let bytes = std::fs::read(f).expect("read");
-        let name = std::path::Path::new(f).file_name().unwrap().to_string_lossy().into_owned();
+        let name = std::path::Path::new(f)
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+            .into_owned();
         let mut times = Vec::new();
         let mut last = None;
         for _ in 0..n {
@@ -45,8 +49,13 @@ fn main() {
             }
         };
         let (mn, md) = stats(times);
-        let ph = img.values().iter().fold(0xcbf2_9ce4_8422_2325u64, |h, &v| (h ^ v as u64).wrapping_mul(0x100_0000_01b3));
-        println!("{name:32} {:5}x{:5}x{:2} {ph:016x} decode min {mn:8.2} med {md:8.2} ms", img.w, img.h, img.depth);
+        let ph = img.values().iter().fold(0xcbf2_9ce4_8422_2325u64, |h, &v| {
+            (h ^ v as u64).wrapping_mul(0x100_0000_01b3)
+        });
+        println!(
+            "{name:32} {:5}x{:5}x{:2} {ph:016x} decode min {mn:8.2} med {md:8.2} ms",
+            img.w, img.h, img.depth
+        );
         if let Some(q) = enc.filter(|_| img.depth == 8 || img.depth == 32) {
             let mut times = Vec::new();
             let (mut len, mut hash) = (0, 0u64);
@@ -55,7 +64,9 @@ fn main() {
                 let (d, _) = tesseroxide::render::bench_jpeg_encode(&img, q);
                 times.push(t.elapsed().as_secs_f64() * 1e3);
                 len = d.len();
-                hash = d.iter().fold(0xcbf2_9ce4_8422_2325u64, |h, &b| (h ^ b as u64).wrapping_mul(0x100_0000_01b3));
+                hash = d.iter().fold(0xcbf2_9ce4_8422_2325u64, |h, &b| {
+                    (h ^ b as u64).wrapping_mul(0x100_0000_01b3)
+                });
             }
             let (mn, md) = stats(times);
             println!("{name:32} encode q{q} {len:9} B {hash:016x} min {mn:8.2} med {md:8.2} ms");

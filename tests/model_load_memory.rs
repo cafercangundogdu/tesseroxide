@@ -12,7 +12,9 @@ fn eng() -> Option<Vec<u8>> {
     match system_tessdata("eng") {
         Some(p) => Some(std::fs::read(p).unwrap()),
         None => {
-            eprintln!("[skipped] model_load_memory: no eng.traineddata on the system (set TESSDATA_PREFIX)");
+            eprintln!(
+                "[skipped] model_load_memory: no eng.traineddata on the system (set TESSDATA_PREFIX)"
+            );
             None
         }
     }
@@ -47,8 +49,19 @@ fn memory_model_without_lstm_component() {
         return;
     }
     assert_eq!(e, [legacy, "Failed loading language 'eng'"]);
-    let e = errors("eng", &nolstm, &[("tessedit_ocr_engine_mode".into(), "1".into())]);
-    assert_eq!(e, ["Error: LSTM requested, but not present!! Loading tesseract.", legacy, "Failed loading language 'eng'"]);
+    let e = errors(
+        "eng",
+        &nolstm,
+        &[("tessedit_ocr_engine_mode".into(), "1".into())],
+    );
+    assert_eq!(
+        e,
+        [
+            "Error: LSTM requested, but not present!! Loading tesseract.",
+            legacy,
+            "Failed loading language 'eng'"
+        ]
+    );
 }
 
 #[test]
@@ -65,7 +78,13 @@ fn memory_model_rejected_lstm() {
     if e.is_empty() {
         return;
     }
-    assert_eq!(e, ["Error: Failed to load the LSTM model from eng/eng.traineddata", "Failed loading language 'eng'"]);
+    assert_eq!(
+        e,
+        [
+            "Error: Failed to load the LSTM model from eng/eng.traineddata",
+            "Failed loading language 'eng'"
+        ]
+    );
 }
 
 #[test]

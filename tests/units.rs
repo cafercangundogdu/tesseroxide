@@ -9,7 +9,10 @@ use tesseroxide::reader::Reader;
 fn trand_array_matches_tesseract() {
     let mut r = TRand::new(0);
     let got: Vec<i32> = (0..5).map(|_| r.int_rand()).collect();
-    assert_eq!(got, [167951807, 218396424, 1299921937, 861605236, 823830125]);
+    assert_eq!(
+        got,
+        [167951807, 218396424, 1299921937, 861605236, 823830125]
+    );
     // SignedRand(double): the C++ output with %.17g
     assert_eq!(r.signed_rand(0.5), 0.060_859_633_405_161_87);
     assert_eq!(r.signed_rand(1.0), -0.841_779_299_006_694_6);
@@ -45,7 +48,11 @@ fn tanh_logistic_properties() {
     let mut x = -20.0f32;
     while x < 20.0 {
         let t = act::tanh(x);
-        assert_eq!(t.to_bits(), (-act::tanh(-x)).to_bits(), "tanh must be an odd function: {x}");
+        assert_eq!(
+            t.to_bits(),
+            (-act::tanh(-x)).to_bits(),
+            "tanh must be an odd function: {x}"
+        );
         assert!(t >= prev, "tanh must be monotonic: {x}");
         assert!((-1.0..=1.0).contains(&t));
         let l = act::logistic(x);
@@ -62,14 +69,24 @@ fn tanh_logistic_properties() {
 #[test]
 fn vector_activation_matches_scalar() {
     // tanh_slice / logistic_slice (including the SIMD paths) must be bit-exact with the scalar version.
-    let v0: Vec<f32> = (0..4099).map(|i| ((i * 7919) % 4000) as f32 / 100.0 - 20.0).collect();
+    let v0: Vec<f32> = (0..4099)
+        .map(|i| ((i * 7919) % 4000) as f32 / 100.0 - 20.0)
+        .collect();
     let mut t = v0.clone();
     act::tanh_slice(&mut t);
     let mut l = v0.clone();
     act::logistic_slice(&mut l);
     for (i, &x) in v0.iter().enumerate() {
-        assert_eq!(t[i].to_bits(), act::tanh(x).to_bits(), "tanh_slice[{i}] x={x}");
-        assert_eq!(l[i].to_bits(), act::logistic(x).to_bits(), "logistic_slice[{i}] x={x}");
+        assert_eq!(
+            t[i].to_bits(),
+            act::tanh(x).to_bits(),
+            "tanh_slice[{i}] x={x}"
+        );
+        assert_eq!(
+            l[i].to_bits(),
+            act::logistic(x).to_bits(),
+            "logistic_slice[{i}] x={x}"
+        );
     }
 }
 
@@ -154,7 +171,11 @@ fn fuzz_minimizations_regression() {
     let rd = |n: &str| std::fs::read(dir.join(n)).unwrap();
     for n in ["dawg-1.bin", "dawg-2.bin"] {
         let d = rd(n);
-        assert!(tesseroxide::dict::SquishedDawg::load(&d[5..], tesseroxide::dict::DawgType::Word, 1).is_err(), "{n}");
+        assert!(
+            tesseroxide::dict::SquishedDawg::load(&d[5..], tesseroxide::dict::DawgType::Word, 1)
+                .is_err(),
+            "{n}"
+        );
     }
     for n in ["png-3.bin", "png-4.bin"] {
         assert!(tesseroxide::Pix::decode_png(&rd(n)).is_err(), "{n}");

@@ -34,13 +34,21 @@ pub(crate) enum Status {
 
 // table entry: op | bits << 8 | val << 16 (zlib `code`)
 #[inline(always)]
-fn e_op(e: u32) -> u32 { e & 0xff }
+fn e_op(e: u32) -> u32 {
+    e & 0xff
+}
 #[inline(always)]
-fn e_bits(e: u32) -> u32 { (e >> 8) & 0xff }
+fn e_bits(e: u32) -> u32 {
+    (e >> 8) & 0xff
+}
 #[inline(always)]
-fn e_val(e: u32) -> u32 { e >> 16 }
+fn e_val(e: u32) -> u32 {
+    e >> 16
+}
 #[inline(always)]
-fn ent(op: u32, bits: u32, val: u32) -> u32 { op | bits << 8 | val << 16 }
+fn ent(op: u32, bits: u32, val: u32) -> u32 {
+    op | bits << 8 | val << 16
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum CodeType {
@@ -50,16 +58,31 @@ enum CodeType {
 }
 
 const MAXBITS: usize = 15;
-const LBASE: [u16; 31] = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258, 0, 0];
-const LEXT: [u16; 31] = [16, 16, 16, 16, 16, 16, 16, 16, 17, 17, 17, 17, 18, 18, 18, 18, 19, 19, 19, 19, 20, 20, 20, 20, 21, 21, 21, 21, 16, 199, 202];
-const DBASE: [u16; 32] = [
-    1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577, 0, 0,
+const LBASE: [u16; 31] = [
+    3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131,
+    163, 195, 227, 258, 0, 0,
 ];
-const DEXT: [u16; 32] = [16, 16, 16, 16, 17, 17, 18, 18, 19, 19, 20, 20, 21, 21, 22, 22, 23, 23, 24, 24, 25, 25, 26, 26, 27, 27, 28, 28, 29, 29, 64, 64];
+const LEXT: [u16; 31] = [
+    16, 16, 16, 16, 16, 16, 16, 16, 17, 17, 17, 17, 18, 18, 18, 18, 19, 19, 19, 19, 20, 20, 20, 20,
+    21, 21, 21, 21, 16, 199, 202,
+];
+const DBASE: [u16; 32] = [
+    1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537,
+    2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577, 0, 0,
+];
+const DEXT: [u16; 32] = [
+    16, 16, 16, 16, 17, 17, 18, 18, 19, 19, 20, 20, 21, 21, 22, 22, 23, 23, 24, 24, 25, 25, 26, 26,
+    27, 27, 28, 28, 29, 29, 64, 64,
+];
 
 /// zlib `inflate_table`: builds `table` (root `*bits` bits, sub-tables after it) for `lens`. `Err` = over-subscribed
 /// or incomplete set (an incomplete set is allowed only for a single one-bit code of a LENS/DISTS table).
-fn inflate_table(ty: CodeType, lens: &[u16], table: &mut Vec<u32>, bits: &mut u32) -> Result<(), ()> {
+fn inflate_table(
+    ty: CodeType,
+    lens: &[u16],
+    table: &mut Vec<u32>,
+    bits: &mut u32,
+) -> Result<(), ()> {
     let mut count = [0u16; MAXBITS + 1];
     for &l in lens {
         count[l as usize] += 1;
@@ -129,7 +152,11 @@ fn inflate_table(ty: CodeType, lens: &[u16], table: &mut Vec<u32>, bits: &mut u3
         let here = if w + 1 < mtch {
             ent(0, len - drop, w)
         } else if w >= mtch {
-            ent(extra[(w - mtch) as usize] as u32, len - drop, base[(w - mtch) as usize] as u32)
+            ent(
+                extra[(w - mtch) as usize] as u32,
+                len - drop,
+                base[(w - mtch) as usize] as u32,
+            )
         } else {
             ent(32 + 64, len - drop, 0) // end of block
         };
@@ -261,7 +288,13 @@ enum Mode {
 /// Inflates the zlib stream `src` into `out` (zlib `inflate` with `windowBits` 15 and adler32 checking, run until
 /// it would return). Returns the status and the number of bytes written.
 pub(crate) fn inflate_zlib(src: &[u8], out: &mut [u8]) -> (Status, usize) {
-    let mut st = State { src, pos: 0, hold: 0, bits: 0, op: 0 };
+    let mut st = State {
+        src,
+        pos: 0,
+        hold: 0,
+        bits: 0,
+        op: 0,
+    };
     let r = st.run(out);
     (r, st.op)
 }
@@ -309,7 +342,9 @@ impl State<'_> {
         v
     }
     #[inline(always)]
-    fn peek(&self, n: u32) -> u32 { (self.hold & ((1u64 << n) - 1)) as u32 }
+    fn peek(&self, n: u32) -> u32 {
+        (self.hold & ((1u64 << n) - 1)) as u32
+    }
     #[inline(always)]
     fn drop_bits(&mut self, n: u32) {
         self.hold >>= n;
@@ -332,7 +367,8 @@ impl State<'_> {
         if e_op(here) != 0 && e_op(here) & 0xf0 == 0 {
             let last = here;
             loop {
-                here = table[(e_val(last) + (self.peek(e_bits(last) + e_op(last)) >> e_bits(last))) as usize];
+                here = table[(e_val(last) + (self.peek(e_bits(last) + e_op(last)) >> e_bits(last)))
+                    as usize];
                 if e_bits(last) + e_bits(here) <= self.bits {
                     break;
                 }
@@ -424,11 +460,14 @@ impl State<'_> {
                 }
                 Mode::Copy => {
                     if length > 0 {
-                        let copy = length.min(self.src.len() - self.pos).min(out.len() - self.op);
+                        let copy = length
+                            .min(self.src.len() - self.pos)
+                            .min(out.len() - self.op);
                         if copy == 0 {
                             break 'leave Leave::Ok;
                         }
-                        out[self.op..self.op + copy].copy_from_slice(&self.src[self.pos..self.pos + copy]);
+                        out[self.op..self.op + copy]
+                            .copy_from_slice(&self.src[self.pos..self.pos + copy]);
                         self.op += copy;
                         self.pos += copy;
                         length -= copy;
@@ -450,7 +489,9 @@ impl State<'_> {
                     mode = Mode::LenLens;
                 }
                 Mode::LenLens => {
-                    const ORDER: [usize; 19] = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
+                    const ORDER: [usize; 19] = [
+                        16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15,
+                    ];
                     while have < ncode {
                         if !self.need(3) {
                             break 'leave Leave::Ok;
@@ -463,7 +504,9 @@ impl State<'_> {
                         have += 1;
                     }
                     codebits = 7;
-                    if inflate_table(CodeType::Codes, &lens[..19], &mut codes, &mut codebits).is_err() {
+                    if inflate_table(CodeType::Codes, &lens[..19], &mut codes, &mut codebits)
+                        .is_err()
+                    {
                         break 'leave Leave::Bad; // "invalid code lengths set"
                     }
                     have = 0;
@@ -526,11 +569,20 @@ impl State<'_> {
                         break 'leave Leave::Bad; // "invalid code -- missing end-of-block"
                     }
                     lenbits = 11;
-                    if inflate_table(CodeType::Lens, &lens[..nlen], &mut dyn_len, &mut lenbits).is_err() {
+                    if inflate_table(CodeType::Lens, &lens[..nlen], &mut dyn_len, &mut lenbits)
+                        .is_err()
+                    {
                         break 'leave Leave::Bad; // "invalid literal/lengths set"
                     }
                     distbits = 8;
-                    if inflate_table(CodeType::Dists, &lens[nlen..nlen + ndist], &mut dyn_dist, &mut distbits).is_err() {
+                    if inflate_table(
+                        CodeType::Dists,
+                        &lens[nlen..nlen + ndist],
+                        &mut dyn_dist,
+                        &mut distbits,
+                    )
+                    .is_err()
+                    {
                         break 'leave Leave::Bad; // "invalid distances set"
                     }
                     fixed = false;
@@ -554,7 +606,9 @@ impl State<'_> {
                             Fast::Bad => break 'leave Leave::Bad,
                         }
                     }
-                    let Some(here) = self.decode(lt, lb) else { break 'leave Leave::Ok };
+                    let Some(here) = self.decode(lt, lb) else {
+                        break 'leave Leave::Ok;
+                    };
                     length = e_val(here) as usize;
                     let op = e_op(here);
                     if op == 0 {
@@ -587,7 +641,9 @@ impl State<'_> {
                     } else {
                         (&dyn_dist[..], distbits)
                     };
-                    let Some(here) = self.decode(dt, db) else { break 'leave Leave::Ok };
+                    let Some(here) = self.decode(dt, db) else {
+                        break 'leave Leave::Ok;
+                    };
                     if e_op(here) & 64 != 0 {
                         break 'leave Leave::Bad; // "invalid distance code"
                     }
@@ -869,15 +925,26 @@ mod tests {
             let data = sample(&mut st, n);
             let level = (case % 11) as u8;
             let z = miniz_oxide::deflate::compress_to_vec_zlib(&data, level);
-            assert_eq!(miniz_oxide::inflate::decompress_to_vec_zlib(&z).unwrap(), data);
+            assert_eq!(
+                miniz_oxide::inflate::decompress_to_vec_zlib(&z).unwrap(),
+                data
+            );
             let mut out = vec![0u8; n];
-            assert_eq!(inflate_zlib(&z, &mut out), (Status::StreamEnd, n), "case {case} level {level}");
+            assert_eq!(
+                inflate_zlib(&z, &mut out),
+                (Status::StreamEnd, n),
+                "case {case} level {level}"
+            );
             assert_eq!(out, data);
             if n > 0 {
                 let k = rnd(&mut st) as usize % n;
                 let mut part = vec![0u8; k];
                 let (s, m) = inflate_zlib(&z, &mut part);
-                assert_eq!((s == Status::DataError, m), (false, k), "case {case} partial");
+                assert_eq!(
+                    (s == Status::DataError, m),
+                    (false, k),
+                    "case {case} partial"
+                );
                 assert_eq!(part, data[..k]);
             }
             // truncated input: no error, just stops
@@ -896,15 +963,21 @@ mod tests {
     #[test]
     #[ignore]
     fn bench_inflate() {
-        let Ok(p) = std::env::var("TESSEROXIDE_INFLATE_BENCH") else { return };
+        let Ok(p) = std::env::var("TESSEROXIDE_INFLATE_BENCH") else {
+            return;
+        };
         let z = std::fs::read(p).unwrap();
         let refd = miniz_oxide::inflate::decompress_to_vec_zlib(&z).unwrap();
         let mut out = vec![0u8; refd.len()];
-        let best = |f: &mut dyn FnMut()| (0..7).map(|_| {
-            let t = std::time::Instant::now();
-            f();
-            t.elapsed().as_secs_f64() * 1e3
-        }).fold(f64::MAX, f64::min);
+        let best = |f: &mut dyn FnMut()| {
+            (0..7)
+                .map(|_| {
+                    let t = std::time::Instant::now();
+                    f();
+                    t.elapsed().as_secs_f64() * 1e3
+                })
+                .fold(f64::MAX, f64::min)
+        };
         let ours = best(&mut || assert_eq!(inflate_zlib(&z, &mut out).0, Status::StreamEnd));
         assert_eq!(out, refd);
         let mz = best(&mut || {
@@ -917,7 +990,10 @@ mod tests {
         let ad = best(&mut || {
             std::hint::black_box(adler32(&refd));
         });
-        eprintln!("{} MB: ours {ours:.2} ms, miniz_oxide {mz:.2} ms, adler32 {ad:.2} ms", refd.len() / 1_000_000);
+        eprintln!(
+            "{} MB: ours {ours:.2} ms, miniz_oxide {mz:.2} ms, adler32 {ad:.2} ms",
+            refd.len() / 1_000_000
+        );
     }
 
     #[test]
@@ -930,10 +1006,17 @@ mod tests {
         assert_eq!(inflate_zlib(&bad, &mut out).0, Status::DataError);
         // header check, method, window size, preset dictionary
         for h in [[0x78u8, 0x9d], [0x79, 0x9c], [0x88, 0x98], [0x78, 0xbb]] {
-            assert_eq!(inflate_zlib(&[h[0], h[1], 0, 0, 0, 0], &mut out).0, Status::DataError, "{h:?}");
+            assert_eq!(
+                inflate_zlib(&[h[0], h[1], 0, 0, 0, 0], &mut out).0,
+                Status::DataError,
+                "{h:?}"
+            );
         }
         // block type 3
-        assert_eq!(inflate_zlib(&[0x78, 0x9c, 0x07], &mut out).0, Status::DataError);
+        assert_eq!(
+            inflate_zlib(&[0x78, 0x9c, 0x07], &mut out).0,
+            Status::DataError
+        );
         assert_eq!(adler32(b"Wikipedia"), 0x11E6_0398);
     }
 }

@@ -34,7 +34,9 @@ const ST_FILE_TYPE: u32 = 0x2;
 const ST_HEADER: u32 = 0x4;
 const ST_CODESTREAM: u32 = 0x10;
 
-fn be(d: &[u8], n: usize) -> u32 { d[..n].iter().fold(0u32, |a, &b| (a << 8) | b as u32) }
+fn be(d: &[u8], n: usize) -> u32 {
+    d[..n].iter().fold(0u32, |a, &b| (a << 8) | b as u32)
+}
 
 struct Pclr {
     entries: Vec<u32>,
@@ -104,7 +106,10 @@ impl Jp2 {
                 return Err("invalid box size".into());
             }
             let top = matches!(typ, JP2_JP | JP2_FTYP | JP2_JP2H);
-            let img = matches!(typ, JP2_IHDR | JP2_COLR | JP2_BPCC | JP2_PCLR | JP2_CMAP | JP2_CDEF);
+            let img = matches!(
+                typ,
+                JP2_IHDR | JP2_COLR | JP2_BPCC | JP2_PCLR | JP2_CMAP | JP2_CDEF
+            );
             let dsize = (length - nread) as usize;
             if top || img {
                 if !top && self.state & ST_HEADER == 0 {
@@ -207,7 +212,10 @@ impl Jp2 {
                 return Err("jp2h: inconsistent box size".into());
             }
             let data = &d[nread..length];
-            if matches!(typ, JP2_IHDR | JP2_COLR | JP2_BPCC | JP2_PCLR | JP2_CMAP | JP2_CDEF) {
+            if matches!(
+                typ,
+                JP2_IHDR | JP2_COLR | JP2_BPCC | JP2_PCLR | JP2_CMAP | JP2_CDEF
+            ) {
                 self.read_img_box(typ, data)?;
             }
             if typ == JP2_IHDR {
@@ -299,18 +307,34 @@ impl Jp2 {
                     for &sz in size.iter() {
                         let nb = (sz as usize).div_ceil(8).min(4);
                         if d.len() < p + nb {
-                            self.pclr = Some(Pclr { entries, channel_size: size, channel_sign: sign, nr_entries: ne, nr_channels: npc, cmap: None });
+                            self.pclr = Some(Pclr {
+                                entries,
+                                channel_size: size,
+                                channel_sign: sign,
+                                nr_entries: ne,
+                                nr_channels: npc,
+                                cmap: None,
+                            });
                             return Err("pclr too short".into());
                         }
                         entries.push(be(&d[p..], nb));
                         p += nb;
                     }
                 }
-                self.pclr = Some(Pclr { entries, channel_size: size, channel_sign: sign, nr_entries: ne, nr_channels: npc, cmap: None });
+                self.pclr = Some(Pclr {
+                    entries,
+                    channel_size: size,
+                    channel_sign: sign,
+                    nr_entries: ne,
+                    nr_channels: npc,
+                    cmap: None,
+                });
                 Ok(())
             }
             JP2_CMAP => {
-                let Some(pclr) = self.pclr.as_mut() else { return Err("pclr required before cmap".into()) };
+                let Some(pclr) = self.pclr.as_mut() else {
+                    return Err("pclr required before cmap".into());
+                };
                 if pclr.cmap.is_some() {
                     return Err("only one cmap allowed".into());
                 }
@@ -318,7 +342,11 @@ impl Jp2 {
                 if d.len() < n * 4 {
                     return Err("cmap too short".into());
                 }
-                pclr.cmap = Some((0..n).map(|i| (be(&d[4 * i..], 2) as u16, d[4 * i + 2], d[4 * i + 3])).collect());
+                pclr.cmap = Some(
+                    (0..n)
+                        .map(|i| (be(&d[4 * i..], 2) as u16, d[4 * i + 2], d[4 * i + 3]))
+                        .collect(),
+                );
                 Ok(())
             }
             JP2_CDEF => {
@@ -335,7 +363,17 @@ impl Jp2 {
                 if d.len() < 2 + n * 6 {
                     return Err("cdef too short".into());
                 }
-                self.cdef = Some((0..n).map(|i| (be(&d[2 + 6 * i..], 2) as u16, be(&d[4 + 6 * i..], 2) as u16, be(&d[6 + 6 * i..], 2) as u16)).collect());
+                self.cdef = Some(
+                    (0..n)
+                        .map(|i| {
+                            (
+                                be(&d[2 + 6 * i..], 2) as u16,
+                                be(&d[4 + 6 * i..], 2) as u16,
+                                be(&d[6 + 6 * i..], 2) as u16,
+                            )
+                        })
+                        .collect(),
+                );
                 Ok(())
             }
             _ => Ok(()),
@@ -424,7 +462,10 @@ impl Jp2 {
                 let mut newc: Vec<ImageComp> = Vec::with_capacity(n);
                 for (i, c) in cmap.iter().enumerate() {
                     let old = &comps[c.0 as usize];
-                    let mut nc = ImageComp { data: None, ..old.clone() };
+                    let mut nc = ImageComp {
+                        data: None,
+                        ..old.clone()
+                    };
                     nc.prec = p.channel_size[i] as u32;
                     nc.sgnd = p.channel_sign[i] as u32;
                     let src = old.data.as_ref().unwrap();
@@ -434,7 +475,15 @@ impl Jp2 {
                         src[..max].to_vec()
                     } else {
                         let pcol = c.2 as usize;
-                        src[..max].iter().map(|&k| p.entries.get(k.clamp(0, top_k) as usize * n + pcol).copied().unwrap_or(0) as i32).collect()
+                        src[..max]
+                            .iter()
+                            .map(|&k| {
+                                p.entries
+                                    .get(k.clamp(0, top_k) as usize * n + pcol)
+                                    .copied()
+                                    .unwrap_or(0) as i32
+                            })
+                            .collect()
                     };
                     nc.data = Some(dst);
                     newc.push(nc);

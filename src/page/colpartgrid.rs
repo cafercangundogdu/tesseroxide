@@ -10,7 +10,9 @@
 #![allow(clippy::too_many_arguments)]
 
 use super::bbgrid::{BBGrid, GridSearch, sort_by_box_left};
-use super::blobbox::{BlobNBox, FlowType, Heap, RegionType, BND_ABOVE, BND_BELOW, BND_LEFT, BND_RIGHT};
+use super::blobbox::{
+    BND_ABOVE, BND_BELOW, BND_LEFT, BND_RIGHT, BlobNBox, FlowType, Heap, RegionType,
+};
 use super::colpart::{ColPartition, K_COLUMN_WIDTH_FACTOR, Parts, is_line_type, is_text_type};
 use super::colpartset::{Sets, WidthCb, poly_block_from_box};
 use super::elist::{CLinks, EIt, ListId, NIL};
@@ -36,11 +38,17 @@ pub trait PixCount {
     /// number of black pixels in [x0, x1) x [y0, y1) (inside the image, from the top)
     fn count_rect(&self, x0: i32, y0: i32, x1: i32, y1: i32) -> usize;
     /// `count_rect(..) > 0`
-    fn any_rect(&self, x0: i32, y0: i32, x1: i32, y1: i32) -> bool { self.count_rect(x0, y0, x1, y1) > 0 }
+    fn any_rect(&self, x0: i32, y0: i32, x1: i32, y1: i32) -> bool {
+        self.count_rect(x0, y0, x1, y1) > 0
+    }
 }
 impl PixCount for Bitmap {
-    fn pw(&self) -> i32 { self.w }
-    fn ph(&self) -> i32 { self.h }
+    fn pw(&self) -> i32 {
+        self.w
+    }
+    fn ph(&self) -> i32 {
+        self.h
+    }
     fn count_rect(&self, x0: i32, y0: i32, x1: i32, y1: i32) -> usize {
         let mut n = 0usize;
         for py in y0..y1 {
@@ -83,19 +91,37 @@ impl Drop for PixIntegral {
 }
 impl PixIntegral {
     /// Frees the buffers kept for reuse by this thread's dropped tables.
-    pub fn release_buffers() { let _ = SAT_POOL.try_with(|p| p.borrow_mut().clear()); }
+    pub fn release_buffers() {
+        let _ = SAT_POOL.try_with(|p| p.borrow_mut().clear());
+    }
 
     /// Table over the black pixels' bounding box (found by a scan first: pays off for sparse images).
     pub fn new(b: &Bitmap) -> PixIntegral {
-        let fg = if b.w > 0 && b.h > 0 { super::lept::scan_bounds(b, 0, 0, b.w - 1, b.h - 1) } else { None };
+        let fg = if b.w > 0 && b.h > 0 {
+            super::lept::scan_bounds(b, 0, 0, b.w - 1, b.h - 1)
+        } else {
+            None
+        };
         Self::build(b, fg)
     }
 
     /// [`PixIntegral::new`] for a packed image (the foreground box is unpacked for the build).
     pub fn new_bits(p: &super::pbits::PBits) -> PixIntegral {
-        let fg = if p.w > 0 && p.h > 0 { p.scan_bounds(0, 0, p.w - 1, p.h - 1) } else { None };
+        let fg = if p.w > 0 && p.h > 0 {
+            p.scan_bounds(0, 0, p.w - 1, p.h - 1)
+        } else {
+            None
+        };
         let Some(fg) = fg else {
-            return PixIntegral { w: p.w, h: p.h, ox: 0, oy: 0, bw: 0, bh: 0, sat: vec![0] };
+            return PixIntegral {
+                w: p.w,
+                h: p.h,
+                ox: 0,
+                oy: 0,
+                bw: 0,
+                bh: 0,
+                sat: vec![0],
+            };
         };
         let crop = p.crop_bitmap(&fg);
         let mut r = Self::build(&crop, Some(super::lept::LBox::new(0, 0, fg.w, fg.h)));
@@ -111,7 +137,15 @@ impl PixIntegral {
 
     fn build(b: &Bitmap, fg: Option<super::lept::LBox>) -> PixIntegral {
         let Some(fg) = fg else {
-            return PixIntegral { w: b.w, h: b.h, ox: 0, oy: 0, bw: 0, bh: 0, sat: vec![0] };
+            return PixIntegral {
+                w: b.w,
+                h: b.h,
+                ox: 0,
+                oy: 0,
+                bw: 0,
+                bh: 0,
+                sat: vec![0],
+            };
         };
         let (ox, oy, w, h) = (fg.x as usize, fg.y as usize, fg.w as usize, fg.h as usize);
         let stride = b.w as usize;
@@ -130,7 +164,15 @@ impl PixIntegral {
             }
             _ => Vec::with_capacity(n),
         };
-        let me = |sat| PixIntegral { w: b.w, h: b.h, ox: fg.x, oy: fg.y, bw: fg.w, bh: fg.h, sat };
+        let me = |sat| PixIntegral {
+            w: b.w,
+            h: b.h,
+            ox: fg.x,
+            oy: fg.y,
+            bw: fg.w,
+            bh: fg.h,
+            sat,
+        };
         let s = w + 1;
         sat.extend(std::iter::repeat_n(0u32, s));
         if super::par::threads() <= 1 || h < 256 {
@@ -186,7 +228,8 @@ impl PixIntegral {
                     // SAFETY: the [c0, c1) range of rows y and y+1; see above
                     unsafe {
                         let prev = std::slice::from_raw_parts(base.0.add(y * s + c0), c1 - c0);
-                        let cur = std::slice::from_raw_parts_mut(base.0.add((y + 1) * s + c0), c1 - c0);
+                        let cur =
+                            std::slice::from_raw_parts_mut(base.0.add((y + 1) * s + c0), c1 - c0);
                         for (o, &p) in cur.iter_mut().zip(prev) {
                             *o += p;
                         }
@@ -198,8 +241,12 @@ impl PixIntegral {
     }
 }
 impl PixCount for PixIntegral {
-    fn pw(&self) -> i32 { self.w }
-    fn ph(&self) -> i32 { self.h }
+    fn pw(&self) -> i32 {
+        self.w
+    }
+    fn ph(&self) -> i32 {
+        self.h
+    }
     fn count_rect(&self, x0: i32, y0: i32, x1: i32, y1: i32) -> usize {
         // clip to the table's box (all black pixels are inside it)
         let cx = |x: i32| (x - self.ox).clamp(0, self.bw) as usize;
@@ -209,12 +256,19 @@ impl PixCount for PixIntegral {
             return 0;
         }
         let s = self.bw as usize + 1;
-        (self.sat[y1 * s + x1] + self.sat[y0 * s + x0] - self.sat[y0 * s + x1] - self.sat[y1 * s + x0]) as usize
+        (self.sat[y1 * s + x1] + self.sat[y0 * s + x0]
+            - self.sat[y0 * s + x1]
+            - self.sat[y1 * s + x0]) as usize
     }
 }
 
 /// The pixel rectangle [x0, x1) x [y0, y1) of `CountPixelsInRotatedBox` (None: empty).
-fn rotated_box_rect<P: PixCount + ?Sized>(mut bx: TBox, im_box: &TBox, rotation: FCoord, pix: &P) -> Option<(i32, i32, i32, i32)> {
+fn rotated_box_rect<P: PixCount + ?Sized>(
+    mut bx: TBox,
+    im_box: &TBox,
+    rotation: FCoord,
+    pix: &P,
+) -> Option<(i32, i32, i32, i32)> {
     bx.intersect_with(im_box);
     if bx.null_box() {
         return None;
@@ -235,17 +289,35 @@ fn rotated_box_rect<P: PixCount + ?Sized>(mut bx: TBox, im_box: &TBox, rotation:
 }
 
 /// `ImageFind::CountPixelsInRotatedBox(box, im_box, rotation, pix)`
-pub fn count_pixels_in_rotated_box<P: PixCount + ?Sized>(bx: TBox, im_box: &TBox, rotation: FCoord, pix: &P) -> i32 {
-    rotated_box_rect(bx, im_box, rotation, pix).map_or(0, |(x0, y0, x1, y1)| pix.count_rect(x0, y0, x1, y1) as i32)
+pub fn count_pixels_in_rotated_box<P: PixCount + ?Sized>(
+    bx: TBox,
+    im_box: &TBox,
+    rotation: FCoord,
+    pix: &P,
+) -> i32 {
+    rotated_box_rect(bx, im_box, rotation, pix)
+        .map_or(0, |(x0, y0, x1, y1)| pix.count_rect(x0, y0, x1, y1) as i32)
 }
 
 /// `CountPixelsInRotatedBox(box, im_box, rotation, pix) > 0` (stops at the first black pixel).
-pub fn any_pixels_in_rotated_box<P: PixCount + ?Sized>(bx: TBox, im_box: &TBox, rotation: FCoord, pix: &P) -> bool {
-    rotated_box_rect(bx, im_box, rotation, pix).is_some_and(|(x0, y0, x1, y1)| pix.any_rect(x0, y0, x1, y1))
+pub fn any_pixels_in_rotated_box<P: PixCount + ?Sized>(
+    bx: TBox,
+    im_box: &TBox,
+    rotation: FCoord,
+    pix: &P,
+) -> bool {
+    rotated_box_rect(bx, im_box, rotation, pix)
+        .is_some_and(|(x0, y0, x1, y1)| pix.any_rect(x0, y0, x1, y1))
 }
 
 /// `ImageFind::BlankImageInBetween`
-pub fn blank_image_in_between<P: PixCount + ?Sized>(box1: &TBox, box2: &TBox, im_box: &TBox, rotation: FCoord, pix: &P) -> bool {
+pub fn blank_image_in_between<P: PixCount + ?Sized>(
+    box1: &TBox,
+    box2: &TBox,
+    im_box: &TBox,
+    rotation: FCoord,
+    pix: &P,
+) -> bool {
     let mut search_box = box1.union(box2);
     if box1.x_gap(box2) >= box1.y_gap(box2) {
         if box1.x_gap(box2) <= 0 {
@@ -294,7 +366,10 @@ fn ok_merge_candidate(ps: &Parts, bb: &[BlobNBox], part: u32, candidate: u32) ->
         if v_dist >= pb.height().max(cb.height()) / 2 {
             return false;
         }
-        if !p.v_significant_core_overlap(c) && !ps.ok_diacritic_merge(bb, part, candidate) && !ps.ok_diacritic_merge(bb, candidate, part) {
+        if !p.v_significant_core_overlap(c)
+            && !ps.ok_diacritic_merge(bb, part, candidate)
+            && !ps.ok_diacritic_merge(bb, candidate, part)
+        {
             return false;
         }
     }
@@ -302,7 +377,13 @@ fn ok_merge_candidate(ps: &Parts, bb: &[BlobNBox], part: u32, candidate: u32) ->
 }
 
 /// `IncreaseInOverlap(merge1, merge2, ok_overlap, parts)`
-fn increase_in_overlap(ps: &Parts, merge1: u32, merge2: u32, ok_overlap: i32, parts: &[u32]) -> i32 {
+fn increase_in_overlap(
+    ps: &Parts,
+    merge1: u32,
+    merge2: u32,
+    ok_overlap: i32,
+    parts: &[u32],
+) -> i32 {
     let mut total_area = 0;
     let (m1, m2) = (ps[merge1].bounding_box, ps[merge2].bounding_box);
     let merged_box = m1.union(&m2);
@@ -396,16 +477,37 @@ fn add_sorted_vec(ps: &Parts, v: &mut Vec<u32>, id: u32) {
 }
 
 impl PartGrid {
-    pub fn new(gridsize: i32, bleft: ICoord, tright: ICoord) -> PartGrid { PartGrid { g: BBGrid::new(gridsize, bleft, tright) } }
-    pub fn init(&mut self, gridsize: i32, bleft: ICoord, tright: ICoord) { self.g.init(gridsize, bleft, tright); }
-    pub fn gridsize(&self) -> i32 { self.g.gridsize() }
-    pub fn gridheight(&self) -> i32 { self.g.gridheight() }
-    pub fn gridwidth(&self) -> i32 { self.g.gridwidth() }
-    pub fn bleft(&self) -> ICoord { self.g.bleft() }
-    pub fn tright(&self) -> ICoord { self.g.tright() }
+    pub fn new(gridsize: i32, bleft: ICoord, tright: ICoord) -> PartGrid {
+        PartGrid {
+            g: BBGrid::new(gridsize, bleft, tright),
+        }
+    }
+    pub fn init(&mut self, gridsize: i32, bleft: ICoord, tright: ICoord) {
+        self.g.init(gridsize, bleft, tright);
+    }
+    pub fn gridsize(&self) -> i32 {
+        self.g.gridsize()
+    }
+    pub fn gridheight(&self) -> i32 {
+        self.g.gridheight()
+    }
+    pub fn gridwidth(&self) -> i32 {
+        self.g.gridwidth()
+    }
+    pub fn bleft(&self) -> ICoord {
+        self.g.bleft()
+    }
+    pub fn tright(&self) -> ICoord {
+        self.g.tright()
+    }
 
-    pub fn insert(&mut self, ps: &Parts, h_spread: bool, v_spread: bool, p: u32) { self.g.insert_bbox(h_spread, v_spread, p, &|i| ps[i].bounding_box); }
-    pub fn remove(&mut self, ps: &Parts, p: u32) { self.g.remove_bbox(p, &|i| ps[i].bounding_box); }
+    pub fn insert(&mut self, ps: &Parts, h_spread: bool, v_spread: bool, p: u32) {
+        self.g
+            .insert_bbox(h_spread, v_spread, p, &|i| ps[i].bounding_box);
+    }
+    pub fn remove(&mut self, ps: &Parts, p: u32) {
+        self.g.remove_bbox(p, &|i| ps[i].bounding_box);
+    }
     /// All partitions via a full search (in order)
     pub fn all_parts(&self, ps: &Parts) -> Vec<u32> {
         let mut gs = GridSearch::new();
@@ -420,12 +522,24 @@ impl PartGrid {
         }
         v
     }
-    pub fn next_full(&self, gs: &mut GridSearch, ps: &Parts) -> u32 { gs.next_full_search(&self.g, &|i| ps[i].bounding_box) }
-    pub fn next_rect(&self, gs: &mut GridSearch, ps: &Parts) -> u32 { gs.next_rect_search(&self.g, &|i| ps[i].bounding_box) }
-    pub fn gs_remove(&mut self, gs: &mut GridSearch, ps: &Parts) { gs.remove_bbox(&mut self.g, &|i| ps[i].bounding_box); }
+    pub fn next_full(&self, gs: &mut GridSearch, ps: &Parts) -> u32 {
+        gs.next_full_search(&self.g, &|i| ps[i].bounding_box)
+    }
+    pub fn next_rect(&self, gs: &mut GridSearch, ps: &Parts) -> u32 {
+        gs.next_rect_search(&self.g, &|i| ps[i].bounding_box)
+    }
+    pub fn gs_remove(&mut self, gs: &mut GridSearch, ps: &Parts) {
+        gs.remove_bbox(&mut self.g, &|i| ps[i].bounding_box);
+    }
 
     /// `Merges(box_cb, confirm_cb)`
-    pub fn merges(&mut self, ps: &mut Parts, bb: &mut [BlobNBox], box_cb: BoxCb, confirm_cb: Option<ConfirmCb>) {
+    pub fn merges(
+        &mut self,
+        ps: &mut Parts,
+        bb: &mut [BlobNBox],
+        box_cb: BoxCb,
+        confirm_cb: Option<ConfirmCb>,
+    ) {
         let mut gs = GridSearch::new();
         gs.start_full_search(&self.g);
         loop {
@@ -440,7 +554,14 @@ impl PartGrid {
     }
 
     /// `MergePart(box_cb, confirm_cb, part)`
-    pub fn merge_part(&mut self, ps: &mut Parts, bb: &mut [BlobNBox], box_cb: BoxCb, confirm_cb: Option<ConfirmCb>, part: u32) -> bool {
+    pub fn merge_part(
+        &mut self,
+        ps: &mut Parts,
+        bb: &mut [BlobNBox],
+        box_cb: BoxCb,
+        confirm_cb: Option<ConfirmCb>,
+        part: u32,
+    ) -> bool {
         if ps[part].is_unmergeable_type() {
             return false;
         }
@@ -450,7 +571,8 @@ impl PartGrid {
             let mut bx = ps[part].bounding_box;
             if box_cb(ps, part, &mut bx) {
                 let merge_candidates = self.find_merge_candidates(ps, bb, part, &bx);
-                let (neighbour, overlap_increase) = self.best_merge_candidate(ps, bb, part, &merge_candidates, confirm_cb);
+                let (neighbour, overlap_increase) =
+                    self.best_merge_candidate(ps, bb, part, &merge_candidates, confirm_cb);
                 if neighbour != NIL && overlap_increase <= 0 {
                     self.remove(ps, neighbour);
                     self.remove(ps, part);
@@ -498,11 +620,19 @@ impl PartGrid {
     }
 
     /// `BestMergeCandidate(part, candidates, debug, confirm_cb, &overlap_increase)`
-    pub fn best_merge_candidate(&self, ps: &Parts, bb: &[BlobNBox], part: u32, candidates: &[u32], confirm_cb: Option<ConfirmCb>) -> (u32, i32) {
+    pub fn best_merge_candidate(
+        &self,
+        ps: &Parts,
+        bb: &[BlobNBox],
+        part: u32,
+        candidates: &[u32],
+        confirm_cb: Option<ConfirmCb>,
+    ) -> (u32, i32) {
         if candidates.is_empty() {
             return (NIL, 0);
         }
-        let ok_overlap = (K_TINY_ENOUGH_TEXTLINE_OVERLAP_FRACTION * self.gridsize() as f64 + 0.5) as i32;
+        let ok_overlap =
+            (K_TINY_ENOUGH_TEXTLINE_OVERLAP_FRACTION * self.gridsize() as f64 + 0.5) as i32;
         let part_box = ps[part].bounding_box;
         let mut best_candidate = NIL;
         let mut full_box = part_box;
@@ -533,20 +663,30 @@ impl PartGrid {
                     best_candidate = candidate;
                 }
             }
-            increase = increase_in_overlap(ps, part, candidate, ok_overlap, &non_candidate_neighbours);
+            increase =
+                increase_in_overlap(ps, part, candidate, ok_overlap, &non_candidate_neighbours);
             if increase > worst_nc_increase {
                 worst_nc_increase = increase;
             }
         }
-        if best_increase > 0 && worst_nc_increase < best_increase && test_compatible_candidates(ps, bb, part, candidates) {
+        if best_increase > 0
+            && worst_nc_increase < best_increase
+            && test_compatible_candidates(ps, bb, part, candidates)
+        {
             best_increase = worst_nc_increase;
         }
         (best_candidate, best_increase)
     }
 
     /// `SplitOverlappingPartitions(big_parts)`
-    pub fn split_overlapping_partitions(&mut self, ps: &mut Parts, bb: &mut [BlobNBox], big_parts: ListId) {
-        let ok_overlap = (K_TINY_ENOUGH_TEXTLINE_OVERLAP_FRACTION * self.gridsize() as f64 + 0.5) as i32;
+    pub fn split_overlapping_partitions(
+        &mut self,
+        ps: &mut Parts,
+        bb: &mut [BlobNBox],
+        big_parts: ListId,
+    ) {
+        let ok_overlap =
+            (K_TINY_ENOUGH_TEXTLINE_OVERLAP_FRACTION * self.gridsize() as f64 + 0.5) as i32;
         let mut gs = GridSearch::new();
         gs.start_full_search(&self.g);
         loop {
@@ -568,13 +708,18 @@ impl PartGrid {
                     continue;
                 }
                 let neighbour_box = ps[neighbour].bounding_box;
-                if ps.ok_merge_overlap(neighbour, part, part, ok_overlap) && ps.ok_merge_overlap(part, neighbour, neighbour, ok_overlap) {
+                if ps.ok_merge_overlap(neighbour, part, part, ok_overlap)
+                    && ps.ok_merge_overlap(part, neighbour, neighbour, ok_overlap)
+                {
                     continue;
                 }
                 if !ps.is_singleton(part) {
                     let excluded = ps.biggest_box(bb, part);
                     let shrunken = ps.bounds_without_box(bb, part, excluded);
-                    if !shrunken.overlap(&neighbour_box) && bb[excluded as usize].bx.height() as f64 > K_BIG_PART_SIZE_RATIO * shrunken.height() as f64 {
+                    if !shrunken.overlap(&neighbour_box)
+                        && bb[excluded as usize].bx.height() as f64
+                            > K_BIG_PART_SIZE_RATIO * shrunken.height() as f64
+                    {
                         self.gs_remove(&mut gs, ps);
                         ps.remove_box(bb, part, excluded);
                         ps.make_big_partition(bb, excluded, Some(big_parts));
@@ -589,7 +734,10 @@ impl PartGrid {
                 if !ps.is_singleton(neighbour) {
                     let excluded = ps.biggest_box(bb, neighbour);
                     let shrunken = ps.bounds_without_box(bb, neighbour, excluded);
-                    if !shrunken.overlap(&bx) && bb[excluded as usize].bx.height() as f64 > K_BIG_PART_SIZE_RATIO * shrunken.height() as f64 {
+                    if !shrunken.overlap(&bx)
+                        && bb[excluded as usize].bx.height() as f64
+                            > K_BIG_PART_SIZE_RATIO * shrunken.height() as f64
+                    {
                         self.gs_remove(&mut rs, ps);
                         ps.remove_box(bb, neighbour, excluded);
                         ps.make_big_partition(bb, excluded, Some(big_parts));
@@ -635,7 +783,15 @@ impl PartGrid {
     }
 
     /// `GridSmoothNeighbours(source_type, nontext_map, im_box, rerotation)`
-    pub fn grid_smooth_neighbours(&mut self, ps: &mut Parts, bb: &mut [BlobNBox], source_type: FlowType, nontext_map: &PixIntegral, im_box: &TBox, rotation: FCoord) -> bool {
+    pub fn grid_smooth_neighbours(
+        &mut self,
+        ps: &mut Parts,
+        bb: &mut [BlobNBox],
+        source_type: FlowType,
+        nontext_map: &PixIntegral,
+        im_box: &TBox,
+        rotation: FCoord,
+    ) -> bool {
         // The sweep visits the parts in grid order; a part's decision reads its own type/flow (changed only
         // by its own step) and the types/flows of the neighbours its searches return. All decisions are
         // computed in parallel on the starting state; in the ordered pass a decision is recomputed if one
@@ -692,11 +848,23 @@ impl PartGrid {
     }
 
     /// `ExtractPartitionsAsBlocks(blocks, to_blocks)`
-    pub fn extract_partitions_as_blocks(&mut self, ps: &mut Parts, h: &mut Heap, blocks: ListId, to_blocks: ListId) {
+    pub fn extract_partitions_as_blocks(
+        &mut self,
+        ps: &mut Parts,
+        h: &mut Heap,
+        blocks: ListId,
+        to_blocks: ListId,
+    ) {
         for part in self.all_parts(ps) {
             let blob_type = ps[part].blob_type;
-            if is_text_type(blob_type) || (blob_type == RegionType::Unknown && ps.boxes_count(part) > 1) {
-                let kind = if blob_type == RegionType::VertText { PolyType::VerticalText } else { PolyType::FlowingText };
+            if is_text_type(blob_type)
+                || (blob_type == RegionType::Unknown && ps.boxes_count(part) > 1)
+            {
+                let kind = if blob_type == RegionType::VertText {
+                    PolyType::VerticalText
+                } else {
+                    PolyType::FlowingText
+                };
                 let bx = ps[part].bounding_box;
                 let median_width = ps[part].median_width;
                 let median_height = ps[part].median_height;
@@ -746,7 +914,12 @@ impl PartGrid {
     }
 
     /// `MakeColPartSets(part_sets)`: one set per row (NIL = none); false if there is no partition at all
-    pub fn make_col_part_sets(&self, ps: &mut Parts, sets: &mut Sets, part_sets: &mut Vec<u32>) -> bool {
+    pub fn make_col_part_sets(
+        &self,
+        ps: &mut Parts,
+        sets: &mut Sets,
+        part_sets: &mut Vec<u32>,
+    ) -> bool {
         let gh = self.gridheight();
         let lists: Vec<ListId> = (0..gh).map(|_| ps.new_list()).collect();
         let mut any = false;
@@ -761,7 +934,11 @@ impl PartGrid {
         }
         if any {
             for l in lists {
-                let s = if !ps.l.empty(l) { sets.new_from_list(ps, l) } else { NIL };
+                let s = if !ps.l.empty(l) {
+                    sets.new_from_list(ps, l)
+                } else {
+                    NIL
+                };
                 part_sets.push(s);
             }
         }
@@ -775,7 +952,14 @@ impl PartGrid {
             let bt = ps[part].blob_type;
             if bt != RegionType::Noise && (bt != RegionType::Unknown || !ps.is_singleton(part)) {
                 let flow = ps[part].flow;
-                if (bt == RegionType::Text && matches!(flow, FlowType::StrongChain | FlowType::Chain | FlowType::Leader | FlowType::TextOnImage))
+                if (bt == RegionType::Text
+                    && matches!(
+                        flow,
+                        FlowType::StrongChain
+                            | FlowType::Chain
+                            | FlowType::Leader
+                            | FlowType::TextOnImage
+                    ))
                     || bt == RegionType::RectImage
                     || bt == RegionType::PolyImage
                 {
@@ -864,7 +1048,15 @@ impl PartGrid {
     }
 
     /// `RecomputeBounds(gridsize, bleft, tright, vertical)`
-    pub fn recompute_bounds(&mut self, ps: &mut Parts, bb: &[BlobNBox], gridsize: i32, bleft: ICoord, tright: ICoord, vertical: ICoord) {
+    pub fn recompute_bounds(
+        &mut self,
+        ps: &mut Parts,
+        bb: &[BlobNBox],
+        gridsize: i32,
+        bleft: ICoord,
+        tright: ICoord,
+        vertical: ICoord,
+    ) {
         let parts = self.all_parts(ps);
         self.init(gridsize, bleft, tright);
         for p in parts {
@@ -890,7 +1082,9 @@ impl PartGrid {
         // FindPartitionMargins reads boxes and columns and writes only the part's margins: computed in
         // parallel, written in grid order (same result)
         let psr: &Parts = ps;
-        let margins = super::par::map(&todo, 64, |&(part, columns)| self.partition_margins(psr, sets, columns, part));
+        let margins = super::par::map(&todo, 64, |&(part, columns)| {
+            self.partition_margins(psr, sets, columns, part)
+        });
         for (&(part, _), (l, r)) in todo.iter().zip(margins) {
             ps[part].left_margin = l;
             ps[part].right_margin = r;
@@ -898,7 +1092,13 @@ impl PartGrid {
     }
 
     /// `ListFindMargins(best_columns, parts)`
-    pub fn list_find_margins(&self, ps: &mut Parts, sets: &Sets, best_columns: Option<&[u32]>, parts: ListId) {
+    pub fn list_find_margins(
+        &self,
+        ps: &mut Parts,
+        sets: &Sets,
+        best_columns: Option<&[u32]>,
+        parts: ListId,
+    ) {
         for part in ps.l.ids(parts) {
             let mut columns = NIL;
             if let Some(bc) = best_columns {
@@ -1010,7 +1210,9 @@ impl PartGrid {
                     total_height += ps[partner].bounding_box.height();
                     next_partner = ps.singleton_partner(partner, best_upper);
                     if next_partner != NIL {
-                        let gap = ps[partner].bounding_box.y_gap(&ps[next_partner].bounding_box);
+                        let gap = ps[partner]
+                            .bounding_box
+                            .y_gap(&ps[next_partner].bounding_box);
                         if gap > biggest_gap {
                             biggest_gap = gap;
                             end_partner = next_partner;
@@ -1018,7 +1220,9 @@ impl PartGrid {
                         } else if gap < smallest_gap {
                             smallest_gap = gap;
                         }
-                        if biggest_gap as f64 > mean_height as f64 * K_MIN_CAPTION_GAP_HEIGHT_RATIO && biggest_gap as f64 > smallest_gap as f64 * K_MIN_CAPTION_GAP_RATIO {
+                        if biggest_gap as f64 > mean_height as f64 * K_MIN_CAPTION_GAP_HEIGHT_RATIO
+                            && biggest_gap as f64 > smallest_gap as f64 * K_MIN_CAPTION_GAP_RATIO
+                        {
                             break;
                         }
                     }
@@ -1047,9 +1251,15 @@ impl PartGrid {
         let psr: &Parts = ps;
         let found = super::par::map(&parts, 64, |&part| {
             if psr[part].is_vertical_type() {
-                [self.v_partition_partner(psr, true, part), self.v_partition_partner(psr, false, part)]
+                [
+                    self.v_partition_partner(psr, true, part),
+                    self.v_partition_partner(psr, false, part),
+                ]
             } else {
-                [self.partition_partner(psr, true, part), self.partition_partner(psr, false, part)]
+                [
+                    self.partition_partner(psr, true, part),
+                    self.partition_partner(psr, false, part),
+                ]
             }
         });
         for (&part, f) in parts.iter().zip(found) {
@@ -1097,7 +1307,8 @@ impl PartGrid {
             if upper != (neighbour_y > mid_y) {
                 continue;
             }
-            if !ps[part].h_overlaps(&ps[neighbour]) && !ps[part].within_same_margins(&ps[neighbour]) {
+            if !ps[part].h_overlaps(&ps[neighbour]) && !ps[part].within_same_margins(&ps[neighbour])
+            {
                 continue;
             }
             if !ps[part].types_match(&ps[neighbour]) {
@@ -1175,7 +1386,12 @@ impl PartGrid {
     }
 
     /// `RefinePartitionPartners(get_desperate)`
-    pub fn refine_partition_partners(&mut self, ps: &mut Parts, bb: &mut [BlobNBox], get_desperate: bool) {
+    pub fn refine_partition_partners(
+        &mut self,
+        ps: &mut Parts,
+        bb: &mut [BlobNBox],
+        get_desperate: bool,
+    ) {
         let mut gs = GridSearch::new();
         // PT_UNKNOWN + 1 .. PT_COUNT (dahil); PT_COUNT = 15
         for t in 1..=15 {
@@ -1192,9 +1408,18 @@ impl PartGrid {
     }
 
     /// `ColPartition::RefinePartners(type, get_desperate, grid)` (`t` = PolyBlockType count; 15 = PT_COUNT)
-    pub fn refine_partners(&mut self, ps: &mut Parts, bb: &mut [BlobNBox], part: u32, t: i32, get_desperate: bool) {
+    pub fn refine_partners(
+        &mut self,
+        ps: &mut Parts,
+        bb: &mut [BlobNBox],
+        part: u32,
+        t: i32,
+        get_desperate: bool,
+    ) {
         let my = ps[part].type_ as i32;
-        let similar = my == t || (my == PolyType::FlowingText as i32 && t == PolyType::InlineEquation as i32) || (t == PolyType::FlowingText as i32 && my == PolyType::InlineEquation as i32);
+        let similar = my == t
+            || (my == PolyType::FlowingText as i32 && t == PolyType::InlineEquation as i32)
+            || (t == PolyType::FlowingText as i32 && my == PolyType::InlineEquation as i32);
         if similar {
             self.refine_partners_internal(ps, bb, part, true, get_desperate);
             self.refine_partners_internal(ps, bb, part, false, get_desperate);
@@ -1213,7 +1438,14 @@ impl PartGrid {
     }
 
     /// `ColPartition::RefinePartnersInternal`
-    fn refine_partners_internal(&mut self, ps: &mut Parts, bb: &mut [BlobNBox], part: u32, upper: bool, get_desperate: bool) {
+    fn refine_partners_internal(
+        &mut self,
+        ps: &mut Parts,
+        bb: &mut [BlobNBox],
+        part: u32,
+        upper: bool,
+        get_desperate: bool,
+    ) {
         let l = ps.partners(part, upper);
         let multi = |ps: &Parts| !ps.cl.empty(l) && !ps.cl.singleton(l);
         if multi(ps) {
@@ -1221,7 +1453,9 @@ impl PartGrid {
             if multi(ps) {
                 ps.refine_partner_shortcuts(part, upper);
                 if multi(ps) {
-                    if ColPartition::types_similar(ps[part].type_, PolyType::FlowingText) && get_desperate {
+                    if ColPartition::types_similar(ps[part].type_, PolyType::FlowingText)
+                        && get_desperate
+                    {
                         self.refine_text_partners_by_merge(ps, bb, part, upper, false);
                         if multi(ps) {
                             self.refine_text_partners_by_merge(ps, bb, part, upper, true);
@@ -1236,18 +1470,28 @@ impl PartGrid {
     }
 
     /// `ColPartition::RefineTextPartnersByMerge`
-    fn refine_text_partners_by_merge(&mut self, ps: &mut Parts, bb: &mut [BlobNBox], part: u32, upper: bool, desperate: bool) {
+    fn refine_text_partners_by_merge(
+        &mut self,
+        ps: &mut Parts,
+        bb: &mut [BlobNBox],
+        part: u32,
+        upper: bool,
+        desperate: bool,
+    ) {
         let l = ps.partners(part, upper);
         while !ps.cl.empty(l) && !ps.cl.singleton(l) {
             let ids = ps.cl.items(l);
             let p0 = ids[0];
             let mut candidates = Vec::new();
             for &c in &ids[1..] {
-                if ps[p0].first_column == ps[c].last_column && ps[p0].last_column == ps[c].first_column {
+                if ps[p0].first_column == ps[c].last_column
+                    && ps[p0].last_column == ps[c].first_column
+                {
                     candidates.push(c);
                 }
             }
-            let (candidate, overlap_increase) = self.best_merge_candidate(ps, bb, p0, &candidates, None);
+            let (candidate, overlap_increase) =
+                self.best_merge_candidate(ps, bb, p0, &candidates, None);
             if candidate != NIL && (overlap_increase <= 0 || desperate) {
                 self.remove(ps, candidate);
                 self.remove(ps, p0);
@@ -1263,8 +1507,15 @@ impl PartGrid {
     }
 
     /// `FindMergeCandidates(part, search_box, debug, candidates)`
-    fn find_merge_candidates(&self, ps: &Parts, bb: &[BlobNBox], part: u32, search_box: &TBox) -> Vec<u32> {
-        let ok_overlap = (K_TINY_ENOUGH_TEXTLINE_OVERLAP_FRACTION * self.gridsize() as f64 + 0.5) as i32;
+    fn find_merge_candidates(
+        &self,
+        ps: &Parts,
+        bb: &[BlobNBox],
+        part: u32,
+        search_box: &TBox,
+    ) -> Vec<u32> {
+        let ok_overlap =
+            (K_TINY_ENOUGH_TEXTLINE_OVERLAP_FRACTION * self.gridsize() as f64 + 0.5) as i32;
         let part_box = ps[part].bounding_box;
         let mut out = Vec::new();
         let mut rs = GridSearch::new();
@@ -1297,7 +1548,11 @@ impl PartGrid {
                         continue;
                     }
                     let n_box = ps[neighbour].bounding_box;
-                    if !n_box.overlap(&part_box) && !n_box.overlap(&c_box) && !ok_merge_candidate(ps, bb, part, neighbour) && !ok_merge_candidate(ps, bb, candidate, neighbour) {
+                    if !n_box.overlap(&part_box)
+                        && !n_box.overlap(&c_box)
+                        && !ok_merge_candidate(ps, bb, part, neighbour)
+                        && !ok_merge_candidate(ps, bb, candidate, neighbour)
+                    {
                         break;
                     }
                 }
@@ -1311,8 +1566,24 @@ impl PartGrid {
     }
 
     /// `SmoothRegionType(nontext_map, im_box, rerotation, debug, part)`
-    fn smooth_region_type(&self, ps: &mut Parts, bb: &mut [BlobNBox], nontext_map: &PixIntegral, im_box: &TBox, rerotation: FCoord, part: u32) -> bool {
-        match self.smooth_decision(ps, bb, nontext_map, im_box, rerotation, part, &mut Vec::new()) {
+    fn smooth_region_type(
+        &self,
+        ps: &mut Parts,
+        bb: &mut [BlobNBox],
+        nontext_map: &PixIntegral,
+        im_box: &TBox,
+        rerotation: FCoord,
+        part: u32,
+    ) -> bool {
+        match self.smooth_decision(
+            ps,
+            bb,
+            nontext_map,
+            im_box,
+            rerotation,
+            part,
+            &mut Vec::new(),
+        ) {
             Some((flow, blob_type)) => {
                 ps[part].flow = flow;
                 ps[part].blob_type = blob_type;
@@ -1325,7 +1596,16 @@ impl PartGrid {
 
     /// The reading part of `SmoothRegionType`: the new (flow, blob type) if they change. The partitions
     /// returned by the neighbour searches are appended to `reads`.
-    fn smooth_decision(&self, ps: &Parts, bb: &[BlobNBox], nontext_map: &PixIntegral, im_box: &TBox, rerotation: FCoord, part: u32, reads: &mut Vec<u32>) -> Option<(FlowType, RegionType)> {
+    fn smooth_decision(
+        &self,
+        ps: &Parts,
+        bb: &[BlobNBox],
+        nontext_map: &PixIntegral,
+        im_box: &TBox,
+        rerotation: FCoord,
+        part: u32,
+        reads: &mut Vec<u32>,
+    ) -> Option<(FlowType, RegionType)> {
         let part_box = ps[part].bounding_box;
         let mut best_type = RegionType::Unknown;
         let mut best_dist = i32::MAX;
@@ -1334,7 +1614,16 @@ impl PartGrid {
         let mut any_image = false;
         let mut all_image = true;
         for d in [BND_LEFT, BND_BELOW, BND_RIGHT, BND_ABOVE] {
-            let (t, dist) = self.smooth_in_one_direction(ps, bb, d, nontext_map, im_box, rerotation, part, reads);
+            let (t, dist) = self.smooth_in_one_direction(
+                ps,
+                bb,
+                d,
+                nontext_map,
+                im_box,
+                rerotation,
+                part,
+                reads,
+            );
             if t != RegionType::Unknown && dist < best_dist {
                 best_dist = dist;
                 best_type = t;
@@ -1370,13 +1659,38 @@ impl PartGrid {
     }
 
     /// `SmoothInOneDirection(direction, ...)` -> (type, best_distance)
-    fn smooth_in_one_direction(&self, ps: &Parts, bb: &[BlobNBox], direction: usize, nontext_map: &PixIntegral, im_box: &TBox, rerotation: FCoord, part: u32, reads: &mut Vec<u32>) -> (RegionType, i32) {
+    fn smooth_in_one_direction(
+        &self,
+        ps: &Parts,
+        bb: &[BlobNBox],
+        direction: usize,
+        nontext_map: &PixIntegral,
+        im_box: &TBox,
+        rerotation: FCoord,
+        part: u32,
+        reads: &mut Vec<u32>,
+    ) -> (RegionType, i32) {
         let part_box = ps[part].bounding_box;
-        let (search_box, dist_scaling) = compute_search_box_and_scaling(direction, &part_box, self.gridsize());
+        let (search_box, dist_scaling) =
+            compute_search_box_and_scaling(direction, &part_box, self.gridsize());
         let image_region = any_pixels_in_rotated_box(search_box, im_box, rerotation, nontext_map);
-        let dists = self.accumulate_part_distances(ps, bb, part, dist_scaling, &search_box, nontext_map, im_box, rerotation, reads);
+        let dists = self.accumulate_part_distances(
+            ps,
+            bb,
+            part,
+            dist_scaling,
+            &search_box,
+            nontext_map,
+            im_box,
+            rerotation,
+            reads,
+        );
         let mut counts = [0usize; NPT_COUNT];
-        let image_bias = if image_region { K_SMOOTH_DECISION_MARGIN / 2 } else { 0 };
+        let image_bias = if image_region {
+            K_SMOOTH_DECISION_MARGIN / 2
+        } else {
+            0
+        };
         let text_dir = ps[part].blob_type;
         let flow_type = ps[part].flow;
         let mut best_distance;
@@ -1394,9 +1708,14 @@ impl PartGrid {
             }
             best_distance = min_dist;
             let image_count = counts[NPT_IMAGE] as i32;
-            let htext_score = counts[NPT_HTEXT] as i32 + counts[NPT_WEAK_HTEXT] as i32 - (image_count + counts[NPT_WEAK_VTEXT] as i32);
-            let vtext_score = counts[NPT_VTEXT] as i32 + counts[NPT_WEAK_VTEXT] as i32 - (image_count + counts[NPT_WEAK_HTEXT] as i32);
-            if image_count > 0 && image_bias - htext_score >= K_SMOOTH_DECISION_MARGIN && image_bias - vtext_score >= K_SMOOTH_DECISION_MARGIN {
+            let htext_score = counts[NPT_HTEXT] as i32 + counts[NPT_WEAK_HTEXT] as i32
+                - (image_count + counts[NPT_WEAK_VTEXT] as i32);
+            let vtext_score = counts[NPT_VTEXT] as i32 + counts[NPT_WEAK_VTEXT] as i32
+                - (image_count + counts[NPT_WEAK_HTEXT] as i32);
+            if image_count > 0
+                && image_bias - htext_score >= K_SMOOTH_DECISION_MARGIN
+                && image_bias - vtext_score >= K_SMOOTH_DECISION_MARGIN
+            {
                 best_distance = dists[NPT_IMAGE][0];
                 if !dists[NPT_WEAK_VTEXT].is_empty() && best_distance > dists[NPT_WEAK_VTEXT][0] {
                     best_distance = dists[NPT_WEAK_VTEXT][0];
@@ -1406,9 +1725,15 @@ impl PartGrid {
                 }
                 return (RegionType::PolyImage, best_distance);
             }
-            if (text_dir != RegionType::VertText || flow_type != FlowType::Chain) && counts[NPT_HTEXT] > 0 && htext_score >= K_SMOOTH_DECISION_MARGIN {
+            if (text_dir != RegionType::VertText || flow_type != FlowType::Chain)
+                && counts[NPT_HTEXT] > 0
+                && htext_score >= K_SMOOTH_DECISION_MARGIN
+            {
                 return (RegionType::Text, dists[NPT_HTEXT][0]);
-            } else if (text_dir != RegionType::Text || flow_type != FlowType::Chain) && counts[NPT_VTEXT] > 0 && vtext_score >= K_SMOOTH_DECISION_MARGIN {
+            } else if (text_dir != RegionType::Text || flow_type != FlowType::Chain)
+                && counts[NPT_VTEXT] > 0
+                && vtext_score >= K_SMOOTH_DECISION_MARGIN
+            {
                 return (RegionType::VertText, dists[NPT_VTEXT][0]);
             }
             // C++ equivalent `do { ... } while (min_dist < INT32_MAX);` (colpartitiongrid.cpp:1638):
@@ -1422,7 +1747,18 @@ impl PartGrid {
     }
 
     /// `AccumulatePartDistances`
-    fn accumulate_part_distances(&self, ps: &Parts, bb: &[BlobNBox], base_part: u32, dist_scaling: ICoord, search_box: &TBox, nontext_map: &PixIntegral, im_box: &TBox, rerotation: FCoord, reads: &mut Vec<u32>) -> [Vec<i32>; NPT_COUNT] {
+    fn accumulate_part_distances(
+        &self,
+        ps: &Parts,
+        bb: &[BlobNBox],
+        base_part: u32,
+        dist_scaling: ICoord,
+        search_box: &TBox,
+        nontext_map: &PixIntegral,
+        im_box: &TBox,
+        rerotation: FCoord,
+        reads: &mut Vec<u32>,
+    ) -> [Vec<i32>; NPT_COUNT] {
         let part_box = ps[base_part].bounding_box;
         let mut dists: [Vec<i32>; NPT_COUNT] = Default::default();
         let mut rs = GridSearch::new();
@@ -1434,12 +1770,17 @@ impl PartGrid {
                 break;
             }
             reads.push(neighbour);
-            if ps[neighbour].is_unmergeable_type() || !ps.confirm_no_tab_violation(bb, base_part, neighbour) || neighbour == base_part {
+            if ps[neighbour].is_unmergeable_type()
+                || !ps.confirm_no_tab_violation(bb, base_part, neighbour)
+                || neighbour == base_part
+            {
                 continue;
             }
             let nbox = ps[neighbour].bounding_box;
             let n_type = ps[neighbour].blob_type;
-            if (n_type == RegionType::Text || n_type == RegionType::VertText) && !blank_image_in_between(&part_box, &nbox, im_box, rerotation, nontext_map) {
+            if (n_type == RegionType::Text || n_type == RegionType::VertText)
+                && !blank_image_in_between(&part_box, &nbox, im_box, rerotation, nontext_map)
+            {
                 continue;
             }
             if is_line_type(n_type) {
@@ -1451,9 +1792,19 @@ impl PartGrid {
             let n_boxes = ps.boxes_count(neighbour).min(K_SMOOTH_DECISION_MARGIN);
             let n_flow = ps[neighbour].flow;
             let idx = if n_flow == FlowType::StrongChain {
-                if n_type == RegionType::Text { NPT_HTEXT } else { NPT_VTEXT }
-            } else if (n_type == RegionType::Text || n_type == RegionType::VertText) && (n_flow == FlowType::Chain || n_flow == FlowType::Neighbours) {
-                if n_type == RegionType::Text { NPT_WEAK_HTEXT } else { NPT_WEAK_VTEXT }
+                if n_type == RegionType::Text {
+                    NPT_HTEXT
+                } else {
+                    NPT_VTEXT
+                }
+            } else if (n_type == RegionType::Text || n_type == RegionType::VertText)
+                && (n_flow == FlowType::Chain || n_flow == FlowType::Neighbours)
+            {
+                if n_type == RegionType::Text {
+                    NPT_WEAK_HTEXT
+                } else {
+                    NPT_WEAK_VTEXT
+                }
             } else {
                 NPT_IMAGE
             };
@@ -1493,12 +1844,29 @@ impl PartGrid {
         left_margin -= K_COLUMN_WIDTH_FACTOR;
         right_margin += K_COLUMN_WIDTH_FACTOR;
         left_margin = self.find_margin(ps, bx.l + bx.height(), true, left_margin, bx.b, bx.t, part);
-        right_margin = self.find_margin(ps, bx.r - bx.height(), false, right_margin, bx.b, bx.t, part);
+        right_margin = self.find_margin(
+            ps,
+            bx.r - bx.height(),
+            false,
+            right_margin,
+            bx.b,
+            bx.t,
+            part,
+        );
         (left_margin, right_margin)
     }
 
     /// `FindMargin(x, right_to_left, x_limit, y_bottom, y_top, not_this)`
-    fn find_margin(&self, ps: &Parts, x: i32, right_to_left: bool, mut x_limit: i32, y_bottom: i32, y_top: i32, not_this: u32) -> i32 {
+    fn find_margin(
+        &self,
+        ps: &Parts,
+        x: i32,
+        right_to_left: bool,
+        mut x_limit: i32,
+        y_bottom: i32,
+        y_top: i32,
+        not_this: u32,
+    ) -> i32 {
         let height = y_top - y_bottom;
         let mut ss = GridSearch::new();
         ss.set_unique_mode(true);
@@ -1539,7 +1907,11 @@ const NPT_IMAGE: usize = 4;
 const NPT_COUNT: usize = 5;
 
 /// `ComputeSearchBoxAndScaling`
-fn compute_search_box_and_scaling(direction: usize, part_box: &TBox, min_padding: i32) -> (TBox, ICoord) {
+fn compute_search_box_and_scaling(
+    direction: usize,
+    part_box: &TBox,
+    min_padding: i32,
+) -> (TBox, ICoord) {
     let mut search_box = *part_box;
     let mut padding = part_box.height().min(part_box.width());
     padding = padding.max(min_padding);
@@ -1583,16 +1955,30 @@ mod tests {
             }
             for n in [1, 2, 5, 8] {
                 let sat = super::super::par::with_threads(n, || PixIntegral::new(&b));
-                for &(x0, y0, x1, y1) in &[(0, 0, w, h), (1.min(w), 0, w, h), (w / 3, h / 4, w / 2 + 1, h), (0, h / 2, w, h / 2 + 1)] {
+                for &(x0, y0, x1, y1) in &[
+                    (0, 0, w, h),
+                    (1.min(w), 0, w, h),
+                    (w / 3, h / 4, w / 2 + 1, h),
+                    (0, h / 2, w, h / 2 + 1),
+                ] {
                     if x0 >= x1 || y0 >= y1 {
                         continue;
                     }
-                    assert_eq!(sat.count_rect(x0, y0, x1, y1), b.count_rect(x0, y0, x1, y1), "{w}x{h} n{n}");
+                    assert_eq!(
+                        sat.count_rect(x0, y0, x1, y1),
+                        b.count_rect(x0, y0, x1, y1),
+                        "{w}x{h} n{n}"
+                    );
                 }
             }
         }
         // sparse images (the table covers only the black pixels' box) and an empty one
-        for &(w, h, bx0, by0, bx1, by1) in &[(400, 300, 120, 50, 260, 170), (300, 600, 0, 280, 300, 300), (50, 40, 49, 39, 50, 40), (60, 60, 0, 0, 0, 0)] {
+        for &(w, h, bx0, by0, bx1, by1) in &[
+            (400, 300, 120, 50, 260, 170),
+            (300, 600, 0, 280, 300, 300),
+            (50, 40, 49, 39, 50, 40),
+            (60, 60, 0, 0, 0, 0),
+        ] {
             let mut b = Bitmap::new(w, h);
             for y in by0..by1 {
                 for x in bx0..bx1 {
@@ -1608,13 +1994,23 @@ mod tests {
                     seed ^= seed << 13;
                     seed ^= seed >> 7;
                     seed ^= seed << 17;
-                    let (xa, xb) = ((seed % w as u64) as i32, ((seed >> 16) % (w as u64 + 1)) as i32);
-                    let (ya, yb) = (((seed >> 32) % h as u64) as i32, ((seed >> 48) % (h as u64 + 1)) as i32);
+                    let (xa, xb) = (
+                        (seed % w as u64) as i32,
+                        ((seed >> 16) % (w as u64 + 1)) as i32,
+                    );
+                    let (ya, yb) = (
+                        ((seed >> 32) % h as u64) as i32,
+                        ((seed >> 48) % (h as u64 + 1)) as i32,
+                    );
                     let (x0, x1, y0, y1) = (xa.min(xb), xa.max(xb), ya.min(yb), ya.max(yb));
                     if x0 >= x1 || y0 >= y1 {
                         continue;
                     }
-                    assert_eq!(sat.count_rect(x0, y0, x1, y1), b.count_rect(x0, y0, x1, y1), "{w}x{h} ({x0},{y0})-({x1},{y1})");
+                    assert_eq!(
+                        sat.count_rect(x0, y0, x1, y1),
+                        b.count_rect(x0, y0, x1, y1),
+                        "{w}x{h} ({x0},{y0})-({x1},{y1})"
+                    );
                     assert_eq!(sat.any_rect(x0, y0, x1, y1), b.any_rect(x0, y0, x1, y1));
                 }
             }

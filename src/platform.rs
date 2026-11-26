@@ -26,14 +26,16 @@ pub enum Qos {
 impl Qos {
     /// `TESSEROXIDE_QOS` value: `user-interactive` | `user-initiated` | `default` | `utility` | `background`
     pub fn parse(s: &str) -> Option<Qos> {
-        Some(match s.trim().to_ascii_lowercase().replace('_', "-").as_str() {
-            "user-interactive" | "interactive" => Qos::UserInteractive,
-            "user-initiated" | "initiated" => Qos::UserInitiated,
-            "default" => Qos::Default,
-            "utility" => Qos::Utility,
-            "background" => Qos::Background,
-            _ => return None,
-        })
+        Some(
+            match s.trim().to_ascii_lowercase().replace('_', "-").as_str() {
+                "user-interactive" | "interactive" => Qos::UserInteractive,
+                "user-initiated" | "initiated" => Qos::UserInitiated,
+                "default" => Qos::Default,
+                "utility" => Qos::Utility,
+                "background" => Qos::Background,
+                _ => return None,
+            },
+        )
     }
 }
 
@@ -74,7 +76,10 @@ fn set_qos_policy() -> Option<Qos> {
     use std::sync::OnceLock;
     static POLICY: OnceLock<Option<Qos>> = OnceLock::new();
     let q = (*POLICY.get_or_init(|| {
-        if let Some(q) = std::env::var("TESSEROXIDE_QOS").ok().and_then(|v| Qos::parse(&v)) {
+        if let Some(q) = std::env::var("TESSEROXIDE_QOS")
+            .ok()
+            .and_then(|v| Qos::parse(&v))
+        {
             Some(q)
         } else if std::env::var_os("TESSEROXIDE_NO_QOS").is_some() {
             None
@@ -132,7 +137,12 @@ pub fn cpu_topology() -> &'static CpuTopology {
     use std::sync::OnceLock;
     static T: OnceLock<CpuTopology> = OnceLock::new();
     T.get_or_init(|| {
-        let read = |p: &str| std::fs::read_to_string(p).ok().map(|s| parse_cpu_list(&s)).unwrap_or_default();
+        let read = |p: &str| {
+            std::fs::read_to_string(p)
+                .ok()
+                .map(|s| parse_cpu_list(&s))
+                .unwrap_or_default()
+        };
         let mut perf = read("/sys/devices/cpu_core/cpus");
         let eff = read("/sys/devices/cpu_atom/cpus");
         if perf.is_empty() {
@@ -143,12 +153,18 @@ pub fn cpu_topology() -> &'static CpuTopology {
         }
         let mut perf_phys = Vec::new();
         for &c in &perf {
-            let sib = read(&format!("/sys/devices/system/cpu/cpu{c}/topology/thread_siblings_list"));
+            let sib = read(&format!(
+                "/sys/devices/system/cpu/cpu{c}/topology/thread_siblings_list"
+            ));
             if sib.first().is_none_or(|&f| f == c) {
                 perf_phys.push(c);
             }
         }
-        CpuTopology { perf, eff, perf_phys }
+        CpuTopology {
+            perf,
+            eff,
+            perf_phys,
+        }
     })
 }
 
@@ -198,7 +214,9 @@ pub fn process_cpus() -> &'static [usize] {
             }
             // SAFETY: plain libc call on the calling thread with a valid, fully sized mask.
             if unsafe { sched_getaffinity(0, std::mem::size_of_val(&set), set.as_mut_ptr()) } == 0 {
-                return (0..WORDS * 64).filter(|&c| set[c / 64] >> (c % 64) & 1 == 1).collect();
+                return (0..WORDS * 64)
+                    .filter(|&c| set[c / 64] >> (c % 64) & 1 == 1)
+                    .collect();
             }
             Vec::new()
         }
@@ -213,7 +231,9 @@ static DEFAULT_PIN: std::sync::OnceLock<&'static str> = std::sync::OnceLock::new
 /// Sets the placement mode used when `TESSEROXIDE_PIN` is not set (must be called before the first
 /// page is recognized; later calls have no effect). The library default is no placement; the CLI sets
 /// `pmask_main` (hybrid CPUs only, see [`apply_caller_placement`]).
-pub fn set_default_pin(mode: &'static str) { let _ = DEFAULT_PIN.set(mode); }
+pub fn set_default_pin(mode: &'static str) {
+    let _ = DEFAULT_PIN.set(mode);
+}
 
 /// Placement mode: (restrict to a mask instead of one CPU each, the CPU list, also the caller of page
 /// recognition, set explicitly by `TESSEROXIDE_PIN`).
@@ -284,13 +304,20 @@ pub fn numa_nodes() -> &'static [Vec<usize>] {
         let allowed = process_cpus();
         let mut nodes = Vec::new();
         for k in 0..1024 {
-            let Ok(s) = std::fs::read_to_string(format!("/sys/devices/system/node/node{k}/cpulist")) else {
-                if k > 0 && std::fs::metadata(format!("/sys/devices/system/node/node{}", k + 1)).is_err() {
+            let Ok(s) =
+                std::fs::read_to_string(format!("/sys/devices/system/node/node{k}/cpulist"))
+            else {
+                if k > 0
+                    && std::fs::metadata(format!("/sys/devices/system/node/node{}", k + 1)).is_err()
+                {
                     break;
                 }
                 continue;
             };
-            let cpus: Vec<usize> = parse_cpu_list(&s).into_iter().filter(|c| allowed.is_empty() || allowed.contains(c)).collect();
+            let cpus: Vec<usize> = parse_cpu_list(&s)
+                .into_iter()
+                .filter(|c| allowed.is_empty() || allowed.contains(c))
+                .collect();
             if !cpus.is_empty() {
                 nodes.push(cpus);
             }
@@ -305,10 +332,12 @@ pub fn numa_nodes() -> &'static [Vec<usize>] {
 fn numa_placement() -> bool {
     use std::sync::OnceLock;
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| match std::env::var("TESSEROXIDE_NUMA").as_deref().map(str::trim) {
-        Ok("1") | Ok("on") | Ok("auto") => numa_nodes().len() > 1,
-        _ => false,
-    })
+    *ON.get_or_init(
+        || match std::env::var("TESSEROXIDE_NUMA").as_deref().map(str::trim) {
+            Ok("1") | Ok("on") | Ok("auto") => numa_nodes().len() > 1,
+            _ => false,
+        },
+    )
 }
 
 /// Start of page-batch worker `index` of `workers` (`batch::ordered_each`): QoS class, and placement.
@@ -327,7 +356,9 @@ pub fn batch_worker_start(index: usize, workers: usize) {
     let nodes = numa_nodes();
     if numa_placement() && workers > 0 {
         set_current_thread_cpus(&nodes[index * nodes.len() / workers]);
-    } else if CALLER_RESTRICTED.load(std::sync::atomic::Ordering::Relaxed) && !process_cpus().is_empty() {
+    } else if CALLER_RESTRICTED.load(std::sync::atomic::Ordering::Relaxed)
+        && !process_cpus().is_empty()
+    {
         set_current_thread_cpus(process_cpus());
     }
 }
@@ -363,17 +394,21 @@ pub enum Thp {
 static DEFAULT_THP: std::sync::OnceLock<Thp> = std::sync::OnceLock::new();
 
 /// Sets the policy used when `TESSEROXIDE_THP` is not set (before [`thp_policy`] is first read).
-pub fn set_default_thp(t: Thp) { let _ = DEFAULT_THP.set(t); }
+pub fn set_default_thp(t: Thp) {
+    let _ = DEFAULT_THP.set(t);
+}
 
 /// The effective policy (`TESSEROXIDE_THP`, else the default, see [`Thp`]).
 pub fn thp_policy() -> Thp {
     static P: std::sync::OnceLock<Thp> = std::sync::OnceLock::new();
-    *P.get_or_init(|| match std::env::var("TESSEROXIDE_THP").as_deref().map(str::trim) {
-        Ok("on") => Thp::On,
-        Ok("off") => Thp::Off,
-        Ok("batch") => Thp::Batch,
-        _ => DEFAULT_THP.get().copied().unwrap_or(Thp::Batch),
-    })
+    *P.get_or_init(
+        || match std::env::var("TESSEROXIDE_THP").as_deref().map(str::trim) {
+            Ok("on") => Thp::On,
+            Ok("off") => Thp::Off,
+            Ok("batch") => Thp::Batch,
+            _ => DEFAULT_THP.get().copied().unwrap_or(Thp::Batch),
+        },
+    )
 }
 
 /// Enables / disables transparent huge pages for the whole process (Linux `PR_SET_THP_DISABLE`; affects
@@ -386,7 +421,15 @@ pub fn set_process_thp(enabled: bool) -> bool {
             fn prctl(option: i32, ...) -> i32;
         }
         // SAFETY: prctl with integer arguments; only changes the process's THP flag.
-        unsafe { prctl(PR_SET_THP_DISABLE, (!enabled) as std::ffi::c_ulong, 0 as std::ffi::c_ulong, 0 as std::ffi::c_ulong, 0 as std::ffi::c_ulong) == 0 }
+        unsafe {
+            prctl(
+                PR_SET_THP_DISABLE,
+                (!enabled) as std::ffi::c_ulong,
+                0 as std::ffi::c_ulong,
+                0 as std::ffi::c_ulong,
+                0 as std::ffi::c_ulong,
+            ) == 0
+        }
     }
     #[cfg(not(target_os = "linux"))]
     {
@@ -404,7 +447,15 @@ pub fn process_thp_disabled() -> bool {
             fn prctl(option: i32, ...) -> i32;
         }
         // SAFETY: read-only prctl query
-        unsafe { prctl(PR_GET_THP_DISABLE, 0 as std::ffi::c_ulong, 0 as std::ffi::c_ulong, 0 as std::ffi::c_ulong, 0 as std::ffi::c_ulong) == 1 }
+        unsafe {
+            prctl(
+                PR_GET_THP_DISABLE,
+                0 as std::ffi::c_ulong,
+                0 as std::ffi::c_ulong,
+                0 as std::ffi::c_ulong,
+                0 as std::ffi::c_ulong,
+            ) == 1
+        }
     }
     #[cfg(not(target_os = "linux"))]
     false
@@ -480,7 +531,10 @@ mod tests {
         assert_eq!(Qos::parse(" Utility "), Some(Qos::Utility));
         assert_eq!(Qos::parse("x"), None);
         // on macOS it can be applied to the current thread and spawned threads inherit it
-        assert_eq!(set_current_thread_qos(Qos::UserInitiated), cfg!(target_os = "macos"));
+        assert_eq!(
+            set_current_thread_qos(Qos::UserInitiated),
+            cfg!(target_os = "macos")
+        );
         #[cfg(target_os = "macos")]
         {
             unsafe extern "C" {

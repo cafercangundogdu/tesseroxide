@@ -124,7 +124,9 @@ fn loaded_objects() -> Vec<std::ffi::CString> {
     v
 }
 #[cfg(not(unix))]
-fn sym(_name: &std::ffi::CStr) -> Option<*mut c_void> { None }
+fn sym(_name: &std::ffi::CStr) -> Option<*mut c_void> {
+    None
+}
 
 type GetI = unsafe extern "C" fn(*const Pix) -> c_int;
 type GetData = unsafe extern "C" fn(*const Pix) -> *mut u32;
@@ -150,7 +152,9 @@ struct Lept {
 fn lept() -> Result<Lept, String> {
     macro_rules! f {
         ($n:literal, $t:ty) => {
-            match sym(unsafe { std::ffi::CStr::from_bytes_with_nul_unchecked(concat!($n, "\0").as_bytes()) }) {
+            match sym(unsafe {
+                std::ffi::CStr::from_bytes_with_nul_unchecked(concat!($n, "\0").as_bytes())
+            }) {
                 // SAFETY: the signature Leptonica exports under this name matches the type alias.
                 Some(p) => unsafe { std::mem::transmute::<*mut c_void, $t>(p) },
                 None => return Err(format!("Leptonica function {} not found in process", $n)),
@@ -272,7 +276,12 @@ unsafe fn convert(l: &Lept, cur: *const Pix, orig: *const Pix) -> Result<(TPix, 
                 for y in 0..h {
                     for &px in &words[y * wpl..y * wpl + w] {
                         let a = if blend { px as u8 } else { 255 };
-                        rgba.extend_from_slice(&[(px >> 24) as u8, (px >> 16) as u8, (px >> 8) as u8, a]);
+                        rgba.extend_from_slice(&[
+                            (px >> 24) as u8,
+                            (px >> 16) as u8,
+                            (px >> 8) as u8,
+                            a,
+                        ]);
                     }
                 }
                 TPix::from_rgba(w, h, &rgba).map_err(|e| e.to_string())?
@@ -305,7 +314,11 @@ mod tests {
             c"/opt/homebrew/lib/libleptonica.6.dylib",
             c"/usr/local/lib/libleptonica.6.dylib",
         ];
-        let Some(h) = names.iter().map(|n| unsafe { dlopen(n.as_ptr(), RTLD_NOW | local) }).find(|h| !h.is_null()) else {
+        let Some(h) = names
+            .iter()
+            .map(|n| unsafe { dlopen(n.as_ptr(), RTLD_NOW | local) })
+            .find(|h| !h.is_null())
+        else {
             eprintln!("no Leptonica shared library found; skipped");
             return;
         };
@@ -317,13 +330,20 @@ mod tests {
         // a Pix made by that Leptonica converts
         type Read = unsafe extern "C" fn(*const c_char) -> *mut Pix;
         // SAFETY: Leptonica's `PIX *pixRead(const char *filename)`.
-        let read = unsafe { std::mem::transmute::<*mut c_void, Read>(dlsym(h, c"pixRead".as_ptr())) };
-        let path = std::ffi::CString::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../tests/data/eng000.png")).unwrap();
+        let read =
+            unsafe { std::mem::transmute::<*mut c_void, Read>(dlsym(h, c"pixRead".as_ptr())) };
+        let path = std::ffi::CString::new(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../tests/data/eng000.png"
+        ))
+        .unwrap();
         let mut pix = unsafe { read(path.as_ptr()) };
         assert!(!pix.is_null());
         let (p, _) = unsafe { pix_to_tesseroxide(pix) }.unwrap();
         let l = lept().unwrap();
-        assert_eq!((p.w() as c_int, p.h() as c_int), unsafe { ((l.width)(pix), (l.height)(pix)) });
+        assert_eq!((p.w() as c_int, p.h() as c_int), unsafe {
+            ((l.width)(pix), (l.height)(pix))
+        });
         unsafe { (l.destroy)(&mut pix) };
     }
 }

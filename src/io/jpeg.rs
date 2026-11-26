@@ -32,22 +32,23 @@
 //! SOF13–15) and 12/16 bit precision are not supported (returns an error).
 //! In progressive files "block smoothing" only kicks in for files with incomplete scans; for files with all
 //! coefficients present (the usual case produced by encoders) the result is identical.
-use super::{err, unsupported, Image, ImageFormat};
+use super::{Image, ImageFormat, err, unsupported};
 use crate::error::Result;
 
-#[path = "jpeg_lj.rs"]
-mod lj;
-#[path = "jpeg_idct.rs"]
-mod idct;
 #[path = "jpeg_color.rs"]
 mod color;
+#[path = "jpeg_idct.rs"]
+mod idct;
+#[path = "jpeg_lj.rs"]
+mod lj;
 pub(crate) use lj::{leptonica_abort, leptonica_finish_warning};
 
 /// zigzag -> natural order (`jpeg_natural_order`, 16 extra entries for overrun)
 const NATURAL: [usize; 80] = [
-    0, 1, 8, 16, 9, 2, 3, 10, 17, 24, 32, 25, 18, 11, 4, 5, 12, 19, 26, 33, 40, 48, 41, 34, 27, 20, 13, 6, 7, 14, 21, 28, 35, 42, 49, 56, 57, 50, 43,
-    36, 29, 22, 15, 23, 30, 37, 44, 51, 58, 59, 52, 45, 38, 31, 39, 46, 53, 60, 61, 54, 47, 55, 62, 63, 63, 63, 63, 63, 63, 63, 63, 63, 63, 63, 63,
-    63, 63, 63, 63, 63,
+    0, 1, 8, 16, 9, 2, 3, 10, 17, 24, 32, 25, 18, 11, 4, 5, 12, 19, 26, 33, 40, 48, 41, 34, 27, 20,
+    13, 6, 7, 14, 21, 28, 35, 42, 49, 56, 57, 50, 43, 36, 29, 22, 15, 23, 30, 37, 44, 51, 58, 59,
+    52, 45, 38, 31, 39, 46, 53, 60, 61, 54, 47, 55, 62, 63, 63, 63, 63, 63, 63, 63, 63, 63, 63, 63,
+    63, 63, 63, 63, 63, 63,
 ];
 
 /// Output colour conversion selection.
@@ -127,7 +128,13 @@ impl HuffTable {
             code <<= 1;
             si += 1;
         }
-        let mut t = HuffTable { maxcode: [-1; 18], valoffset: [0; 17], huffval, look: [0; 1 << LOOK], fast_ac: Box::new([0; 1 << AC_BITS]) };
+        let mut t = HuffTable {
+            maxcode: [-1; 18],
+            valoffset: [0; 17],
+            huffval,
+            look: [0; 1 << LOOK],
+            fast_ac: Box::new([0; 1 << AC_BITS]),
+        };
         let mut p = 0usize;
         for l in 1..=16usize {
             if bits[l] > 0 {
@@ -192,7 +199,17 @@ struct Bits<'a> {
 }
 
 impl<'a> Bits<'a> {
-    fn new(d: &'a [u8], pos: usize) -> Self { Bits { d, pos, acc: 0, n: 0, hit_marker: false, pad: 0, insufficient: false } }
+    fn new(d: &'a [u8], pos: usize) -> Self {
+        Bits {
+            d,
+            pos,
+            acc: 0,
+            n: 0,
+            hit_marker: false,
+            pad: 0,
+            insufficient: false,
+        }
+    }
     #[inline]
     fn fill(&mut self) {
         // Fast path: if none of the k = (64 - n) / 8 bytes the byte loop would add is 0xFF (no fill /
@@ -200,11 +217,16 @@ impl<'a> Bits<'a> {
         if !self.hit_marker && self.n <= 56 && self.pos + 8 <= self.d.len() {
             let k = (64 - self.n) / 8;
             let x = u64::from_be_bytes(self.d[self.pos..self.pos + 8].try_into().expect("8 bytes"));
-            let keep = if k == 8 { u64::MAX } else { !(u64::MAX >> (8 * k)) };
+            let keep = if k == 8 {
+                u64::MAX
+            } else {
+                !(u64::MAX >> (8 * k))
+            };
             let x = x & keep;
             // is there a 0xFF byte: a zero byte in !x (only the k bytes taken; the rest are 0 via the mask -> !0 = FF)
             let nx = !x & keep;
-            let has_ff = (nx.wrapping_sub(0x0101_0101_0101_0101) & !nx & 0x8080_8080_8080_8080) & keep != 0;
+            let has_ff =
+                (nx.wrapping_sub(0x0101_0101_0101_0101) & !nx & 0x8080_8080_8080_8080) & keep != 0;
             if !has_ff {
                 self.acc |= x >> self.n;
                 self.n += 8 * k;
@@ -270,7 +292,9 @@ impl<'a> Bits<'a> {
         v
     }
     #[inline]
-    fn bit(&mut self) -> u32 { self.get(1) }
+    fn bit(&mut self) -> u32 {
+        self.get(1)
+    }
     #[inline]
     fn decode(&mut self, t: &HuffTable) -> Result<u8> {
         let look = t.look[self.peek(LOOK) as usize];
@@ -291,7 +315,10 @@ impl<'a> Bits<'a> {
         }
         self.consume(l as u32);
         let idx = code + t.valoffset[l];
-        t.huffval.get(idx as usize).copied().ok_or_else(|| err::<u8>("jpeg", "corrupt Huffman code").unwrap_err())
+        t.huffval
+            .get(idx as usize)
+            .copied()
+            .ok_or_else(|| err::<u8>("jpeg", "corrupt Huffman code").unwrap_err())
     }
     /// Discards the buffered bits and returns the position of the next marker.
     fn marker_pos(&self) -> usize {
@@ -328,7 +355,11 @@ fn extend(v: u32, s: u32) -> i32 {
     if s == 0 {
         return 0;
     }
-    if v < 1 << (s - 1) { v as i32 - (1 << s) + 1 } else { v as i32 }
+    if v < 1 << (s - 1) {
+        v as i32 - (1 << s) + 1
+    } else {
+        v as i32
+    }
 }
 
 #[derive(Clone)]
@@ -362,7 +393,27 @@ struct Comp {
 
 impl Default for Comp {
     fn default() -> Self {
-        Comp { id: 0, h: 1, v: 1, tq: 0, bw: 0, bh: 0, wib: 0, hib: 0, dw: 0, dh: 0, coefs: Vec::new(), dc_pred: 0, coef_bits: [-1; 64], quant: None, lsamp: Vec::new(), coef_row0: 0, streamed: false, plane: Vec::new(), pstride: 0 }
+        Comp {
+            id: 0,
+            h: 1,
+            v: 1,
+            tq: 0,
+            bw: 0,
+            bh: 0,
+            wib: 0,
+            hib: 0,
+            dw: 0,
+            dh: 0,
+            coefs: Vec::new(),
+            dc_pred: 0,
+            coef_bits: [-1; 64],
+            quant: None,
+            lsamp: Vec::new(),
+            coef_row0: 0,
+            streamed: false,
+            plane: Vec::new(),
+            pstride: 0,
+        }
     }
 }
 
@@ -551,7 +602,13 @@ impl State {
                             }
                         }
                         0xc5..=0xc7 | 0xcb | 0xcd..=0xcf => {
-                            return unsupported("jpeg", format!("SOF{} (lossless/arithmetic/hierarchical) not supported", m - 0xc0));
+                            return unsupported(
+                                "jpeg",
+                                format!(
+                                    "SOF{} (lossless/arithmetic/hierarchical) not supported",
+                                    m - 0xc0
+                                ),
+                            );
                         }
                         0xda => {
                             if tables_only {
@@ -586,7 +643,11 @@ impl State {
             }
             let mut q = [0u16; 64];
             for i in 0..64 {
-                let v = if pq == 0 { s[1 + i] as u16 } else { ((s[1 + 2 * i] as u16) << 8) | s[2 + 2 * i] as u16 };
+                let v = if pq == 0 {
+                    s[1 + i] as u16
+                } else {
+                    ((s[1 + 2 * i] as u16) << 8) | s[2 + 2 * i] as u16
+                };
                 q[NATURAL[i]] = v;
             }
             self.qt[tq] = Some(q);
@@ -609,7 +670,11 @@ impl State {
                 return err("jpeg", "corrupt DHT");
             }
             let t = HuffTable::new(&bits, s[17..17 + count].to_vec())?;
-            if tc == 0 { self.dc[th] = Some(t) } else { self.ac[th] = Some(t) }
+            if tc == 0 {
+                self.dc[th] = Some(t)
+            } else {
+                self.ac[th] = Some(t)
+            }
             s = &s[17 + count..];
         }
         Ok(())
@@ -644,7 +709,14 @@ impl State {
             if !(1..=4).contains(&hs) || !(1..=4).contains(&vs) || c[2] > 3 {
                 return err("jpeg", "corrupt sampling factor");
             }
-            comps.push(Comp { id: c[0], h: hs, v: vs, tq: c[2] as usize, coef_bits: [-1; 64], ..Default::default() });
+            comps.push(Comp {
+                id: c[0],
+                h: hs,
+                v: vs,
+                tq: c[2] as usize,
+                coef_bits: [-1; 64],
+                ..Default::default()
+            });
         }
         let hmax = comps.iter().map(|c| c.h).max().unwrap();
         let vmax = comps.iter().map(|c| c.v).max().unwrap();
@@ -662,13 +734,25 @@ impl State {
                 c.lsamp = vec![0; c.dw * c.dh];
             }
         }
-        self.frame = Some(Frame { progressive, w, h, comps, hmax, vmax, mcux, mcuy, lossless });
+        self.frame = Some(Frame {
+            progressive,
+            w,
+            h,
+            comps,
+            hmax,
+            vmax,
+            mcux,
+            mcuy,
+            lossless,
+        });
         Ok(())
     }
 
     /// Decodes the scan; returns the position after the scan (of the next marker).
     fn sos(&mut self, d: &[u8], data_start: usize, s: &[u8]) -> Result<usize> {
-        let Some(f) = self.frame.as_mut() else { return err("jpeg", "SOS before SOF") };
+        let Some(f) = self.frame.as_mut() else {
+            return err("jpeg", "SOS before SOF");
+        };
         if f.comps.iter().any(|c| c.streamed) {
             self.restart_plain = true;
             return err("jpeg", "second scan after a single-scan stream");
@@ -687,7 +771,9 @@ impl State {
         for i in 0..ns {
             let cid = s[1 + 2 * i];
             let t = s[2 + 2 * i];
-            let Some(ci) = f.comps.iter().position(|c| c.id == cid) else { return err("jpeg", "SOS unknown component") };
+            let Some(ci) = f.comps.iter().position(|c| c.id == cid) else {
+                return err("jpeg", "SOS unknown component");
+            };
             sc.push((ci, (t >> 4) as usize & 3, (t & 15) as usize & 3));
         }
         let ss = s[1 + 2 * ns] as usize;
@@ -710,7 +796,16 @@ impl State {
                     return err("jpeg", "missing Huffman table");
                 }
             }
-            let scan = Scan { sc: &sc, ss, se, ah, al, mcus_x, mcus_y, restart: self.restart };
+            let scan = Scan {
+                sc: &sc,
+                ss,
+                se,
+                ah,
+                al,
+                mcus_x,
+                mcus_y,
+                restart: self.restart,
+            };
             return lossless_scan(d, data_start, f, &scan, &self.dc);
         }
         if f.progressive {
@@ -739,7 +834,11 @@ impl State {
                     return err("jpeg", "AC scan before DC");
                 }
                 for k in ss..=se {
-                    let expected = if c.coef_bits[k] < 0 { 0 } else { c.coef_bits[k] };
+                    let expected = if c.coef_bits[k] < 0 {
+                        0
+                    } else {
+                        c.coef_bits[k]
+                    };
                     if ah as i32 != expected {
                         return err("jpeg", "inconsistent progressive scan");
                     }
@@ -770,8 +869,23 @@ impl State {
             }
         }
         if self.arith {
-            let scan = Scan { sc: &sc, ss, se, ah, al, mcus_x, mcus_y, restart: self.restart };
-            return arith_scan(d, data_start, f, &scan, (&self.dac_l, &self.dac_u, &self.dac_k));
+            let scan = Scan {
+                sc: &sc,
+                ss,
+                se,
+                ah,
+                al,
+                mcus_x,
+                mcus_y,
+                restart: self.restart,
+            };
+            return arith_scan(
+                d,
+                data_start,
+                f,
+                &scan,
+                (&self.dac_l, &self.dac_u, &self.dac_k),
+            );
         }
         let dc_needed = !f.progressive || (ss == 0 && ah == 0);
         let ac_needed = !f.progressive || ss != 0;
@@ -826,7 +940,8 @@ impl State {
                 // libjpeg-turbo `decode_mcu_fast` analogue: decode from real data only; if a marker or the end
                 // of the data comes within reach, roll back and decode the MCU on the general path below.
                 let snap = (br.acc, br.n, br.pos);
-                let preds: [i32; 4] = std::array::from_fn(|i| sc.get(i).map_or(0, |&(ci, _, _)| f.comps[ci].dc_pred));
+                let preds: [i32; 4] =
+                    std::array::from_fn(|i| sc.get(i).map_or(0, |&(ci, _, _)| f.comps[ci].dc_pred));
                 fast_done = mcu_fast(&mut br, f, &sc, &self.dc, &self.ac, mx, my)?;
                 if !fast_done {
                     (br.acc, br.n, br.pos) = snap;
@@ -834,16 +949,37 @@ impl State {
                         f.comps[ci].dc_pred = preds[i];
                     }
                 }
-            } else if f.progressive && ss != 0 && ah != 0 && ns == 1 && !br.hit_marker && fast_mcu_enabled() {
+            } else if f.progressive
+                && ss != 0
+                && ah != 0
+                && ns == 1
+                && !br.hit_marker
+                && fast_mcu_enabled()
+            {
                 // AC refinement scan (one block per MCU): the same register fast path; on a marker within
                 // reach the block, EOB run and bit reader are restored and the general path decodes it
                 let (ci, _, ta) = sc[0];
                 let c = &mut f.comps[ci];
                 let off = ((my - c.coef_row0) * c.bw + mx) * 64;
-                let blk: &mut [i16; 64] = (&mut c.coefs[off..off + 64]).try_into().expect("64 coefficients");
+                let blk: &mut [i16; 64] = (&mut c.coefs[off..off + 64])
+                    .try_into()
+                    .expect("64 coefficients");
                 let (snap, saved, eob) = ((br.acc, br.n, br.pos), *blk, self.eobrun);
-                let mut b = FastBits { d: br.d, pos: br.pos, acc: br.acc, n: br.n };
-                fast_done = refine_fast(&mut b, self.ac[ta].as_ref(), ss, se, al, &mut self.eobrun, blk)?;
+                let mut b = FastBits {
+                    d: br.d,
+                    pos: br.pos,
+                    acc: br.acc,
+                    n: br.n,
+                };
+                fast_done = refine_fast(
+                    &mut b,
+                    self.ac[ta].as_ref(),
+                    ss,
+                    se,
+                    al,
+                    &mut self.eobrun,
+                    blk,
+                )?;
                 if fast_done {
                     (br.pos, br.acc, br.n) = (b.pos, b.acc, b.n);
                 } else {
@@ -853,15 +989,29 @@ impl State {
                 }
             }
             for &(ci, td, ta) in sc.iter().filter(|_| !fast_done) {
-                let (bh_, bv_) = if ns == 1 { (1, 1) } else { (f.comps[ci].h, f.comps[ci].v) };
+                let (bh_, bv_) = if ns == 1 {
+                    (1, 1)
+                } else {
+                    (f.comps[ci].h, f.comps[ci].v)
+                };
                 for by in 0..bv_ {
                     for bx in 0..bh_ {
-                        let (x, y) = if ns == 1 { (mx, my) } else { (mx * bh_ + bx, my * bv_ + by) };
+                        let (x, y) = if ns == 1 {
+                            (mx, my)
+                        } else {
+                            (mx * bh_ + bx, my * bv_ + by)
+                        };
                         let c = &mut f.comps[ci];
                         let off = ((y - c.coef_row0) * c.bw + x) * 64;
                         let blk: &mut [i16] = &mut c.coefs[off..off + 64];
                         if !f.progressive {
-                            decode_block_seq(&mut br, self.dc[td].as_ref().unwrap(), self.ac[ta].as_ref().unwrap(), &mut c.dc_pred, blk)?;
+                            decode_block_seq(
+                                &mut br,
+                                self.dc[td].as_ref().unwrap(),
+                                self.ac[ta].as_ref().unwrap(),
+                                &mut c.dc_pred,
+                                blk,
+                            )?;
                         } else if ss == 0 {
                             if ah == 0 {
                                 let s = br.decode(self.dc[td].as_ref().unwrap())? as u32;
@@ -875,9 +1025,25 @@ impl State {
                                 blk[0] |= (1i32 << al) as i16;
                             }
                         } else if ah == 0 {
-                            decode_ac_first(&mut br, self.ac[ta].as_ref().unwrap(), ss, se, al, &mut self.eobrun, blk)?;
+                            decode_ac_first(
+                                &mut br,
+                                self.ac[ta].as_ref().unwrap(),
+                                ss,
+                                se,
+                                al,
+                                &mut self.eobrun,
+                                blk,
+                            )?;
                         } else {
-                            decode_ac_refine(&mut br, self.ac[ta].as_ref(), ss, se, al, &mut self.eobrun, blk)?;
+                            decode_ac_refine(
+                                &mut br,
+                                self.ac[ta].as_ref(),
+                                ss,
+                                se,
+                                al,
+                                &mut self.eobrun,
+                                blk,
+                            )?;
                         }
                     }
                 }
@@ -940,7 +1106,11 @@ impl FastBits<'_> {
         if self.pos + 8 <= self.d.len() {
             let k = (64 - self.n) / 8;
             let x = u64::from_be_bytes(self.d[self.pos..self.pos + 8].try_into().expect("8 bytes"));
-            let keep = if k == 8 { u64::MAX } else { !(u64::MAX >> (8 * k)) };
+            let keep = if k == 8 {
+                u64::MAX
+            } else {
+                !(u64::MAX >> (8 * k))
+            };
             let x = x & keep;
             let nx = !x & keep;
             if (nx.wrapping_sub(0x0101_0101_0101_0101) & !nx & 0x8080_8080_8080_8080) & keep == 0 {
@@ -951,7 +1121,9 @@ impl FastBits<'_> {
             }
         }
         while self.n <= 56 {
-            let Some(&b) = self.d.get(self.pos) else { return false };
+            let Some(&b) = self.d.get(self.pos) else {
+                return false;
+            };
             if b == 0xff {
                 if self.d.get(self.pos + 1) != Some(&0) {
                     return false;
@@ -1006,18 +1178,39 @@ impl FastBits<'_> {
 /// the general path (which then sees the same bits). Every error raised here is raised at the same bit position
 /// by the general path too (no marker has been seen up to that point).
 #[allow(clippy::too_many_arguments)]
-fn mcu_fast(br: &mut Bits, f: &mut Frame, sc: &[(usize, usize, usize)], dct: &[Option<HuffTable>; 4], act: &[Option<HuffTable>; 4], mx: usize, my: usize) -> Result<bool> {
-    let mut b = FastBits { d: br.d, pos: br.pos, acc: br.acc, n: br.n };
+fn mcu_fast(
+    br: &mut Bits,
+    f: &mut Frame,
+    sc: &[(usize, usize, usize)],
+    dct: &[Option<HuffTable>; 4],
+    act: &[Option<HuffTable>; 4],
+    mx: usize,
+    my: usize,
+) -> Result<bool> {
+    let mut b = FastBits {
+        d: br.d,
+        pos: br.pos,
+        acc: br.acc,
+        n: br.n,
+    };
     let ns = sc.len();
     for &(ci, td, ta) in sc {
-        let (Some(dc), Some(ac)) = (dct[td].as_ref(), act[ta].as_ref()) else { return Ok(false) };
+        let (Some(dc), Some(ac)) = (dct[td].as_ref(), act[ta].as_ref()) else {
+            return Ok(false);
+        };
         let c = &mut f.comps[ci];
         let (bh_, bv_) = if ns == 1 { (1, 1) } else { (c.h, c.v) };
         for by in 0..bv_ {
             for bx in 0..bh_ {
-                let (x, y) = if ns == 1 { (mx, my) } else { (mx * bh_ + bx, my * bv_ + by) };
+                let (x, y) = if ns == 1 {
+                    (mx, my)
+                } else {
+                    (mx * bh_ + bx, my * bv_ + by)
+                };
                 let off = ((y - c.coef_row0) * c.bw + x) * 64;
-                let blk: &mut [i16; 64] = (&mut c.coefs[off..off + 64]).try_into().expect("64 coefficients");
+                let blk: &mut [i16; 64] = (&mut c.coefs[off..off + 64])
+                    .try_into()
+                    .expect("64 coefficients");
                 if b.n < 32 && !b.fill() {
                     return Ok(false);
                 }
@@ -1066,7 +1259,13 @@ fn mcu_fast(br: &mut Bits, f: &mut Frame, sc: &[(usize, usize, usize)], dct: &[O
     Ok(true)
 }
 
-fn decode_block_seq(br: &mut Bits, dc: &HuffTable, ac: &HuffTable, pred: &mut i32, blk: &mut [i16]) -> Result<()> {
+fn decode_block_seq(
+    br: &mut Bits,
+    dc: &HuffTable,
+    ac: &HuffTable,
+    pred: &mut i32,
+    blk: &mut [i16],
+) -> Result<()> {
     let s = br.decode(dc)? as u32;
     if s > 15 {
         return err("jpeg", "corrupt DC");
@@ -1094,7 +1293,15 @@ fn decode_block_seq(br: &mut Bits, dc: &HuffTable, ac: &HuffTable, pred: &mut i3
     Ok(())
 }
 
-fn decode_ac_first(br: &mut Bits, ac: &HuffTable, ss: usize, se: usize, al: u32, eobrun: &mut u32, blk: &mut [i16]) -> Result<()> {
+fn decode_ac_first(
+    br: &mut Bits,
+    ac: &HuffTable,
+    ss: usize,
+    se: usize,
+    al: u32,
+    eobrun: &mut u32,
+    blk: &mut [i16],
+) -> Result<()> {
     if *eobrun > 0 {
         *eobrun -= 1;
         return Ok(());
@@ -1126,7 +1333,15 @@ fn decode_ac_first(br: &mut Bits, ac: &HuffTable, ss: usize, se: usize, al: u32,
 /// [`decode_ac_refine`] on [`FastBits`] (libjpeg-turbo `decode_mcu_AC_refine`). `Ok(false)`: a marker or the
 /// end of the data came within reach (the caller restores and uses the general path, which sees the same bits).
 /// Same results and errors as [`decode_ac_refine`] otherwise.
-fn refine_fast(b: &mut FastBits, ac: Option<&HuffTable>, ss: usize, se: usize, al: u32, eobrun: &mut u32, blk: &mut [i16; 64]) -> Result<bool> {
+fn refine_fast(
+    b: &mut FastBits,
+    ac: Option<&HuffTable>,
+    ss: usize,
+    se: usize,
+    al: u32,
+    eobrun: &mut u32,
+    blk: &mut [i16; 64],
+) -> Result<bool> {
     let p1: i16 = (1i32 << al) as i16;
     let m1: i16 = ((-1i32) << al) as i16;
     let mut k = ss;
@@ -1144,13 +1359,19 @@ fn refine_fast(b: &mut FastBits, ac: Option<&HuffTable>, ss: usize, se: usize, a
             if *c != 0 {
                 need!();
                 if b.take(1) != 0 && (*c & p1) == 0 {
-                    *c = if *c >= 0 { c.wrapping_add(p1) } else { c.wrapping_add(m1) };
+                    *c = if *c >= 0 {
+                        c.wrapping_add(p1)
+                    } else {
+                        c.wrapping_add(m1)
+                    };
                 }
             }
         }};
     }
     if *eobrun == 0 {
-        let Some(ac) = ac else { return err("jpeg", "missing AC Huffman table") };
+        let Some(ac) = ac else {
+            return err("jpeg", "missing AC Huffman table");
+        };
         while k <= se {
             need!();
             let rs = b.decode(ac)?;
@@ -1200,7 +1421,15 @@ fn refine_fast(b: &mut FastBits, ac: Option<&HuffTable>, ss: usize, se: usize, a
     Ok(true)
 }
 
-fn decode_ac_refine(br: &mut Bits, ac: Option<&HuffTable>, ss: usize, se: usize, al: u32, eobrun: &mut u32, blk: &mut [i16]) -> Result<()> {
+fn decode_ac_refine(
+    br: &mut Bits,
+    ac: Option<&HuffTable>,
+    ss: usize,
+    se: usize,
+    al: u32,
+    eobrun: &mut u32,
+    blk: &mut [i16],
+) -> Result<()> {
     let p1: i16 = (1i32 << al) as i16;
     let m1: i16 = ((-1i32) << al) as i16;
     let mut k = ss;
@@ -1214,7 +1443,9 @@ fn decode_ac_refine(br: &mut Bits, ac: Option<&HuffTable>, ss: usize, se: usize,
         }
     };
     if *eobrun == 0 {
-        let Some(ac) = ac else { return err("jpeg", "missing AC Huffman table") };
+        let Some(ac) = ac else {
+            return err("jpeg", "missing AC Huffman table");
+        };
         while k <= se {
             let rs = br.decode(ac)? as u32;
             let mut r = (rs >> 4) as i32;
@@ -1266,15 +1497,21 @@ fn decode_ac_refine(br: &mut Bits, ac: Option<&HuffTable>, ss: usize, se: usize,
 /// libjpeg-turbo `jpeg_aritab` (QM coder probability table, T.81 Table D.2):
 /// `Qe << 16 | Next_Index_MPS << 8 | Switch_MPS << 7 | Next_Index_LPS` (dumped from the installed library).
 const ARITAB: [u32; 114] = [
-    0x5a1d0181, 0x2586020e, 0x11140310, 0x080b0412, 0x03d80514, 0x01da0617, 0x00e50719, 0x006f081c, 0x0036091e, 0x001a0a21, 0x000d0b23, 0x00060c09, 0x00030d0a,
-    0x00010d0c, 0x5a7f0f8f, 0x3f251024, 0x2cf21126, 0x207c1227, 0x17b91328, 0x1182142a, 0x0cef152b, 0x09a1162d, 0x072f172e, 0x055c1830, 0x04061931, 0x03031a33,
-    0x02401b34, 0x01b11c36, 0x01441d38, 0x00f51e39, 0x00b71f3b, 0x008a203c, 0x0068213e, 0x004e223f, 0x003b2320, 0x002c0921, 0x5ae125a5, 0x484c2640, 0x3a0d2741,
-    0x2ef12843, 0x261f2944, 0x1f332a45, 0x19a82b46, 0x15182c48, 0x11772d49, 0x0e742e4a, 0x0bfb2f4b, 0x09f8304d, 0x0861314e, 0x0706324f, 0x05cd3330, 0x04de3432,
-    0x040f3532, 0x03633633, 0x02d43734, 0x025c3835, 0x01f83936, 0x01a43a37, 0x01603b38, 0x01253c39, 0x00f63d3a, 0x00cb3e3b, 0x00ab3f3d, 0x008f203d, 0x5b1241c1,
-    0x4d044250, 0x412c4351, 0x37d84452, 0x2fe84553, 0x293c4654, 0x23794756, 0x1edf4857, 0x1aa94957, 0x174e4a48, 0x14244b48, 0x119c4c4a, 0x0f6b4d4a, 0x0d514e4b,
-    0x0bb64f4d, 0x0a40304d, 0x583251d0, 0x4d1c5258, 0x438e5359, 0x3bdd545a, 0x34ee555b, 0x2eae565c, 0x299a575d, 0x25164756, 0x557059d8, 0x4ca95a5f, 0x44d95b60,
-    0x3e225c61, 0x38245d63, 0x32b45e63, 0x2e17565d, 0x56a860df, 0x4f466165, 0x47e56266, 0x41cf6367, 0x3c3d6468, 0x375e5d63, 0x52316669, 0x4c0f676a, 0x4639686b,
-    0x415e6367, 0x56276ae9, 0x50e76b6c, 0x4b85676d, 0x55976d6e, 0x504f6b6f, 0x5a106fee, 0x55226d70, 0x59eb6ff0, 0x5a1d7171,
+    0x5a1d0181, 0x2586020e, 0x11140310, 0x080b0412, 0x03d80514, 0x01da0617, 0x00e50719, 0x006f081c,
+    0x0036091e, 0x001a0a21, 0x000d0b23, 0x00060c09, 0x00030d0a, 0x00010d0c, 0x5a7f0f8f, 0x3f251024,
+    0x2cf21126, 0x207c1227, 0x17b91328, 0x1182142a, 0x0cef152b, 0x09a1162d, 0x072f172e, 0x055c1830,
+    0x04061931, 0x03031a33, 0x02401b34, 0x01b11c36, 0x01441d38, 0x00f51e39, 0x00b71f3b, 0x008a203c,
+    0x0068213e, 0x004e223f, 0x003b2320, 0x002c0921, 0x5ae125a5, 0x484c2640, 0x3a0d2741, 0x2ef12843,
+    0x261f2944, 0x1f332a45, 0x19a82b46, 0x15182c48, 0x11772d49, 0x0e742e4a, 0x0bfb2f4b, 0x09f8304d,
+    0x0861314e, 0x0706324f, 0x05cd3330, 0x04de3432, 0x040f3532, 0x03633633, 0x02d43734, 0x025c3835,
+    0x01f83936, 0x01a43a37, 0x01603b38, 0x01253c39, 0x00f63d3a, 0x00cb3e3b, 0x00ab3f3d, 0x008f203d,
+    0x5b1241c1, 0x4d044250, 0x412c4351, 0x37d84452, 0x2fe84553, 0x293c4654, 0x23794756, 0x1edf4857,
+    0x1aa94957, 0x174e4a48, 0x14244b48, 0x119c4c4a, 0x0f6b4d4a, 0x0d514e4b, 0x0bb64f4d, 0x0a40304d,
+    0x583251d0, 0x4d1c5258, 0x438e5359, 0x3bdd545a, 0x34ee555b, 0x2eae565c, 0x299a575d, 0x25164756,
+    0x557059d8, 0x4ca95a5f, 0x44d95b60, 0x3e225c61, 0x38245d63, 0x32b45e63, 0x2e17565d, 0x56a860df,
+    0x4f466165, 0x47e56266, 0x41cf6367, 0x3c3d6468, 0x375e5d63, 0x52316669, 0x4c0f676a, 0x4639686b,
+    0x415e6367, 0x56276ae9, 0x50e76b6c, 0x4b85676d, 0x55976d6e, 0x504f6b6f, 0x5a106fee, 0x55226d70,
+    0x59eb6ff0, 0x5a1d7171,
 ];
 
 struct Scan<'a> {
@@ -1397,10 +1634,21 @@ impl Arith<'_> {
 }
 
 /// Magnitude category + magnitude bits (Figure F.23/F.24); `None` on overflow (JWRN_ARITH_BAD_CODE).
-fn arith_magnitude(ar: &mut Arith, stats: &mut [u8], mut st: usize, first: usize, big: usize, ac: bool) -> Option<i32> {
+fn arith_magnitude(
+    ar: &mut Arith,
+    stats: &mut [u8],
+    mut st: usize,
+    first: usize,
+    big: usize,
+    ac: bool,
+) -> Option<i32> {
     let mut m: i32 = ar.decode(&mut stats[st]) as i32;
     if m != 0 {
-        let enter = if ac { ar.decode(&mut stats[st]) != 0 } else { true };
+        let enter = if ac {
+            ar.decode(&mut stats[st]) != 0
+        } else {
+            true
+        };
         if enter {
             if ac {
                 m <<= 1;
@@ -1432,10 +1680,24 @@ fn arith_magnitude(ar: &mut Arith, stats: &mut [u8], mut st: usize, first: usize
     Some(v)
 }
 
-fn arith_scan(d: &[u8], start: usize, f: &mut Frame, s: &Scan, dac: (&[u8; 16], &[u8; 16], &[u8; 16])) -> Result<usize> {
+fn arith_scan(
+    d: &[u8],
+    start: usize,
+    f: &mut Frame,
+    s: &Scan,
+    dac: (&[u8; 16], &[u8; 16], &[u8; 16]),
+) -> Result<usize> {
     let (dac_l, dac_u, dac_k) = dac;
     let bad = || err::<usize>("jpeg", "corrupt arithmetic code");
-    let mut ar = Arith { d, pos: start, c: 0, a: 0, ct: -16, marker: None, eof: false };
+    let mut ar = Arith {
+        d,
+        pos: start,
+        c: 0,
+        a: 0,
+        ct: -16,
+        marker: None,
+        eof: false,
+    };
     let mut dc_stats = vec![[0u8; 64]; 16];
     let mut ac_stats = vec![[0u8; 256]; 16];
     let mut fixed = 113u8;
@@ -1444,7 +1706,10 @@ fn arith_scan(d: &[u8], start: usize, f: &mut Frame, s: &Scan, dac: (&[u8; 16], 
     let mut dc_ctx = [0usize; 4];
     let dc_scan = !f.progressive || (s.ss == 0 && s.ah == 0);
     let ac_scan = !f.progressive || s.ss != 0;
-    let reset_stats = |dc_stats: &mut Vec<[u8; 64]>, ac_stats: &mut Vec<[u8; 256]>, last_dc: &mut [i32; 4], dc_ctx: &mut [usize; 4]| {
+    let reset_stats = |dc_stats: &mut Vec<[u8; 64]>,
+                       ac_stats: &mut Vec<[u8; 256]>,
+                       last_dc: &mut [i32; 4],
+                       dc_ctx: &mut [usize; 4]| {
         for (i, &(_, td, ta)) in s.sc.iter().enumerate() {
             if dc_scan {
                 dc_stats[td] = [0; 64];
@@ -1475,7 +1740,15 @@ fn arith_scan(d: &[u8], start: usize, f: &mut Frame, s: &Scan, dac: (&[u8; 16], 
                 if q >= d.len() || d[q] != 0xd0 + next_rst {
                     return err("jpeg", "missing expected RST marker");
                 }
-                ar = Arith { d, pos: q + 1, c: 0, a: 0, ct: -16, marker: None, eof: false };
+                ar = Arith {
+                    d,
+                    pos: q + 1,
+                    c: 0,
+                    a: 0,
+                    ct: -16,
+                    marker: None,
+                    eof: false,
+                };
                 ar.reset();
                 next_rst = (next_rst + 1) & 7;
                 reset_stats(&mut dc_stats, &mut ac_stats, &mut last_dc, &mut dc_ctx);
@@ -1485,10 +1758,18 @@ fn arith_scan(d: &[u8], start: usize, f: &mut Frame, s: &Scan, dac: (&[u8; 16], 
         }
         let (mx, my) = (mcu % s.mcus_x, mcu / s.mcus_x);
         for (si, &(ci, td, ta)) in s.sc.iter().enumerate() {
-            let (bh_, bv_) = if nsc == 1 { (1, 1) } else { (f.comps[ci].h, f.comps[ci].v) };
+            let (bh_, bv_) = if nsc == 1 {
+                (1, 1)
+            } else {
+                (f.comps[ci].h, f.comps[ci].v)
+            };
             for by in 0..bv_ {
                 for bx in 0..bh_ {
-                    let (x, y) = if nsc == 1 { (mx, my) } else { (mx * bh_ + bx, my * bv_ + by) };
+                    let (x, y) = if nsc == 1 {
+                        (mx, my)
+                    } else {
+                        (mx * bh_ + bx, my * bv_ + by)
+                    };
                     let c = &mut f.comps[ci];
                     let off = (y * c.bw + x) * 64;
                     let blk: &mut [i16] = &mut c.coefs[off..off + 64];
@@ -1501,9 +1782,16 @@ fn arith_scan(d: &[u8], start: usize, f: &mut Frame, s: &Scan, dac: (&[u8; 16], 
                         } else {
                             let sign = ar.decode(&mut stats[st0 + 1]) as usize;
                             let st = st0 + 2 + sign;
-                            let Some(mut v) = arith_magnitude(&mut ar, stats, st, 20, 0, false) else { return bad() };
+                            let Some(mut v) = arith_magnitude(&mut ar, stats, st, 20, 0, false)
+                            else {
+                                return bad();
+                            };
                             // dc_context conditioning category (m = the highest bit of v)
-                            let m = if v == 0 { 0 } else { 1 << (31 - (v as u32).leading_zeros()) };
+                            let m = if v == 0 {
+                                0
+                            } else {
+                                1 << (31 - (v as u32).leading_zeros())
+                            };
                             dc_ctx[si] = if m < (1i32 << dac_l[td]) >> 1 {
                                 0
                             } else if m > (1i32 << dac_u[td]) >> 1 {
@@ -1549,7 +1837,10 @@ fn arith_scan(d: &[u8], start: usize, f: &mut Frame, s: &Scan, dac: (&[u8; 16], 
                             }
                             let sign = ar.decode(&mut fixed);
                             let big = if k <= dac_k[ta] as usize { 189 } else { 217 };
-                            let Some(mut v) = arith_magnitude(&mut ar, stats, st + 2, 0, big, true) else { return bad() };
+                            let Some(mut v) = arith_magnitude(&mut ar, stats, st + 2, 0, big, true)
+                            else {
+                                return bad();
+                            };
                             v += 1;
                             if sign != 0 {
                                 v = -v;
@@ -1577,7 +1868,10 @@ fn arith_scan(d: &[u8], start: usize, f: &mut Frame, s: &Scan, dac: (&[u8; 16], 
                             }
                             let sign = ar.decode(&mut fixed);
                             let big = if k <= dac_k[ta] as usize { 189 } else { 217 };
-                            let Some(mut v) = arith_magnitude(&mut ar, stats, st + 2, 0, big, true) else { return bad() };
+                            let Some(mut v) = arith_magnitude(&mut ar, stats, st + 2, 0, big, true)
+                            else {
+                                return bad();
+                            };
                             v += 1;
                             if sign != 0 {
                                 v = -v;
@@ -1602,7 +1896,11 @@ fn arith_scan(d: &[u8], start: usize, f: &mut Frame, s: &Scan, dac: (&[u8; 16], 
                                 let c = &mut blk[NATURAL[k]];
                                 if *c != 0 {
                                     if ar.decode(&mut stats[st + 2]) != 0 {
-                                        *c = if *c < 0 { c.wrapping_add(m1) } else { c.wrapping_add(p1) };
+                                        *c = if *c < 0 {
+                                            c.wrapping_add(m1)
+                                        } else {
+                                            c.wrapping_add(p1)
+                                        };
                                     }
                                     break;
                                 }
@@ -1633,19 +1931,24 @@ fn arith_scan(d: &[u8], start: usize, f: &mut Frame, s: &Scan, dac: (&[u8; 16], 
 /// Lossless Huffman scan: decodes the differences, reconstructs them with the predictor per iMCU row
 /// (jddiffct `decompress_data`) and shifts left by `Al`, truncating to 8 bits. At the start of a scan and after every
 /// restart (RSTn) the first row uses the "first row" predictor (2^(P-Pt-1), then horizontal).
-fn lossless_scan(d: &[u8], start: usize, f: &mut Frame, s: &Scan, dc: &[Option<HuffTable>; 4]) -> Result<usize> {
+fn lossless_scan(
+    d: &[u8],
+    start: usize,
+    f: &mut Frame,
+    s: &Scan,
+    dc: &[Option<HuffTable>; 4],
+) -> Result<usize> {
     let nsc = s.sc.len();
     // per-component difference plane (MCU padded)
-    let mut diffs: Vec<(usize, Vec<i32>)> = s
-        .sc
-        .iter()
-        .map(|&(ci, _, _)| {
-            let c = &f.comps[ci];
-            let bw = if nsc == 1 { c.wib } else { f.mcux * c.h };
-            let bh = if nsc == 1 { c.hib } else { f.mcuy * c.v };
-            (bw, vec![0i32; bw * bh])
-        })
-        .collect();
+    let mut diffs: Vec<(usize, Vec<i32>)> =
+        s.sc.iter()
+            .map(|&(ci, _, _)| {
+                let c = &f.comps[ci];
+                let bw = if nsc == 1 { c.wib } else { f.mcux * c.h };
+                let bh = if nsc == 1 { c.hib } else { f.mcuy * c.v };
+                (bw, vec![0i32; bw * bh])
+            })
+            .collect();
     let mut restart_row = vec![false; s.mcus_y];
     let mut br = Bits::new(d, start);
     let mut restarts_to_go = s.restart;
@@ -1670,12 +1973,20 @@ fn lossless_scan(d: &[u8], start: usize, f: &mut Frame, s: &Scan, dc: &[Option<H
             restarts_to_go -= 1;
         }
         for (si, &(ci, td, _)) in s.sc.iter().enumerate() {
-            let (bh_, bv_) = if nsc == 1 { (1, 1) } else { (f.comps[ci].h, f.comps[ci].v) };
+            let (bh_, bv_) = if nsc == 1 {
+                (1, 1)
+            } else {
+                (f.comps[ci].h, f.comps[ci].v)
+            };
             let t = dc[td].as_ref().unwrap();
             let (bw, plane) = &mut diffs[si];
             for by in 0..bv_ {
                 for bx in 0..bh_ {
-                    let (x, y) = if nsc == 1 { (mx, my) } else { (mx * bh_ + bx, my * bv_ + by) };
+                    let (x, y) = if nsc == 1 {
+                        (mx, my)
+                    } else {
+                        (mx * bh_ + bx, my * bv_ + by)
+                    };
                     let sz = br.decode(t)? as u32;
                     let diff = match sz {
                         0 => 0,
@@ -1702,8 +2013,15 @@ fn lossless_scan(d: &[u8], start: usize, f: &mut Frame, s: &Scan, dc: &[Option<H
         let mut undiff = vec![0i32; dw * dh];
         let mut first_pending = true;
         for g in 0..dh.div_ceil(group) {
-            let rows_mcu = if nsc == 1 { g * group..((g + 1) * group).min(s.mcus_y) } else { g..g + 1 };
-            if rows_mcu.clone().any(|r| r < restart_row.len() && restart_row[r]) {
+            let rows_mcu = if nsc == 1 {
+                g * group..((g + 1) * group).min(s.mcus_y)
+            } else {
+                g..g + 1
+            };
+            if rows_mcu
+                .clone()
+                .any(|r| r < restart_row.len() && restart_row[r])
+            {
                 first_pending = true;
             }
             for r in g * group..((g + 1) * group).min(dh) {
@@ -1767,7 +2085,9 @@ mod c_idct {
     const FIX_3_072711026: i64 = 25172;
 
     #[inline]
-    fn descale(x: i64, n: i32) -> i64 { (x + (1i64 << (n - 1))) >> n }
+    fn descale(x: i64, n: i32) -> i64 {
+        (x + (1i64 << (n - 1))) >> n
+    }
 
     /// Post-IDCT range limiting (`IDCT_range_limit` table, `& RANGE_MASK`).
     #[inline]
@@ -1856,7 +2176,8 @@ mod c_idct {
             let tmp13 = tmp0 - tmp3;
             let tmp11 = tmp1 + tmp2;
             let tmp12 = tmp1 - tmp2;
-            let (mut t0, mut t1, mut t2, mut t3) = (w[7] as i64, w[5] as i64, w[3] as i64, w[1] as i64);
+            let (mut t0, mut t1, mut t2, mut t3) =
+                (w[7] as i64, w[5] as i64, w[3] as i64, w[1] as i64);
             let z1 = t0 + t3;
             let z2 = t1 + t2;
             let z3 = t0 + t2;
@@ -1885,7 +2206,10 @@ mod c_idct {
         }
     }
 }
-#[cfg_attr(any(target_arch = "aarch64", target_arch = "x86_64"), allow(unused_imports))]
+#[cfg_attr(
+    any(target_arch = "aarch64", target_arch = "x86_64"),
+    allow(unused_imports)
+)]
 use c_idct::idct_islow;
 
 // ---------------------------------------------------------- IDCT: platform dispatch
@@ -1898,7 +2222,14 @@ use c_idct::idct_islow;
 ///
 /// # Safety
 /// `out` must be valid for writes of 8 rows of `8 * n` bytes at `stride`.
-unsafe fn idct_block_row(coefs: &[i16], qs: &[i16; 64], q: &[u16; 64], out: *mut u8, stride: usize, n: usize) {
+unsafe fn idct_block_row(
+    coefs: &[i16],
+    qs: &[i16; 64],
+    q: &[u16; 64],
+    out: *mut u8,
+    stride: usize,
+    n: usize,
+) {
     let _ = (qs, q);
     #[cfg(target_arch = "x86_64")]
     if is_x86_feature_detected!("avx2") {
@@ -1929,7 +2260,13 @@ unsafe fn idct_block_row(coefs: &[i16], qs: &[i16; 64], q: &[u16; 64], out: *mut
             idct_islow(blk, q, &mut tmp, 8);
             for r in 0..8 {
                 // SAFETY: `out` per the contract
-                unsafe { std::ptr::copy_nonoverlapping(tmp.as_ptr().add(r * 8), out.add(r * stride + bx * 8), 8) };
+                unsafe {
+                    std::ptr::copy_nonoverlapping(
+                        tmp.as_ptr().add(r * 8),
+                        out.add(r * stride + bx * 8),
+                        8,
+                    )
+                };
             }
         }
     }
@@ -1951,7 +2288,9 @@ fn idct_rows(c: &Comp, q: &[u16; 64], plane: &mut [u8], stride: usize, by0: usiz
 /// Single-scan streaming: IDCT of block rows `r0..r0 + rpm` (those below `hib`) held in `coefs`, appended to
 /// `plane`; the row buffer is cleared for the next MCU row (libjpeg zeroes each MCU before decoding it).
 fn stream_mcu_row(c: &mut Comp, r0: usize, rpm: usize) {
-    let q = c.quant.expect("quantization table latched at the scan start");
+    let q = c
+        .quant
+        .expect("quantization table latched at the scan start");
     let qs: [i16; 64] = q.map(|v| v as i16);
     let (stride, wib) = (c.pstride, c.wib);
     for by in r0..(r0 + rpm).min(c.hib) {
@@ -1962,7 +2301,14 @@ fn stream_mcu_row(c: &mut Comp, r0: usize, rpm: usize) {
         // SAFETY: 8 rows of `wib * 8 == stride` bytes = the first `8 * stride` bytes of the spare capacity, all of
         // which the kernels write before `set_len`
         unsafe {
-            idct_block_row(&c.coefs[(by - r0) * c.bw * 64..], &qs, &q, spare.as_mut_ptr() as *mut u8, stride, wib);
+            idct_block_row(
+                &c.coefs[(by - r0) * c.bw * 64..],
+                &qs,
+                &q,
+                spare.as_mut_ptr() as *mut u8,
+                stride,
+                wib,
+            );
             c.plane.set_len(len + 8 * stride);
         }
     }
@@ -1975,7 +2321,11 @@ fn stream_mcu_row(c: &mut Comp, r0: usize, rpm: usize) {
 /// core count).
 fn idct_component(c: &Comp, q: &[u16; 64], plane: &mut [u8], stride: usize) {
     let rows = c.hib;
-    let threads = if rows * c.wib >= 8192 { crate::compat::adapter::page_threads().min(rows / 16).max(1) } else { 1 };
+    let threads = if rows * c.wib >= 8192 {
+        crate::compat::adapter::page_threads().min(rows / 16).max(1)
+    } else {
+        1
+    };
     if threads <= 1 {
         return idct_rows(c, q, plane, stride, 0, rows);
     }
@@ -2028,13 +2378,21 @@ impl CompPlane {
         } else if hx == 1 && vx == 2 && self.fancy {
             // h1v2_fancy_upsample (libjpeg-turbo; no width condition)
             let (yy, v) = (y / 2, y % 2);
-            let (near, bias) = if v == 0 { (rowc(yy as isize - 1), 1) } else { (rowc(yy as isize + 1), 2) };
+            let (near, bias) = if v == 0 {
+                (rowc(yy as isize - 1), 1)
+            } else {
+                (rowc(yy as isize + 1), 2)
+            };
             for ((o, &a), &b) in out.iter_mut().zip(row(yy)).zip(near) {
                 *o = ((a as u16 * 3 + b as u16 + bias) >> 2) as u8;
             }
         } else if hx == 2 && vx == 2 && fancy_h {
             let (yy, v) = (y / 2, y % 2);
-            let near = if v == 0 { rowc(yy as isize - 1) } else { rowc(yy as isize + 1) };
+            let near = if v == 0 {
+                rowc(yy as isize - 1)
+            } else {
+                rowc(yy as isize + 1)
+            };
             h2v2_fancy_row(row(yy), near, out, cs);
         } else {
             // int_upsample / h2v1_upsample / h2v2_upsample: copy
@@ -2054,7 +2412,12 @@ fn h2v1_fancy(inp: &[u8], out: &mut [u8]) {
     out[0] = v as u8;
     out[1] = ((v * 3 + inp[1] as i32 + 2) >> 2) as u8;
     let (prev, cur, next) = (&inp[..n - 2], &inp[1..n - 1], &inp[2..]);
-    for (((o, &p), &c), &nx) in out[2..2 * n - 2].chunks_exact_mut(2).zip(prev).zip(cur).zip(next) {
+    for (((o, &p), &c), &nx) in out[2..2 * n - 2]
+        .chunks_exact_mut(2)
+        .zip(prev)
+        .zip(cur)
+        .zip(next)
+    {
         let c3 = c as u16 * 3;
         o[0] = ((c3 + p as u16 + 1) >> 2) as u8;
         o[1] = ((c3 + nx as u16 + 2) >> 2) as u8;
@@ -2085,12 +2448,21 @@ fn h2v1_fancy_ref(inp: &[u8], out: &mut [u8]) {
 fn h2v2_fancy_row(in0: &[u8], in1: &[u8], out: &mut [u8], cs: &mut Vec<u16>) {
     let n = in0.len();
     cs.clear();
-    cs.extend(in0.iter().zip(&in1[..n]).map(|(&a, &b)| a as u16 * 3 + b as u16));
+    cs.extend(
+        in0.iter()
+            .zip(&in1[..n])
+            .map(|(&a, &b)| a as u16 * 3 + b as u16),
+    );
     let cs = &cs[..n];
     out[0] = ((cs[0] as i32 * 4 + 8) >> 4) as u8;
     out[1] = ((cs[0] as i32 * 3 + cs[1] as i32 + 7) >> 4) as u8;
     let (last, this, next) = (&cs[..n - 2], &cs[1..n - 1], &cs[2..]);
-    for (((o, &l), &t), &nx) in out[2..2 * n - 2].chunks_exact_mut(2).zip(last).zip(this).zip(next) {
+    for (((o, &l), &t), &nx) in out[2..2 * n - 2]
+        .chunks_exact_mut(2)
+        .zip(last)
+        .zip(this)
+        .zip(next)
+    {
         let t3 = t * 3;
         o[0] = ((t3 + l + 8) >> 4) as u8;
         o[1] = ((t3 + nx + 7) >> 4) as u8;
@@ -2142,7 +2514,9 @@ struct Planar {
 }
 
 /// Decodes a JPEG. `tables`: a abbreviated table stream to be preloaded, such as TIFF `JPEGTables`.
-pub fn decode_raw(bytes: &[u8], tables: Option<&[u8]>, mode: ColorMode) -> Result<Decoded> { Ok(decode_planar(bytes, tables, mode)?.interleave()) }
+pub fn decode_raw(bytes: &[u8], tables: Option<&[u8]>, mode: ColorMode) -> Result<Decoded> {
+    Ok(decode_planar(bytes, tables, mode)?.interleave())
+}
 
 // Test hook: decode without single-scan streaming, to compare against the streaming path.
 #[cfg(test)]
@@ -2156,7 +2530,12 @@ fn decode_planar(bytes: &[u8], tables: Option<&[u8]>, mode: ColorMode) -> Result
     decode_planar_with(bytes, tables, mode, stream)
 }
 
-fn decode_planar_with(bytes: &[u8], tables: Option<&[u8]>, mode: ColorMode, stream: bool) -> Result<Planar> {
+fn decode_planar_with(
+    bytes: &[u8],
+    tables: Option<&[u8]>,
+    mode: ColorMode,
+    stream: bool,
+) -> Result<Planar> {
     let mut st = State::new();
     st.stream = stream;
     if let Some(t) = tables {
@@ -2168,7 +2547,9 @@ fn decode_planar_with(bytes: &[u8], tables: Option<&[u8]>, mode: ColorMode, stre
         }
         return Err(e);
     }
-    let Some(f) = st.frame.take() else { return err("jpeg", "missing SOF") };
+    let Some(f) = st.frame.take() else {
+        return err("jpeg", "missing SOF");
+    };
     if f.comps.iter().any(|c| c.coef_bits[0] < 0 && f.progressive) {
         return err("jpeg", "no DC scan for component");
     }
@@ -2200,14 +2581,24 @@ fn decode_planar_with(bytes: &[u8], tables: Option<&[u8]>, mode: ColorMode, stre
     let (hmax, vmax, lossless) = (f.hmax, f.vmax, f.lossless);
     let mut planes: Vec<CompPlane> = Vec::with_capacity(nc);
     for mut c in f.comps {
-        let q = c.quant.ok_or_else(|| err::<()>("jpeg", "component never scanned").unwrap_err())?;
+        let q = c
+            .quant
+            .ok_or_else(|| err::<()>("jpeg", "component never scanned").unwrap_err())?;
         if hmax % c.h != 0 || vmax % c.v != 0 {
             return unsupported("jpeg", "non-integer sampling ratio");
         }
         let (hx, vx) = (hmax / c.h, vmax / c.v);
         if lossless {
             let data = std::mem::take(&mut c.lsamp);
-            planes.push(CompPlane { data, stride: c.dw, dw: c.dw, dh: c.dh, hx, vx, fancy: false });
+            planes.push(CompPlane {
+                data,
+                stride: c.dw,
+                dw: c.dw,
+                dh: c.dh,
+                hx,
+                vx,
+                fancy: false,
+            });
             continue;
         }
         let (data, stride) = if c.streamed {
@@ -2219,9 +2610,29 @@ fn decode_planar_with(bytes: &[u8], tables: Option<&[u8]>, mode: ColorMode, stre
             idct_component(&c, &q, &mut plane, stride);
             (plane, stride)
         };
-        planes.push(CompPlane { data, stride, dw: c.dw, dh: c.dh, hx, vx, fancy: true });
+        planes.push(CompPlane {
+            data,
+            stride,
+            dw: c.dw,
+            dh: c.dh,
+            hx,
+            vx,
+            fancy: true,
+        });
     }
-    Ok(Planar { w, h, ycc, planes, density_unit: st.density_unit, xd: st.xd, yd: st.yd, adobe: st.adobe, multi_scan: st.multi_scan.unwrap_or(false), eoi: st.eoi, scan_ran_to_eof: st.scan_ran_to_eof })
+    Ok(Planar {
+        w,
+        h,
+        ycc,
+        planes,
+        density_unit: st.density_unit,
+        xd: st.xd,
+        yd: st.yd,
+        adobe: st.adobe,
+        multi_scan: st.multi_scan.unwrap_or(false),
+        eoi: st.eoi,
+        scan_ran_to_eof: st.scan_ran_to_eof,
+    })
 }
 
 impl Planar {
@@ -2234,7 +2645,12 @@ impl Planar {
         let mut bufs = vec![Vec::new(); nc];
         let mut cs = Vec::new();
         for y in 0..h {
-            let rows: Vec<&[u8]> = self.planes.iter().zip(bufs.iter_mut()).map(|(p, b)| &p.row(y, b, &mut cs)[..w]).collect();
+            let rows: Vec<&[u8]> = self
+                .planes
+                .iter()
+                .zip(bufs.iter_mut())
+                .map(|(p, b)| &p.row(y, b, &mut cs)[..w])
+                .collect();
             if nc == 1 {
                 data.extend_from_slice(rows[0]);
             } else if ycc {
@@ -2253,7 +2669,17 @@ impl Planar {
                 }
             }
         }
-        Decoded { w, h, ncomp: nc, data, density_unit: self.density_unit, x_density: self.xd, y_density: self.yd, saw_adobe: self.adobe, ycc }
+        Decoded {
+            w,
+            h,
+            ncomp: nc,
+            data,
+            density_unit: self.density_unit,
+            x_density: self.xd,
+            y_density: self.yd,
+            saw_adobe: self.adobe,
+            ycc,
+        }
     }
 }
 
@@ -2263,7 +2689,9 @@ pub(crate) fn decode_leptonica(bytes: &[u8]) -> Result<Image> {
     // Leptonica (hint 0) aborts the read on every libjpeg warning emitted while reading scan lines: end of file
     // without EOI in a multi-scan (JWRN_JPEG_EOF), or in a single scan the entropy data extends to end of file and
     // libjpeg's lookahead runs past the end. (Row/warning count message: `leptonica_abort`.)
-    if (pl.multi_scan && !pl.eoi) || (!pl.multi_scan && pl.scan_ran_to_eof && leptonica_abort(bytes).is_some()) {
+    if (pl.multi_scan && !pl.eoi)
+        || (!pl.multi_scan && pl.scan_ran_to_eof && leptonica_abort(bytes).is_some())
+    {
         return err("jpeg", "libjpeg warning: end of file (truncated data)");
     }
     let (w, h) = (pl.w, pl.h);
@@ -2299,7 +2727,11 @@ pub(crate) fn decode_leptonica(bytes: &[u8]) -> Result<Image> {
             }
         };
         // rows are independent: split across threads in bands for large images (same result)
-        let threads = if w * h >= 1 << 20 { crate::compat::adapter::page_threads().min(h / 64).max(1) } else { 1 };
+        let threads = if w * h >= 1 << 20 {
+            crate::compat::adapter::page_threads().min(h / 64).max(1)
+        } else {
+            1
+        };
         let out = &mut data.spare_capacity_mut()[..w * h];
         if threads <= 1 || w == 0 {
             conv(0, out);
@@ -2326,7 +2758,15 @@ pub(crate) fn decode_leptonica(bytes: &[u8]) -> Result<Image> {
                 (p[0] as i32, p[1] as i32, p[2] as i32)
             } else {
                 let (c, m, y, k) = (p[0] as i32, p[1] as i32, p[2] as i32, p[3] as i32);
-                if d.saw_adobe { (k * c / 255, k * m / 255, k * y / 255) } else { (k * (255 - c) / 255, k * (255 - m) / 255, k * (255 - y) / 255) }
+                if d.saw_adobe {
+                    (k * c / 255, k * m / 255, k * y / 255)
+                } else {
+                    (
+                        k * (255 - c) / 255,
+                        k * (255 - m) / 255,
+                        k * (255 - y) / 255,
+                    )
+                }
             };
             // composeRGBPixel / SET_DATA_BYTE: the alpha byte is 0
             let cl = |v: i32| v.clamp(0, 255) as u32;
@@ -2370,8 +2810,24 @@ mod simd_tests {
         for n in 3..90 {
             for it in 0..50 {
                 let ext = it % 5 == 0;
-                let a: Vec<u8> = (0..n).map(|_| if ext { [0, 255][rng.next() as usize & 1] } else { rng.next() as u8 }).collect();
-                let b: Vec<u8> = (0..n).map(|_| if ext { [0, 255][rng.next() as usize & 1] } else { rng.next() as u8 }).collect();
+                let a: Vec<u8> = (0..n)
+                    .map(|_| {
+                        if ext {
+                            [0, 255][rng.next() as usize & 1]
+                        } else {
+                            rng.next() as u8
+                        }
+                    })
+                    .collect();
+                let b: Vec<u8> = (0..n)
+                    .map(|_| {
+                        if ext {
+                            [0, 255][rng.next() as usize & 1]
+                        } else {
+                            rng.next() as u8
+                        }
+                    })
+                    .collect();
                 let (mut o1, mut o2) = (vec![0u8; 2 * n], vec![0u8; 2 * n]);
                 h2v1_fancy(&a, &mut o1);
                 h2v1_fancy_ref(&a, &mut o2);
@@ -2388,7 +2844,10 @@ mod simd_tests {
         match r {
             Err(e) => format!("err {e}"),
             Ok(p) => {
-                let flags = format!("eoi={} eof={} ms={}", p.eoi, p.scan_ran_to_eof, p.multi_scan);
+                let flags = format!(
+                    "eoi={} eof={} ms={}",
+                    p.eoi, p.scan_ran_to_eof, p.multi_scan
+                );
                 let d = p.interleave();
                 let mut h: u64 = 0xcbf2_9ce4_8422_2325;
                 for &b in &d.data {
@@ -2401,12 +2860,20 @@ mod simd_tests {
 
     fn jpeg_corpus() -> Vec<(String, Vec<u8>)> {
         let mut v = Vec::new();
-        let root = std::env::var("TESSEROXIDE_IO_REF").ok().map(std::path::PathBuf::from).or_else(|| {
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().map(|a| a.join("ref/io")).find(|p| p.join("files").is_dir())
-        });
+        let root = std::env::var("TESSEROXIDE_IO_REF")
+            .ok()
+            .map(std::path::PathBuf::from)
+            .or_else(|| {
+                std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .ancestors()
+                    .map(|a| a.join("ref/io"))
+                    .find(|p| p.join("files").is_dir())
+            });
         if let Some(root) = root {
             for sub in ["files", "files2"] {
-                let Ok(rd) = std::fs::read_dir(root.join(sub)) else { continue };
+                let Ok(rd) = std::fs::read_dir(root.join(sub)) else {
+                    continue;
+                };
                 let mut names: Vec<_> = rd.filter_map(|e| e.ok()).map(|e| e.path()).collect();
                 names.sort();
                 for p in names {
@@ -2424,11 +2891,18 @@ mod simd_tests {
             let vals: Vec<u32> = (0..w * h)
                 .map(|i| {
                     let n = rng.next() as u32;
-                    if depth == 8 { (i as u32 * 7 + (n & 31)) & 255 } else { n & 0xffff_ff00 }
+                    if depth == 8 {
+                        (i as u32 * 7 + (n & 31)) & 255
+                    } else {
+                        n & 0xffff_ff00
+                    }
                 })
                 .collect();
             let img = Image::from_values(w, h, depth, &vals);
-            v.push((format!("enc{w}x{h}x{depth}"), crate::render::jpegenc::encode_pix(&img, 90).0));
+            v.push((
+                format!("enc{w}x{h}x{depth}"),
+                crate::render::jpegenc::encode_pix(&img, 90).0,
+            ));
         }
         v
     }
@@ -2445,7 +2919,10 @@ mod simd_tests {
         for (name, d) in &corpus {
             let mut variants = vec![d.clone()];
             // the first scan repeated before EOI (a second scan in a single-scan file)
-            if let (Some(sos), Some(eoi)) = (d.windows(2).position(|w| w == [0xff, 0xda]), d.windows(2).rposition(|w| w == [0xff, 0xd9])) {
+            if let (Some(sos), Some(eoi)) = (
+                d.windows(2).position(|w| w == [0xff, 0xda]),
+                d.windows(2).rposition(|w| w == [0xff, 0xd9]),
+            ) {
                 if sos < eoi {
                     variants.push([&d[..eoi], &d[sos..eoi], &[0xff, 0xd9]].concat());
                 }
@@ -2463,7 +2940,10 @@ mod simd_tests {
                 variants.push(m);
                 let mut m = d.clone();
                 let at = (rng.next() as usize) % m.len();
-                let mk = [0xff, [0xd0, 0xd3, 0xd9, 0x00, 0xff, 0xc4][(rng.next() % 6) as usize]];
+                let mk = [
+                    0xff,
+                    [0xd0, 0xd3, 0xd9, 0x00, 0xff, 0xc4][(rng.next() % 6) as usize],
+                ];
                 m.splice(at..at, mk);
                 variants.push(m);
             }
@@ -2482,6 +2962,9 @@ mod simd_tests {
                 n += 1;
             }
         }
-        eprintln!("fast/general MCU path: {n} decodes identical ({} files)", corpus.len());
+        eprintln!(
+            "fast/general MCU path: {n} decodes identical ({} files)",
+            corpus.len()
+        );
     }
 }

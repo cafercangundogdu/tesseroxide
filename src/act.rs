@@ -28,7 +28,11 @@ pub enum Cxx {
     Msvc,
 }
 
-pub const CXX: Cxx = if cfg!(any(target_vendor = "apple", target_os = "android", target_os = "freebsd")) {
+pub const CXX: Cxx = if cfg!(any(
+    target_vendor = "apple",
+    target_os = "android",
+    target_os = "freebsd"
+)) {
     Cxx::Clang
 } else if cfg!(target_env = "msvc") {
     Cxx::Msvc
@@ -138,7 +142,10 @@ fn x86_level_init() -> X86Level {
             X86Level::Baseline
         }),
     };
-    X86_LEVEL.store(if l == X86Level::V3 { 2 } else { 1 }, std::sync::atomic::Ordering::Relaxed);
+    X86_LEVEL.store(
+        if l == X86Level::V3 { 2 } else { 1 },
+        std::sync::atomic::Ordering::Relaxed,
+    );
     l
 }
 
@@ -196,13 +203,21 @@ pub fn fused(site: Site) -> bool {
 /// `acc + a * b`, with Tesseract's rounding at `site` (a single rounding if contracted).
 #[inline(always)]
 pub fn mul_add_at(site: Site, acc: f32, a: f32, b: f32) -> f32 {
-    if fused(site) { a.mul_add(b, acc) } else { acc + a * b }
+    if fused(site) {
+        a.mul_add(b, acc)
+    } else {
+        acc + a * b
+    }
 }
 
 /// double version of [`mul_add_at`].
 #[inline(always)]
 pub fn mul_add_at_f64(site: Site, acc: f64, a: f64, b: f64) -> f64 {
-    if fused(site) { a.mul_add(b, acc) } else { acc + a * b }
+    if fused(site) {
+        a.mul_add(b, acc)
+    } else {
+        acc + a * b
+    }
 }
 
 /// The rounding of `a * b + c` within a single C/C++ expression in Tesseract/Leptonica/libtiff built on this
@@ -254,7 +269,11 @@ fn interp(i0: f32, i1: f32, frac: f32) -> f32 {
 /// ([`apply_scalar`]) so that their bodies stay branch-free; on aarch64 it is a compile-time constant.
 #[inline(always)]
 fn interp_n<const F: bool>(i0: f32, i1: f32, frac: f32) -> f32 {
-    if F { (i1 - i0).mul_add(frac, i0) } else { i0 + (i1 - i0) * frac }
+    if F {
+        (i1 - i0).mul_add(frac, i0)
+    } else {
+        i0 + (i1 - i0) * frac
+    }
 }
 
 #[inline(always)]
@@ -273,25 +292,41 @@ fn lookup<const F: bool>(tab: &[f32; TABLE_SIZE], x: f32) -> f32 {
 #[inline(always)]
 fn tanh_n<const F: bool>(x: f32) -> f32 {
     let t = &TANH;
-    if x < 0.0 { -lookup::<F>(t, -x) } else { lookup::<F>(t, x) }
+    if x < 0.0 {
+        -lookup::<F>(t, -x)
+    } else {
+        lookup::<F>(t, x)
+    }
 }
 
 #[inline(always)]
 fn logistic_n<const F: bool>(x: f32) -> f32 {
     let t = &LOGISTIC;
-    if x < 0.0 { 1.0 - lookup::<F>(t, -x) } else { lookup::<F>(t, x) }
+    if x < 0.0 {
+        1.0 - lookup::<F>(t, -x)
+    } else {
+        lookup::<F>(t, x)
+    }
 }
 
 /// Tesseract's `Tanh` (table + interpolation, rounding per [`Site::ActInterp`]).
 #[inline(always)]
 pub fn tanh(x: f32) -> f32 {
-    if fused(Site::ActInterp) { tanh_n::<true>(x) } else { tanh_n::<false>(x) }
+    if fused(Site::ActInterp) {
+        tanh_n::<true>(x)
+    } else {
+        tanh_n::<false>(x)
+    }
 }
 
 /// Tesseract's `Logistic` (table + interpolation, rounding per [`Site::ActInterp`]).
 #[inline(always)]
 pub fn logistic(x: f32) -> f32 {
-    if fused(Site::ActInterp) { logistic_n::<true>(x) } else { logistic_n::<false>(x) }
+    if fused(Site::ActInterp) {
+        logistic_n::<true>(x)
+    } else {
+        logistic_n::<false>(x)
+    }
 }
 
 /// Old API (tables are static; no warmup needed). Can be deleted once the calls are removed.
@@ -307,13 +342,21 @@ pub fn logistic_slice(v: &mut [f32]) {
 #[inline(always)]
 fn apply_scalar_n<const F: bool>(v: &mut [f32], logistic_fn: bool) {
     for x in v.iter_mut() {
-        *x = if logistic_fn { logistic_n::<F>(*x) } else { tanh_n::<F>(*x) };
+        *x = if logistic_fn {
+            logistic_n::<F>(*x)
+        } else {
+            tanh_n::<F>(*x)
+        };
     }
 }
 
 #[inline(always)]
 fn apply_scalar(v: &mut [f32], logistic_fn: bool) {
-    if fused(Site::ActInterp) { apply_scalar_n::<true>(v, logistic_fn) } else { apply_scalar_n::<false>(v, logistic_fn) }
+    if fused(Site::ActInterp) {
+        apply_scalar_n::<true>(v, logistic_fn)
+    } else {
+        apply_scalar_n::<false>(v, logistic_fn)
+    }
 }
 
 /// Vector implementation of the tanh/logistic table lookup. All variants are bit-identical to the
@@ -353,7 +396,7 @@ impl ActImpl {
     pub fn available(self) -> bool {
         #[cfg(target_arch = "x86_64")]
         {
-            use crate::gemm::{isa, Isa};
+            use crate::gemm::{Isa, isa};
             match self {
                 ActImpl::Scalar => true,
                 ActImpl::Gather512 => isa() == Isa::Vnni512,
@@ -362,7 +405,8 @@ impl ActImpl {
         }
         #[cfg(target_arch = "aarch64")]
         {
-            matches!(self, ActImpl::Scalar) || (self == ActImpl::Pair && crate::gemm::isa() != crate::gemm::Isa::Scalar)
+            matches!(self, ActImpl::Scalar)
+                || (self == ActImpl::Pair && crate::gemm::isa() != crate::gemm::Isa::Scalar)
         }
         #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
         {
@@ -383,13 +427,20 @@ impl ActImpl {
     pub fn detect() -> ActImpl {
         #[cfg(target_arch = "x86_64")]
         {
-            let gds_ok = std::fs::read_to_string("/sys/devices/system/cpu/vulnerabilities/gather_data_sampling")
-                .is_ok_and(|s| s.trim() == "Not affected");
-            if gds_ok && !crate::platform::cpu_topology().is_hybrid() && ActImpl::Gather.available() {
+            let gds_ok = std::fs::read_to_string(
+                "/sys/devices/system/cpu/vulnerabilities/gather_data_sampling",
+            )
+            .is_ok_and(|s| s.trim() == "Not affected");
+            if gds_ok && !crate::platform::cpu_topology().is_hybrid() && ActImpl::Gather.available()
+            {
                 return ActImpl::Gather;
             }
         }
-        if ActImpl::Pair.available() { ActImpl::Pair } else { ActImpl::Scalar }
+        if ActImpl::Pair.available() {
+            ActImpl::Pair
+        } else {
+            ActImpl::Scalar
+        }
     }
 }
 
@@ -420,7 +471,11 @@ fn apply(v: &mut [f32], logistic: bool) {
 /// tanh (`logistic == false`) or logistic in place with a specific implementation (benchmarks/tests);
 /// an implementation unavailable on this CPU falls back to scalar. Bit-identical for every `imp`.
 pub fn apply_with(imp: ActImpl, v: &mut [f32], logistic: bool) {
-    let imp = if imp.available() { imp } else { ActImpl::Scalar };
+    let imp = if imp.available() {
+        imp
+    } else {
+        ActImpl::Scalar
+    };
     #[cfg(target_arch = "x86_64")]
     {
         let tab = if logistic { &LOGISTIC } else { &TANH };
@@ -468,7 +523,11 @@ const fn pairs(t: &[f32; TABLE_SIZE]) -> [[f32; 2]; TABLE_SIZE] {
     let mut i = 0;
     while i < TABLE_SIZE {
         o[i][0] = t[i];
-        o[i][1] = if i + 1 < TABLE_SIZE { t[i + 1] - t[i] } else { 0.0 };
+        o[i][1] = if i + 1 < TABLE_SIZE {
+            t[i + 1] - t[i]
+        } else {
+            0.0
+        };
         i += 1;
     }
     o
@@ -487,7 +546,11 @@ pub(crate) static LOGISTIC_P: [[f32; 2]; TABLE_SIZE] = pairs(&LOGISTIC);
 /// (faster than 4 umov); sidx <= 4094.
 #[cfg(target_arch = "aarch64")]
 #[inline(always)]
-pub(crate) unsafe fn lookup4p(tab: &[[f32; 2]; TABLE_SIZE], x: std::arch::aarch64::float32x4_t, logistic: bool) -> std::arch::aarch64::float32x4_t {
+pub(crate) unsafe fn lookup4p(
+    tab: &[[f32; 2]; TABLE_SIZE],
+    x: std::arch::aarch64::float32x4_t,
+    logistic: bool,
+) -> std::arch::aarch64::float32x4_t {
     use std::arch::aarch64::*;
     unsafe {
         let neg = vcltq_f32(x, vdupq_n_f32(0.0)); // NaN -> false (the scalar `x < 0.0`)
@@ -507,9 +570,17 @@ pub(crate) unsafe fn lookup4p(tab: &[[f32; 2]; TABLE_SIZE], x: std::arch::aarch6
         let i0 = vuzp1q_f32(a, b);
         let d = vuzp2q_f32(a, b);
         let frac = vsubq_f32(xs, vcvtq_f32_u32(idx));
-        let r = if FMA_CONTRACT { vfmaq_f32(i0, d, frac) } else { vaddq_f32(i0, vmulq_f32(d, frac)) };
+        let r = if FMA_CONTRACT {
+            vfmaq_f32(i0, d, frac)
+        } else {
+            vaddq_f32(i0, vmulq_f32(d, frac))
+        };
         let r = vbslq_f32(big, vdupq_n_f32(1.0), r);
-        let fl = if logistic { vsubq_f32(vdupq_n_f32(1.0), r) } else { vnegq_f32(r) };
+        let fl = if logistic {
+            vsubq_f32(vdupq_n_f32(1.0), r)
+        } else {
+            vnegq_f32(r)
+        };
         vbslq_f32(neg, fl, r)
     }
 }
@@ -584,9 +655,17 @@ unsafe fn quantize_neon(src: &[f32], dst: &mut [i8]) {
 #[cfg(target_arch = "x86_64")]
 #[inline(always)]
 #[allow(unsafe_op_in_unsafe_fn)]
-unsafe fn interp8<const F: bool>(i0: std::arch::x86_64::__m256, d: std::arch::x86_64::__m256, frac: std::arch::x86_64::__m256) -> std::arch::x86_64::__m256 {
+unsafe fn interp8<const F: bool>(
+    i0: std::arch::x86_64::__m256,
+    d: std::arch::x86_64::__m256,
+    frac: std::arch::x86_64::__m256,
+) -> std::arch::x86_64::__m256 {
     use std::arch::x86_64::*;
-    if F { _mm256_fmadd_ps(d, frac, i0) } else { _mm256_add_ps(i0, _mm256_mul_ps(d, frac)) }
+    if F {
+        _mm256_fmadd_ps(d, frac, i0)
+    } else {
+        _mm256_add_ps(i0, _mm256_mul_ps(d, frac))
+    }
 }
 
 /// Vector tanh/logistic (AVX2 gather). Bit-identical to the scalar version: same f32 operations (FMA only
@@ -595,7 +674,11 @@ unsafe fn interp8<const F: bool>(i0: std::arch::x86_64::__m256, d: std::arch::x8
 #[cfg(target_arch = "x86_64")]
 #[inline(always)]
 #[allow(unsafe_op_in_unsafe_fn)]
-unsafe fn lookup8<const F: bool>(tab: &[f32; TABLE_SIZE], x: std::arch::x86_64::__m256, logistic: bool) -> std::arch::x86_64::__m256 {
+unsafe fn lookup8<const F: bool>(
+    tab: &[f32; TABLE_SIZE],
+    x: std::arch::x86_64::__m256,
+    logistic: bool,
+) -> std::arch::x86_64::__m256 {
     use std::arch::x86_64::*;
     let sign = _mm256_set1_ps(-0.0);
     let neg = _mm256_cmp_ps(x, _mm256_setzero_ps(), _CMP_LT_OQ);
@@ -612,7 +695,11 @@ unsafe fn lookup8<const F: bool>(tab: &[f32; TABLE_SIZE], x: std::arch::x86_64::
     let frac = _mm256_sub_ps(xs, _mm256_cvtepi32_ps(idx));
     let mut r = interp8::<F>(i0, _mm256_sub_ps(i1, i0), frac);
     r = _mm256_blendv_ps(r, _mm256_set1_ps(1.0), big);
-    let flipped = if logistic { _mm256_sub_ps(_mm256_set1_ps(1.0), r) } else { _mm256_xor_ps(r, sign) };
+    let flipped = if logistic {
+        _mm256_sub_ps(_mm256_set1_ps(1.0), r)
+    } else {
+        _mm256_xor_ps(r, sign)
+    };
     _mm256_blendv_ps(r, flipped, neg)
 }
 
@@ -620,7 +707,11 @@ unsafe fn lookup8<const F: bool>(tab: &[f32; TABLE_SIZE], x: std::arch::x86_64::
 #[cfg(target_arch = "x86_64")]
 #[inline(always)]
 #[allow(unsafe_op_in_unsafe_fn)]
-unsafe fn lookup16<const F: bool>(tab: &[f32; TABLE_SIZE], x: std::arch::x86_64::__m512, logistic: bool) -> std::arch::x86_64::__m512 {
+unsafe fn lookup16<const F: bool>(
+    tab: &[f32; TABLE_SIZE],
+    x: std::arch::x86_64::__m512,
+    logistic: bool,
+) -> std::arch::x86_64::__m512 {
     use std::arch::x86_64::*;
     let neg = _mm512_cmp_ps_mask::<_CMP_LT_OQ>(x, _mm512_setzero_ps());
     let ax = _mm512_abs_ps(x);
@@ -634,13 +725,20 @@ unsafe fn lookup16<const F: bool>(tab: &[f32; TABLE_SIZE], x: std::arch::x86_64:
     let i1 = unsafe { _mm512_i32gather_ps::<4>(idx, tp.add(1)) };
     let frac = _mm512_sub_ps(xs, _mm512_cvtepi32_ps(idx));
     let d = _mm512_sub_ps(i1, i0);
-    let r = if F { _mm512_fmadd_ps(d, frac, i0) } else { _mm512_add_ps(i0, _mm512_mul_ps(d, frac)) };
+    let r = if F {
+        _mm512_fmadd_ps(d, frac, i0)
+    } else {
+        _mm512_add_ps(i0, _mm512_mul_ps(d, frac))
+    };
     let r = _mm512_mask_mov_ps(r, big, _mm512_set1_ps(1.0));
     // sign flip via integer xor (_mm512_xor_ps requires AVX512DQ; only AVX512F is available here)
     let flipped = if logistic {
         _mm512_sub_ps(_mm512_set1_ps(1.0), r)
     } else {
-        _mm512_castsi512_ps(_mm512_xor_si512(_mm512_castps_si512(r), _mm512_set1_epi32(i32::MIN)))
+        _mm512_castsi512_ps(_mm512_xor_si512(
+            _mm512_castps_si512(r),
+            _mm512_set1_epi32(i32::MIN),
+        ))
     };
     _mm512_mask_mov_ps(r, neg, flipped)
 }
@@ -680,7 +778,11 @@ unsafe fn apply_hybrid<const F: bool>(tab: &[f32; TABLE_SIZE], v: &mut [f32], lo
             let frac = _mm256_sub_ps(xs, _mm256_cvtepi32_ps(vi));
             let mut r = interp8::<F>(i0, _mm256_sub_ps(i1, i0), frac);
             r = _mm256_blendv_ps(r, one, big);
-            let fl = if logistic { _mm256_sub_ps(one, r) } else { _mm256_xor_ps(r, sign) };
+            let fl = if logistic {
+                _mm256_sub_ps(one, r)
+            } else {
+                _mm256_xor_ps(r, sign)
+            };
             _mm256_storeu_ps(p, _mm256_blendv_ps(r, fl, neg));
         }
         i += 8;
@@ -724,7 +826,14 @@ unsafe fn apply512<const F: bool>(tab: &[f32; TABLE_SIZE], v: &mut [f32], logist
 #[cfg(target_arch = "x86_64")]
 #[inline]
 #[target_feature(enable = "avx2")]
-unsafe fn prep8(x: std::arch::x86_64::__m256) -> (std::arch::x86_64::__m256, std::arch::x86_64::__m256i, std::arch::x86_64::__m256, std::arch::x86_64::__m256) {
+unsafe fn prep8(
+    x: std::arch::x86_64::__m256,
+) -> (
+    std::arch::x86_64::__m256,
+    std::arch::x86_64::__m256i,
+    std::arch::x86_64::__m256,
+    std::arch::x86_64::__m256,
+) {
     use std::arch::x86_64::*;
     let sign = _mm256_set1_ps(-0.0);
     let lim = _mm256_set1_ps((TABLE_SIZE - 1) as f32);
@@ -740,13 +849,25 @@ unsafe fn prep8(x: std::arch::x86_64::__m256) -> (std::arch::x86_64::__m256, std
 #[cfg(target_arch = "x86_64")]
 #[inline(always)]
 #[allow(unsafe_op_in_unsafe_fn)]
-unsafe fn finish8<const F: bool>(i0: std::arch::x86_64::__m256, d: std::arch::x86_64::__m256, xs: std::arch::x86_64::__m256, vi: std::arch::x86_64::__m256i, big: std::arch::x86_64::__m256, neg: std::arch::x86_64::__m256, logistic: bool) -> std::arch::x86_64::__m256 {
+unsafe fn finish8<const F: bool>(
+    i0: std::arch::x86_64::__m256,
+    d: std::arch::x86_64::__m256,
+    xs: std::arch::x86_64::__m256,
+    vi: std::arch::x86_64::__m256i,
+    big: std::arch::x86_64::__m256,
+    neg: std::arch::x86_64::__m256,
+    logistic: bool,
+) -> std::arch::x86_64::__m256 {
     use std::arch::x86_64::*;
     let one = _mm256_set1_ps(1.0);
     let frac = _mm256_sub_ps(xs, _mm256_cvtepi32_ps(vi));
     let r = interp8::<F>(i0, d, frac);
     let r = _mm256_blendv_ps(r, one, big);
-    let fl = if logistic { _mm256_sub_ps(one, r) } else { _mm256_xor_ps(r, _mm256_set1_ps(-0.0)) };
+    let fl = if logistic {
+        _mm256_sub_ps(one, r)
+    } else {
+        _mm256_xor_ps(r, _mm256_set1_ps(-0.0))
+    };
     _mm256_blendv_ps(r, fl, neg)
 }
 
@@ -767,8 +888,14 @@ unsafe fn apply_pair<const F: bool>(tab: &[[f32; 2]; TABLE_SIZE], v: &mut [f32],
             // 0 <= index <= 4094; extracting via two 64-bit lanes per half is cheaper than a store + 8 loads
             let lo = _mm256_castsi256_si128(vi);
             let hi = _mm256_extracti128_si256::<1>(vi);
-            let (l0, l1) = (_mm_cvtsi128_si64(lo) as u64, _mm_extract_epi64::<1>(lo) as u64);
-            let (h0, h1) = (_mm_cvtsi128_si64(hi) as u64, _mm_extract_epi64::<1>(hi) as u64);
+            let (l0, l1) = (
+                _mm_cvtsi128_si64(lo) as u64,
+                _mm_extract_epi64::<1>(lo) as u64,
+            );
+            let (h0, h1) = (
+                _mm_cvtsi128_si64(hi) as u64,
+                _mm_extract_epi64::<1>(hi) as u64,
+            );
             let ld = |a: u64, b: u64| -> __m128 {
                 let q = _mm_load_sd(tp.add((a & 0xffff_ffff) as usize));
                 _mm_castpd_ps(_mm_loadh_pd(q, tp.add((b) as usize)))
@@ -802,8 +929,12 @@ unsafe fn apply_gpair<const F: bool>(tab: &[[f32; 2]; TABLE_SIZE], v: &mut [f32]
     while i + 8 <= n {
         unsafe {
             let (xs, vi, big, neg) = prep8(_mm256_loadu_ps(p.add(i)));
-            let g0 = _mm256_castsi256_ps(_mm256_i32gather_epi64::<8>(tp, _mm256_castsi256_si128(vi))); // a b c d
-            let g1 = _mm256_castsi256_ps(_mm256_i32gather_epi64::<8>(tp, _mm256_extracti128_si256::<1>(vi))); // e f g h
+            let g0 =
+                _mm256_castsi256_ps(_mm256_i32gather_epi64::<8>(tp, _mm256_castsi256_si128(vi))); // a b c d
+            let g1 = _mm256_castsi256_ps(_mm256_i32gather_epi64::<8>(
+                tp,
+                _mm256_extracti128_si256::<1>(vi),
+            )); // e f g h
             // shufps per 128-bit lane: [a b e f | c d g h] -> 64-bit permute (0, 2, 1, 3)
             let i0 = _mm256_shuffle_ps::<0x88>(g0, g1);
             let d = _mm256_shuffle_ps::<0xdd>(g0, g1);
@@ -832,11 +963,46 @@ macro_rules! x86_act_entry {
         }
     };
 }
-x86_act_entry!(act_gather, act_gather_fma, apply256, &[f32; TABLE_SIZE], "avx2", "avx2,fma");
-x86_act_entry!(act_gather512, act_gather512_fma, apply512, &[f32; TABLE_SIZE], "avx512f,avx2", "avx512f,avx2,fma");
-x86_act_entry!(act_hybrid, act_hybrid_fma, apply_hybrid, &[f32; TABLE_SIZE], "avx2", "avx2,fma");
-x86_act_entry!(act_pair, act_pair_fma, apply_pair, &[[f32; 2]; TABLE_SIZE], "avx2", "avx2,fma");
-x86_act_entry!(act_gpair, act_gpair_fma, apply_gpair, &[[f32; 2]; TABLE_SIZE], "avx2", "avx2,fma");
+x86_act_entry!(
+    act_gather,
+    act_gather_fma,
+    apply256,
+    &[f32; TABLE_SIZE],
+    "avx2",
+    "avx2,fma"
+);
+x86_act_entry!(
+    act_gather512,
+    act_gather512_fma,
+    apply512,
+    &[f32; TABLE_SIZE],
+    "avx512f,avx2",
+    "avx512f,avx2,fma"
+);
+x86_act_entry!(
+    act_hybrid,
+    act_hybrid_fma,
+    apply_hybrid,
+    &[f32; TABLE_SIZE],
+    "avx2",
+    "avx2,fma"
+);
+x86_act_entry!(
+    act_pair,
+    act_pair_fma,
+    apply_pair,
+    &[[f32; 2]; TABLE_SIZE],
+    "avx2",
+    "avx2,fma"
+);
+x86_act_entry!(
+    act_gpair,
+    act_gpair_fma,
+    apply_gpair,
+    &[[f32; 2]; TABLE_SIZE],
+    "avx2",
+    "avx2,fma"
+);
 
 #[cfg(target_arch = "x86_64")]
 #[target_feature(enable = "avx2")]
@@ -858,7 +1024,11 @@ unsafe fn quantize_avx2(src: &[f32], dst: &mut [i8]) {
             let ord = _mm256_cmp_ps(a, a, _CMP_ORD_Q);
             let v = _mm256_and_ps(_mm256_min_ps(_mm256_add_ps(ab, half), big), ord);
             let t = _mm256_cvttps_epi32(v);
-            let t = _mm256_blendv_epi8(t, _mm256_sub_epi32(_mm256_setzero_si256(), t), _mm256_castps_si256(neg));
+            let t = _mm256_blendv_epi8(
+                t,
+                _mm256_sub_epi32(_mm256_setzero_si256(), t),
+                _mm256_castps_si256(neg),
+            );
             let t = _mm256_max_epi32(_mm256_min_epi32(t, hi), lo);
             // 8 x i32 -> 8 x i8
             let p16 = _mm_packs_epi32(_mm256_castsi256_si128(t), _mm256_extracti128_si256(t, 1));
@@ -896,12 +1066,20 @@ pub fn quantize_slice(src: &[f32], dst: &mut [i8]) {
 /// helpers.h IntCastRounded(float)
 #[inline(always)]
 pub fn round_f32(x: f32) -> i32 {
-    if x >= 0.0 { (x + 0.5) as i32 } else { -((-x + 0.5) as i32) }
+    if x >= 0.0 {
+        (x + 0.5) as i32
+    } else {
+        -((-x + 0.5) as i32)
+    }
 }
 /// helpers.h IntCastRounded(double)
 #[inline(always)]
 pub fn round_f64(x: f64) -> i32 {
-    if x >= 0.0 { (x + 0.5) as i32 } else { -((-x + 0.5) as i32) }
+    if x >= 0.0 {
+        (x + 0.5) as i32
+    } else {
+        -((-x + 0.5) as i32)
+    }
 }
 
 /// NetworkIO::WriteTimeStepPart int mode: float -> int8
@@ -943,7 +1121,10 @@ impl TRand {
         Self { seed }
     }
     pub fn int_rand(&mut self) -> i32 {
-        self.seed = self.seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        self.seed = self
+            .seed
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
         (self.seed >> 33) as i32
     }
     pub fn signed_rand(&mut self, range: f64) -> f64 {
@@ -957,16 +1138,54 @@ mod tests {
 
     fn inputs() -> Vec<f32> {
         let mut v = vec![
-            0.0, -0.0, 1.0, -1.0, 0.5, -0.5, 1e-45, -1e-45, 1e-30, -1e-30,
-            15.99, -15.99, 15.996, -15.996, 4095.0 / 256.0, -4095.0 / 256.0, 4094.0 / 256.0, 4094.999 / 256.0,
-            4096.0 / 256.0, 16.0, -16.0, 16.01, 100.0, -100.0, 1e10, -1e10, 3.4e38, -3.4e38,
-            f32::INFINITY, f32::NEG_INFINITY, f32::MAX, f32::MIN, f32::MIN_POSITIVE,
-            f32::NAN, -f32::NAN, f32::from_bits(0x7fc0_1234), f32::from_bits(0xffa0_0001),
+            0.0,
+            -0.0,
+            1.0,
+            -1.0,
+            0.5,
+            -0.5,
+            1e-45,
+            -1e-45,
+            1e-30,
+            -1e-30,
+            15.99,
+            -15.99,
+            15.996,
+            -15.996,
+            4095.0 / 256.0,
+            -4095.0 / 256.0,
+            4094.0 / 256.0,
+            4094.999 / 256.0,
+            4096.0 / 256.0,
+            16.0,
+            -16.0,
+            16.01,
+            100.0,
+            -100.0,
+            1e10,
+            -1e10,
+            3.4e38,
+            -3.4e38,
+            f32::INFINITY,
+            f32::NEG_INFINITY,
+            f32::MAX,
+            f32::MIN,
+            f32::MIN_POSITIVE,
+            f32::NAN,
+            -f32::NAN,
+            f32::from_bits(0x7fc0_1234),
+            f32::from_bits(0xffa0_0001),
         ];
         // the edge and middle of every table cell
         for i in 0..4097 {
             let x = i as f32 / 256.0;
-            v.extend([x, -x, x + 0.5 / 256.0, -(x + 0.5 / 256.0), f32::from_bits(x.to_bits().wrapping_sub(1))]);
+            v.extend([
+                x,
+                -x,
+                x + 0.5 / 256.0,
+                -(x + 0.5 / 256.0),
+                f32::from_bits(x.to_bits().wrapping_sub(1)),
+            ]);
         }
         let mut s = 0x1234_5678u32;
         for _ in 0..20000 {
@@ -994,7 +1213,15 @@ mod tests {
                 }
                 let src = &v[off..off + len];
                 // the default (tanh_slice/logistic_slice) and every implementation this CPU can run
-                for imp in [None, Some(ActImpl::Scalar), Some(ActImpl::Gather), Some(ActImpl::Gather512), Some(ActImpl::Hybrid), Some(ActImpl::Pair), Some(ActImpl::GatherPair)] {
+                for imp in [
+                    None,
+                    Some(ActImpl::Scalar),
+                    Some(ActImpl::Gather),
+                    Some(ActImpl::Gather512),
+                    Some(ActImpl::Hybrid),
+                    Some(ActImpl::Pair),
+                    Some(ActImpl::GatherPair),
+                ] {
                     if imp.is_some_and(|i| !i.available()) {
                         continue;
                     }
@@ -1011,8 +1238,21 @@ mod tests {
                         }
                     }
                     for i in 0..len {
-                        assert!(same(t[i], tanh(src[i])), "{imp:?} tanh({:e} / {:#x}) = {:#x} != {:#x}", src[i], src[i].to_bits(), t[i].to_bits(), tanh(src[i]).to_bits());
-                        assert!(same(l[i], logistic(src[i])), "{imp:?} logistic({:e}) = {:#x} != {:#x}", src[i], l[i].to_bits(), logistic(src[i]).to_bits());
+                        assert!(
+                            same(t[i], tanh(src[i])),
+                            "{imp:?} tanh({:e} / {:#x}) = {:#x} != {:#x}",
+                            src[i],
+                            src[i].to_bits(),
+                            t[i].to_bits(),
+                            tanh(src[i]).to_bits()
+                        );
+                        assert!(
+                            same(l[i], logistic(src[i])),
+                            "{imp:?} logistic({:e}) = {:#x} != {:#x}",
+                            src[i],
+                            l[i].to_bits(),
+                            logistic(src[i]).to_bits()
+                        );
                     }
                 }
             }
@@ -1039,7 +1279,11 @@ mod tests {
         let (i0, i1, f) = (0.1f32, 0.7f32, 1.0f32 / 3.0);
         let fused = (i1 - i0).mul_add(f, i0);
         let split = i0 + (i1 - i0) * f;
-        let want = if super::fused(Site::ActInterp) { fused } else { split };
+        let want = if super::fused(Site::ActInterp) {
+            fused
+        } else {
+            split
+        };
         assert_eq!(interp(i0, i1, f).to_bits(), want.to_bits());
         assert_eq!(mul_acc(i0, i1 - i0, f).to_bits(), want.to_bits());
     }
@@ -1049,7 +1293,9 @@ mod tests {
     #[cfg(target_arch = "x86_64")]
     #[test]
     fn x86_fma_kernels_match_fused_scalar() {
-        if !(std::arch::is_x86_feature_detected!("avx2") && std::arch::is_x86_feature_detected!("fma")) {
+        if !(std::arch::is_x86_feature_detected!("avx2")
+            && std::arch::is_x86_feature_detected!("fma"))
+        {
             return;
         }
         let fused_ref = |x: f32, logistic: bool| -> f32 {
@@ -1063,29 +1309,46 @@ mod tests {
                 let (i0, i1) = (t[index as usize], t[index as usize + 1]);
                 (i1 - i0).mul_add(x - index as f32, i0)
             };
-            if x < 0.0 { if logistic { 1.0 - look(-x) } else { -look(-x) } } else { look(x) }
+            if x < 0.0 {
+                if logistic { 1.0 - look(-x) } else { -look(-x) }
+            } else {
+                look(x)
+            }
         };
         let src = inputs();
         let avx512 = std::arch::is_x86_feature_detected!("avx512f");
         for logistic in [false, true] {
             let bits = |x: &f32| if x.is_nan() { u32::MAX } else { x.to_bits() }; // NaN payloads may differ (software fma)
             let want: Vec<u32> = src.iter().map(|&x| bits(&fused_ref(x, logistic))).collect();
-            let (tab, tp) = if logistic { (&LOGISTIC, &LOGISTIC_P) } else { (&TANH, &TANH_P) };
+            let (tab, tp) = if logistic {
+                (&LOGISTIC, &LOGISTIC_P)
+            } else {
+                (&TANH, &TANH_P)
+            };
             type K = unsafe fn(&[f32; TABLE_SIZE], &mut [f32], bool);
             type P = unsafe fn(&[[f32; 2]; TABLE_SIZE], &mut [f32], bool);
-            let mut kernels: Vec<(&str, K)> = vec![("gather", act_gather_fma), ("hybrid", act_hybrid_fma)];
+            let mut kernels: Vec<(&str, K)> =
+                vec![("gather", act_gather_fma), ("hybrid", act_hybrid_fma)];
             if avx512 {
                 kernels.push(("gather512", act_gather512_fma));
             }
             for (name, k) in kernels {
                 let mut v = src.clone();
                 unsafe { k(tab, &mut v, logistic) };
-                assert_eq!(v.iter().map(bits).collect::<Vec<_>>(), want, "{name} logistic={logistic}");
+                assert_eq!(
+                    v.iter().map(bits).collect::<Vec<_>>(),
+                    want,
+                    "{name} logistic={logistic}"
+                );
             }
             for (name, k) in [("pair", act_pair_fma as P), ("gpair", act_gpair_fma as P)] {
                 let mut v = src.clone();
                 unsafe { k(tp, &mut v, logistic) };
-                assert_eq!(v.iter().map(bits).collect::<Vec<_>>(), want, "{name} logistic={logistic}");
+                assert_eq!(
+                    v.iter().map(bits).collect::<Vec<_>>(),
+                    want,
+                    "{name} logistic={logistic}"
+                );
             }
         }
     }
@@ -1093,19 +1356,50 @@ mod tests {
     #[test]
     fn fusion_policy() {
         use Site::*;
-        let all = [ActInterp, LstmCellAcc, WordConfidence, ChoiceConfidence, NeonDotTail4, NeonDotTail, DotGeneric, X86DotTail, LlsqAdd, LlsqAddPair, LlsqRemove, Contract];
+        let all = [
+            ActInterp,
+            LstmCellAcc,
+            WordConfidence,
+            ChoiceConfidence,
+            NeonDotTail4,
+            NeonDotTail,
+            DotGeneric,
+            X86DotTail,
+            LlsqAdd,
+            LlsqAddPair,
+            LlsqRemove,
+            Contract,
+        ];
         // the x86-64 GCC tables, whatever the host
         let x86 = |l: X86Level| all.iter().map(|&s| fused_in(l, s)).collect::<Vec<bool>>();
-        assert_eq!(x86(X86Level::Baseline), [false, false, false, false, false, false, false, true, false, false, false, false]);
-        assert_eq!(x86(X86Level::V3), [true, true, true, true, false, false, true, true, false, true, true, true]);
+        assert_eq!(
+            x86(X86Level::Baseline),
+            [
+                false, false, false, false, false, false, false, true, false, false, false, false
+            ]
+        );
+        assert_eq!(
+            x86(X86Level::V3),
+            [
+                true, true, true, true, false, false, true, true, false, true, true, true
+            ]
+        );
         assert_eq!(X86Level::parse("x86-64-v3"), Some(X86Level::V3));
         assert_eq!(X86Level::parse("x86-64-v2"), Some(X86Level::Baseline));
         assert_eq!(X86Level::parse("native"), None);
         let got: Vec<bool> = all.iter().map(|&s| fused(s)).collect();
         let want: Vec<bool> = if cfg!(all(target_arch = "aarch64", target_vendor = "apple")) {
-            vec![true, true, true, true, false, true, true, false, true, true, false, true]
-        } else if cfg!(all(target_arch = "aarch64", target_os = "linux", target_env = "gnu")) {
-            vec![true, true, true, true, true, true, true, false, false, false, true, true]
+            vec![
+                true, true, true, true, false, true, true, false, true, true, false, true,
+            ]
+        } else if cfg!(all(
+            target_arch = "aarch64",
+            target_os = "linux",
+            target_env = "gnu"
+        )) {
+            vec![
+                true, true, true, true, true, true, true, false, false, false, true, true,
+            ]
         } else if cfg!(all(target_arch = "x86_64", not(target_env = "msvc"))) {
             x86(x86_level())
         } else {
@@ -1130,7 +1424,12 @@ mod tests {
         // rounding boundaries: around x*127 = n + 0.5
         for n in -130..130 {
             let x = (n as f32 + 0.5) / 127.0;
-            v.extend([x, f32::from_bits(x.to_bits() + 1), f32::from_bits(x.to_bits().wrapping_sub(1)), n as f32 / 127.0]);
+            v.extend([
+                x,
+                f32::from_bits(x.to_bits() + 1),
+                f32::from_bits(x.to_bits().wrapping_sub(1)),
+                n as f32 / 127.0,
+            ]);
         }
         for len in (0..40).chain([v.len()]) {
             let src = &v[..len];

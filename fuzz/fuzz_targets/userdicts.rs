@@ -27,7 +27,9 @@ fuzz_target!(|data: &[u8]| {
         patterns: if p.is_empty() { None } else { Some(p.to_vec()) },
     };
     let mut e = engine().lock().unwrap_or_else(|p| p.into_inner());
-    let Some(d) = e.model.dict.as_mut() else { return };
+    let Some(d) = e.model.dict.as_mut() else {
+        return;
+    };
     let _ = d.set_user_dicts(&u);
     // The session beam caches the dawgs at session start: a new session per input.
     let mut s = e.session();

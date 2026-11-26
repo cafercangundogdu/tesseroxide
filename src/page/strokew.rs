@@ -90,7 +90,10 @@ pub fn blob_stroke_width(bx: TBox, pix: &Bitmap) -> (f32, f32) {
     // every neighbour read (x-1..=x+1, y-1..=y+1) is a plain load; the reads are identical to the bounds-checked ones.
     let pw = (width.max(0) + 2) as usize;
     let mut pd = vec![0u8; pw * (height.max(0) + 2) as usize];
-    let (rw, rh) = (cw.min(width).max(0) as usize, ch.min(height).max(0) as usize);
+    let (rw, rh) = (
+        cw.min(width).max(0) as usize,
+        ch.min(height).max(0) as usize,
+    );
     for y in 0..rh {
         let o = (y + 1) * pw + 1;
         pd[o..o + rw].copy_from_slice(&dist[y * cw as usize..y * cw as usize + rw]);
@@ -102,7 +105,10 @@ pub fn blob_stroke_width(bx: TBox, pix: &Bitmap) -> (f32, f32) {
         let mut pixel = get(0, y);
         for x in 1..width {
             let next_pixel = get(x, y);
-            if prev_pixel < pixel && (y == 0 || pixel == get(x - 1, y - 1)) && (y == height - 1 || pixel == get(x - 1, y + 1)) {
+            if prev_pixel < pixel
+                && (y == 0 || pixel == get(x - 1, y - 1))
+                && (y == height - 1 || pixel == get(x - 1, y + 1))
+            {
                 if pixel > next_pixel {
                     h_stats.add(pixel * 2 - 1, 1);
                 } else if pixel == next_pixel && x + 1 < width && pixel > get(x + 1, y) {
@@ -119,7 +125,10 @@ pub fn blob_stroke_width(bx: TBox, pix: &Bitmap) -> (f32, f32) {
         let mut pixel = get(x, 0);
         for y in 1..height {
             let next_pixel = get(x, y);
-            if prev_pixel < pixel && (x == 0 || pixel == get(x - 1, y - 1)) && (x == width - 1 || pixel == get(x + 1, y - 1)) {
+            if prev_pixel < pixel
+                && (x == 0 || pixel == get(x - 1, y - 1))
+                && (x == width - 1 || pixel == get(x + 1, y - 1))
+            {
                 if pixel > next_pixel {
                     v_stats.add(pixel * 2 - 1, 1);
                 } else if pixel == next_pixel && y + 1 < height && pixel > get(x, y + 1) {
@@ -132,10 +141,26 @@ pub fn blob_stroke_width(bx: TBox, pix: &Bitmap) -> (f32, f32) {
     }
     if h_stats.get_total() >= (width + height) / 4 {
         let hw = h_stats.ile(0.5) as f32;
-        (hw, if v_stats.get_total() >= (width + height) / 4 { v_stats.ile(0.5) as f32 } else { 0.0 })
-    } else if v_stats.get_total() >= (width + height) / 4 || v_stats.get_total() > h_stats.get_total() {
+        (
+            hw,
+            if v_stats.get_total() >= (width + height) / 4 {
+                v_stats.ile(0.5) as f32
+            } else {
+                0.0
+            },
+        )
+    } else if v_stats.get_total() >= (width + height) / 4
+        || v_stats.get_total() > h_stats.get_total()
+    {
         (0.0, v_stats.ile(0.5) as f32)
     } else {
-        (if h_stats.get_total() > 2 { h_stats.ile(0.5) as f32 } else { 0.0 }, 0.0)
+        (
+            if h_stats.get_total() > 2 {
+                h_stats.ile(0.5) as f32
+            } else {
+                0.0
+            },
+            0.0,
+        )
     }
 }

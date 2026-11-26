@@ -15,7 +15,9 @@ fuzz_target!(|data: &[u8]| {
     let f = data[2];
     let px = &data[3..];
     let buf: Vec<u8> = (0..w * h).map(|i| px[i % px.len()]).collect();
-    let Ok(img) = Gray::from_raw(w, h, buf) else { return };
+    let Ok(img) = Gray::from_raw(w, h, buf) else {
+        return;
+    };
     let opt = Options {
         tight_crop: f & 1 == 0,
         use_dict: f & 2 == 0,

@@ -9,7 +9,7 @@
 
 use super::blobbox::Heap;
 use super::elist::{EIt, NIL};
-use super::fpchop::{new_cblob_from_outlines, split_to_blob, TEXTORD_FP_CHOP_ERROR};
+use super::fpchop::{TEXTORD_FP_CHOP_ERROR, new_cblob_from_outlines, split_to_blob};
 use super::geom::{QSpline, Stats};
 use super::outline::STEP_COORDS;
 
@@ -17,7 +17,10 @@ const TEXTORD_UNDERLINE_OFFSET: f64 = 0.1;
 
 /// `restore_underlined_blobs`
 pub fn restore_underlined_blobs(h: &mut Heap, tb: u32) {
-    let (under, rl) = (h.to_blocks[tb as usize].underlines, h.to_blocks[tb as usize].rows);
+    let (under, rl) = (
+        h.to_blocks[tb as usize].underlines,
+        h.to_blocks[tb as usize].rows,
+    );
     if h.rowl.empty(rl) {
         return;
     }
@@ -91,13 +94,18 @@ fn most_overlapping_row(h: &Heap, rl: u32, blob: u32) -> u32 {
     let mut row = row_it.data();
     row_it.mark_cycle_pt();
     let yat = |r: u32| h.rows[r as usize].baseline.y(x as f64);
-    while yat(row) + h.rows[row as usize].descdrop as f64 > bb.t as f64 && !row_it.cycled_list(&h.rowl) {
+    while yat(row) + h.rows[row as usize].descdrop as f64 > bb.t as f64
+        && !row_it.cycled_list(&h.rowl)
+    {
         best_row = row;
         bestover = (bb.t as f64 - yat(row) + h.rows[row as usize].descdrop as f64) as f32;
         row_it.forward(&h.rowl);
         row = row_it.data();
     }
-    while yat(row) + h.rows[row as usize].xheight as f64 + h.rows[row as usize].ascrise as f64 >= bb.b as f64 && !row_it.cycled_list(&h.rowl) {
+    while yat(row) + h.rows[row as usize].xheight as f64 + h.rows[row as usize].ascrise as f64
+        >= bb.b as f64
+        && !row_it.cycled_list(&h.rowl)
+    {
         let r = &h.rows[row as usize];
         let mut overlap = (yat(row) + r.xheight as f64 + r.ascrise as f64) as f32;
         if (bb.t as f32) < overlap {
@@ -116,21 +124,38 @@ fn most_overlapping_row(h: &Heap, rl: u32, blob: u32) -> u32 {
         row = row_it.data();
     }
     let r = &h.rows[row as usize];
-    if bestover < 0.0 && yat(row) + r.xheight as f64 + r.ascrise as f64 - bb.b as f64 > bestover as f64 {
+    if bestover < 0.0
+        && yat(row) + r.xheight as f64 + r.ascrise as f64 - bb.b as f64 > bestover as f64
+    {
         best_row = row;
     }
     best_row
 }
 
 /// `find_underlined_blobs`: the cut cells as (x, y) pairs
-fn find_underlined_blobs(h: &Heap, u_line: u32, baseline: &QSpline, xheight: f32, baseline_offset: f32) -> Vec<(i32, i32)> {
+fn find_underlined_blobs(
+    h: &Heap,
+    u_line: u32,
+    baseline: &QSpline,
+    xheight: f32,
+    baseline_offset: f32,
+) -> Vec<(i32, i32)> {
     let bb = h.bb[u_line as usize].bx;
     let mut upper = Stats::new(bb.l, bb.r);
     let mut middle = Stats::new(bb.l, bb.r);
     let mut lower = Stats::new(bb.l, bb.r);
     let cb = h.bb[u_line as usize].cblob;
     for o in h.cblob_outlines(cb) {
-        vertical_cunderline_projection(h, o, baseline, xheight, baseline_offset, &mut lower, &mut middle, &mut upper);
+        vertical_cunderline_projection(
+            h,
+            o,
+            baseline,
+            xheight,
+            baseline_offset,
+            &mut lower,
+            &mut middle,
+            &mut upper,
+        );
     }
     let mut cells = Vec::new();
     let mut x = bb.l;
@@ -148,15 +173,26 @@ fn find_underlined_blobs(h: &Heap, u_line: u32, baseline: &QSpline, xheight: f32
     cells
 }
 
-fn vertical_cunderline_projection(h: &Heap, o: u32, baseline: &QSpline, xheight: f32, baseline_offset: f32, lower: &mut Stats, middle: &mut Stats, upper: &mut Stats) {
+fn vertical_cunderline_projection(
+    h: &Heap,
+    o: u32,
+    baseline: &QSpline,
+    xheight: f32,
+    baseline_offset: f32,
+    lower: &mut Stats,
+    middle: &mut Stats,
+    upper: &mut Stats,
+) {
     let ol = h.ols.get(o);
     let mut pos = ol.start;
     let length = ol.steps.len() as i16 as i32;
     for si in 0..length.max(0) as usize {
         let st = STEP_COORDS[ol.steps[si] as usize];
         if st.x > 0 {
-            let lower_y = (baseline.y(pos.x as f64) + baseline_offset as f64 + 0.5).floor() as i16 as i32;
-            let upper_y = (baseline.y(pos.x as f64) + baseline_offset as f64 + xheight as f64 + 0.5).floor() as i16 as i32;
+            let lower_y =
+                (baseline.y(pos.x as f64) + baseline_offset as f64 + 0.5).floor() as i16 as i32;
+            let upper_y = (baseline.y(pos.x as f64) + baseline_offset as f64 + xheight as f64 + 0.5)
+                .floor() as i16 as i32;
             if pos.y >= lower_y {
                 lower.add(pos.x, -lower_y);
                 if pos.y >= upper_y {
@@ -169,8 +205,11 @@ fn vertical_cunderline_projection(h: &Heap, o: u32, baseline: &QSpline, xheight:
                 lower.add(pos.x, -pos.y);
             }
         } else if st.x < 0 {
-            let lower_y = (baseline.y((pos.x - 1) as f64) + baseline_offset as f64 + 0.5).floor() as i16 as i32;
-            let upper_y = (baseline.y((pos.x - 1) as f64) + baseline_offset as f64 + xheight as f64 + 0.5).floor() as i16 as i32;
+            let lower_y = (baseline.y((pos.x - 1) as f64) + baseline_offset as f64 + 0.5).floor()
+                as i16 as i32;
+            let upper_y =
+                (baseline.y((pos.x - 1) as f64) + baseline_offset as f64 + xheight as f64 + 0.5)
+                    .floor() as i16 as i32;
             if pos.y >= lower_y {
                 lower.add(pos.x - 1, lower_y);
                 if pos.y >= upper_y {
@@ -186,6 +225,15 @@ fn vertical_cunderline_projection(h: &Heap, o: u32, baseline: &QSpline, xheight:
         pos += st;
     }
     for c in h.ols.links.ids(ol.children) {
-        vertical_cunderline_projection(h, c, baseline, xheight, baseline_offset, lower, middle, upper);
+        vertical_cunderline_projection(
+            h,
+            c,
+            baseline,
+            xheight,
+            baseline_offset,
+            lower,
+            middle,
+            upper,
+        );
     }
 }

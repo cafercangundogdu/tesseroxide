@@ -11,14 +11,16 @@
 #![allow(dead_code)]
 #![allow(clippy::too_many_arguments)]
 
-use super::bbgrid::{sort_by_box_left, BBGrid, GridSearch};
-use super::blobbox::{BlobNBox, FlowType, Heap, RegionType, BND_ABOVE, BND_BELOW, BND_LEFT, BND_RIGHT};
+use super::bbgrid::{BBGrid, GridSearch, sort_by_box_left};
+use super::blobbox::{
+    BND_ABOVE, BND_BELOW, BND_LEFT, BND_RIGHT, BlobNBox, FlowType, Heap, RegionType,
+};
 use super::ccnontextdetect::insert_blob_list;
-use super::colpart::{different_sizes, unmergeable_type, very_different_sizes, Parts};
-use super::colpartgrid::{blank_image_in_between, PartGrid};
+use super::colpart::{Parts, different_sizes, unmergeable_type, very_different_sizes};
+use super::colpartgrid::{PartGrid, blank_image_in_between};
 use super::denorm::Denorm;
 use super::elist::{EIt, ListId, NIL};
-use super::geom::{int_cast_rounded, FCoord, ICoord, Stats, TBox};
+use super::geom::{FCoord, ICoord, Stats, TBox, int_cast_rounded};
 use super::textlineprojection::TextlineProjection;
 use super::textord::psm;
 
@@ -57,7 +59,9 @@ struct Grade<'a> {
 }
 
 /// `DirOtherWay`
-fn dir_other_way(d: usize) -> usize { d ^ 2 }
+fn dir_other_way(d: usize) -> usize {
+    d ^ 2
+}
 
 /// CLIST `add_sorted(SortByBoxLeft<BLOBNBOX>, unique=true, blob)` (on a Vec)
 fn add_sorted_blob(bb: &[BlobNBox], v: &mut Vec<u32>, id: u32) {
@@ -142,11 +146,20 @@ fn mutual_unused_h_neighbour(bb: &[BlobNBox], blob: u32, dir: usize) -> u32 {
 }
 
 /// `AcceptableCJKMerge` -> (acceptable, x_gap, y_gap)
-fn acceptable_cjk_merge(bbox: &TBox, nbox: &TBox, max_size: i32, max_dist: i32) -> (bool, i32, i32) {
+fn acceptable_cjk_merge(
+    bbox: &TBox,
+    nbox: &TBox,
+    max_size: i32,
+    max_dist: i32,
+) -> (bool, i32, i32) {
     let x_gap = bbox.x_gap(nbox);
     let y_gap = bbox.y_gap(nbox);
     let merged = nbox.union(bbox);
-    if x_gap <= max_dist && y_gap <= max_dist && merged.width() <= max_size && merged.height() <= max_size {
+    if x_gap <= max_dist
+        && y_gap <= max_dist
+        && merged.width() <= max_size
+        && merged.height() <= max_size
+    {
         let mut old_ratio = bbox.width() as f64 / bbox.height() as f64;
         if old_ratio < 1.0 {
             old_ratio = 1.0 / old_ratio;
@@ -163,7 +176,15 @@ fn acceptable_cjk_merge(bbox: &TBox, nbox: &TBox, max_size: i32, max_dist: i32) 
 }
 
 /// `CollectHorizVertBlobs`
-fn collect_horiz_vert_blobs(h: &Heap, input: ListId, num_v: &mut i32, num_h: &mut i32, v: &mut Vec<u32>, hz: &mut Vec<u32>, n: &mut Vec<u32>) {
+fn collect_horiz_vert_blobs(
+    h: &Heap,
+    input: ListId,
+    num_v: &mut i32,
+    num_h: &mut i32,
+    v: &mut Vec<u32>,
+    hz: &mut Vec<u32>,
+    n: &mut Vec<u32>,
+) {
     for b in h.bbl.ids(input) {
         let bx = h.bb[b as usize].bx;
         let y_x = bx.height() as f32 / bx.width() as f32;
@@ -193,7 +214,9 @@ fn upper_quartile_cjk_size(h: &Heap, gridsize: i32, blobs: ListId) -> i32 {
     for b in h.bbl.ids(blobs) {
         let bx = h.bb[b as usize].bx;
         let (width, height) = (bx.width(), bx.height());
-        if width as f64 <= height as f64 * K_CJK_ASPECT_RATIO && (height as f64) < width as f64 * K_CJK_ASPECT_RATIO {
+        if width as f64 <= height as f64 * K_CJK_ASPECT_RATIO
+            && (height as f64) < width as f64 * K_CJK_ASPECT_RATIO
+        {
             sizes.add(height, 1);
         }
     }
@@ -209,9 +232,15 @@ pub struct StrokeWidth {
 
 impl StrokeWidth {
     pub fn new(gridsize: i32, bleft: ICoord, tright: ICoord) -> StrokeWidth {
-        StrokeWidth { grid: BBGrid::new(gridsize, bleft, tright), grid_box: TBox::from_pts(bleft, tright), rerotation: FCoord::new(1.0, 0.0) }
+        StrokeWidth {
+            grid: BBGrid::new(gridsize, bleft, tright),
+            grid_box: TBox::from_pts(bleft, tright),
+            rerotation: FCoord::new(1.0, 0.0),
+        }
     }
-    fn gridsize(&self) -> i32 { self.grid.gridsize() }
+    fn gridsize(&self) -> i32 {
+        self.grid.gridsize()
+    }
 
     fn finding_vertical_only(&self, pageseg_mode: i32) -> bool {
         if self.rerotation.y == 0.0 {
@@ -221,15 +250,25 @@ impl StrokeWidth {
     }
     fn finding_horizontal_only(&self, pageseg_mode: i32) -> bool {
         if self.rerotation.y == 0.0 {
-            return !psm::orientation_enabled(pageseg_mode) && pageseg_mode != psm::SINGLE_BLOCK_VERT_TEXT;
+            return !psm::orientation_enabled(pageseg_mode)
+                && pageseg_mode != psm::SINGLE_BLOCK_VERT_TEXT;
         }
         pageseg_mode == psm::SINGLE_BLOCK_VERT_TEXT
     }
 
-    fn next_full(&self, gs: &mut GridSearch, h: &Heap) -> u32 { gs.next_full_search(&self.grid, &|i| h.bb[i as usize].bx) }
-    fn next_rect(&self, gs: &mut GridSearch, h: &Heap) -> u32 { gs.next_rect_search(&self.grid, &|i| h.bb[i as usize].bx) }
-    fn insert(&mut self, h: &Heap, b: u32) { self.grid.insert_bbox(true, true, b, &|i| h.bb[i as usize].bx); }
-    fn remove(&mut self, h: &Heap, b: u32) { self.grid.remove_bbox(b, &|i| h.bb[i as usize].bx); }
+    fn next_full(&self, gs: &mut GridSearch, h: &Heap) -> u32 {
+        gs.next_full_search(&self.grid, &|i| h.bb[i as usize].bx)
+    }
+    fn next_rect(&self, gs: &mut GridSearch, h: &Heap) -> u32 {
+        gs.next_rect_search(&self.grid, &|i| h.bb[i as usize].bx)
+    }
+    fn insert(&mut self, h: &Heap, b: u32) {
+        self.grid
+            .insert_bbox(true, true, b, &|i| h.bb[i as usize].bx);
+    }
+    fn remove(&mut self, h: &Heap, b: u32) {
+        self.grid.remove_bbox(b, &|i| h.bb[i as usize].bx);
+    }
     /// All blobs in the grid (in full search order)
     fn all(&self, h: &Heap) -> Vec<u32> {
         let mut gs = GridSearch::new();
@@ -257,35 +296,71 @@ impl StrokeWidth {
     /// parallel, writes in order (same result).
     fn set_neighbours_all(&self, h: &mut Heap, leaders: bool, all: &[u32]) {
         let hr: &Heap = h;
-        let found = super::par::map(all, 256, |&b| std::array::from_fn::<_, 4, _>(|dir| self.good_neighbour(hr, dir, leaders, b)));
+        let found = super::par::map(all, 256, |&b| {
+            std::array::from_fn::<_, 4, _>(|dir| self.good_neighbour(hr, dir, leaders, b))
+        });
         for (&b, f) in all.iter().zip(found) {
             self.apply_neighbours(h, false, b, f);
         }
     }
 
     /// `FindTextlineDirectionAndFixBrokenCJK(pageseg_mode, cjk_merge, input_block)`
-    pub fn find_textline_direction_and_fix_broken_cjk(&mut self, h: &mut Heap, pageseg_mode: i32, cjk_merge: bool, tb: u32) {
+    pub fn find_textline_direction_and_fix_broken_cjk(
+        &mut self,
+        h: &mut Heap,
+        pageseg_mode: i32,
+        cjk_merge: bool,
+        tb: u32,
+    ) {
         self.insert_blobs(h, tb);
         while cjk_merge && self.fix_broken_cjk(h, tb) {}
         self.find_textline_flow_direction(h, pageseg_mode, false);
         self.grid.clear();
     }
 
-    pub fn clear(&mut self) { self.grid.clear(); }
+    pub fn clear(&mut self) {
+        self.grid.clear();
+    }
 
     /// `TestVerticalTextDirection(find_vertical_text_ratio, block, osd_blobs)`
-    pub fn test_vertical_text_direction(&mut self, h: &mut Heap, find_vertical_text_ratio: f64, tb: u32, osd_blobs: &mut Vec<u32>) -> bool {
+    pub fn test_vertical_text_direction(
+        &mut self,
+        h: &mut Heap,
+        find_vertical_text_ratio: f64,
+        tb: u32,
+        osd_blobs: &mut Vec<u32>,
+    ) -> bool {
         let (mut vertical_boxes, mut horizontal_boxes) = (0, 0);
         let (mut vb, mut hb, mut nb) = (Vec::new(), Vec::new(), Vec::new());
-        let (blobs, large) = (h.to_blocks[tb as usize].blobs, h.to_blocks[tb as usize].large_blobs);
-        collect_horiz_vert_blobs(h, blobs, &mut vertical_boxes, &mut horizontal_boxes, &mut vb, &mut hb, &mut nb);
-        collect_horiz_vert_blobs(h, large, &mut vertical_boxes, &mut horizontal_boxes, &mut vb, &mut hb, &mut nb);
+        let (blobs, large) = (
+            h.to_blocks[tb as usize].blobs,
+            h.to_blocks[tb as usize].large_blobs,
+        );
+        collect_horiz_vert_blobs(
+            h,
+            blobs,
+            &mut vertical_boxes,
+            &mut horizontal_boxes,
+            &mut vb,
+            &mut hb,
+            &mut nb,
+        );
+        collect_horiz_vert_blobs(
+            h,
+            large,
+            &mut vertical_boxes,
+            &mut horizontal_boxes,
+            &mut vb,
+            &mut hb,
+            &mut nb,
+        );
         if vertical_boxes == 0 && horizontal_boxes == 0 {
             // osd_it.add_list_after(&nondescript_blobs)
             osd_blobs.splice(0..0, nb);
             return false;
         }
-        let min_vert_boxes = ((vertical_boxes + horizontal_boxes) as f64 * find_vertical_text_ratio) as i32;
+        let min_vert_boxes =
+            ((vertical_boxes + horizontal_boxes) as f64 * find_vertical_text_ratio) as i32;
         if vertical_boxes >= min_vert_boxes {
             osd_blobs.splice(0..0, vb);
             true
@@ -296,14 +371,27 @@ impl StrokeWidth {
     }
 
     /// `CorrectForRotation(rotation, part_grid)`
-    pub fn correct_for_rotation(&mut self, _h: &mut Heap, rerotation: FCoord, _ps: &mut Parts, part_grid: &mut PartGrid) {
-        self.grid.init(part_grid.gridsize(), part_grid.bleft(), part_grid.tright());
+    pub fn correct_for_rotation(
+        &mut self,
+        _h: &mut Heap,
+        rerotation: FCoord,
+        _ps: &mut Parts,
+        part_grid: &mut PartGrid,
+    ) {
+        self.grid
+            .init(part_grid.gridsize(), part_grid.bleft(), part_grid.tright());
         self.grid_box = TBox::from_pts(self.grid.bleft(), self.grid.tright());
         self.rerotation = FCoord::new(rerotation.x, -rerotation.y);
     }
 
     /// `FindLeaderPartitions(block, part_grid)`
-    pub fn find_leader_partitions(&mut self, h: &mut Heap, tb: u32, ps: &mut Parts, part_grid: &mut PartGrid) {
+    pub fn find_leader_partitions(
+        &mut self,
+        h: &mut Heap,
+        tb: u32,
+        ps: &mut Parts,
+        part_grid: &mut PartGrid,
+    ) {
         self.grid.clear();
         let leader_parts = ps.new_list();
         self.find_leaders_and_mark_noise(h, tb, ps, leader_parts);
@@ -360,7 +448,21 @@ impl StrokeWidth {
 
     /// `GradeBlobsIntoPartitions(pageseg_mode, rerotation, block, nontext_pix, denorm, cjk_script,
     /// projection, diacritic_blobs, part_grid, big_parts)`
-    pub fn grade_blobs_into_partitions(&mut self, h: &mut Heap, pageseg_mode: i32, rerotation: FCoord, tb: u32, nontext_pix: &super::pbits::PBits, denorm: &Denorm, cjk_script: bool, projection: &mut TextlineProjection, diacritic_blobs: Option<ListId>, ps: &mut Parts, part_grid: &mut PartGrid, big_parts: ListId) {
+    pub fn grade_blobs_into_partitions(
+        &mut self,
+        h: &mut Heap,
+        pageseg_mode: i32,
+        rerotation: FCoord,
+        tb: u32,
+        nontext_pix: &super::pbits::PBits,
+        denorm: &Denorm,
+        cjk_script: bool,
+        projection: &mut TextlineProjection,
+        diacritic_blobs: Option<ListId>,
+        ps: &mut Parts,
+        part_grid: &mut PartGrid,
+        big_parts: ListId,
+    ) {
         let tdbg = std::env::var_os("CFTIME").is_some();
         let t0 = std::time::Instant::now();
         let tick = |name: &str| {
@@ -377,7 +479,11 @@ impl StrokeWidth {
         tick("flow1");
         projection.construct_projection(h, tb, rerotation, nontext_pix);
         tick("construct_projection");
-        let (blobs, small, noise) = (h.to_blocks[tb as usize].blobs, h.to_blocks[tb as usize].small_blobs, h.to_blocks[tb as usize].noise_blobs);
+        let (blobs, small, noise) = (
+            h.to_blocks[tb as usize].blobs,
+            h.to_blocks[tb as usize].small_blobs,
+            h.to_blocks[tb as usize].noise_blobs,
+        );
         projection.move_non_textline_blobs(h, blobs, noise);
         projection.move_non_textline_blobs(h, small, noise);
         tick("projection");
@@ -385,20 +491,56 @@ impl StrokeWidth {
         self.insert_blobs(h, tb);
         self.find_textline_flow_direction(h, pageseg_mode, true);
         tick("flow2");
-        let g = Grade { nontext: nontext_pix, proj: projection, denorm };
-        let noise = self.find_initial_partitions(h, &g, pageseg_mode, rerotation, true, tb, diacritic_blobs, ps, part_grid, big_parts);
+        let g = Grade {
+            nontext: nontext_pix,
+            proj: projection,
+            denorm,
+        };
+        let noise = self.find_initial_partitions(
+            h,
+            &g,
+            pageseg_mode,
+            rerotation,
+            true,
+            tb,
+            diacritic_blobs,
+            ps,
+            part_grid,
+            big_parts,
+        );
         tick("initial_partitions");
         if noise {
             self.grid.clear();
             self.insert_blobs(h, tb);
             self.find_textline_flow_direction(h, pageseg_mode, true);
-            self.find_initial_partitions(h, &g, pageseg_mode, rerotation, false, tb, diacritic_blobs, ps, part_grid, big_parts);
+            self.find_initial_partitions(
+                h,
+                &g,
+                pageseg_mode,
+                rerotation,
+                false,
+                tb,
+                diacritic_blobs,
+                ps,
+                part_grid,
+                big_parts,
+            );
         }
     }
 
     /// `FindLeadersAndMarkNoise(block, leader_parts)`
-    fn find_leaders_and_mark_noise(&mut self, h: &mut Heap, tb: u32, ps: &mut Parts, leader_parts: ListId) {
-        let (blobs, small, noise) = (h.to_blocks[tb as usize].blobs, h.to_blocks[tb as usize].small_blobs, h.to_blocks[tb as usize].noise_blobs);
+    fn find_leaders_and_mark_noise(
+        &mut self,
+        h: &mut Heap,
+        tb: u32,
+        ps: &mut Parts,
+        leader_parts: ListId,
+    ) {
+        let (blobs, small, noise) = (
+            h.to_blocks[tb as usize].blobs,
+            h.to_blocks[tb as usize].small_blobs,
+            h.to_blocks[tb as usize].noise_blobs,
+        );
         insert_blob_list(&mut self.grid, h, small);
         insert_blob_list(&mut self.grid, h, noise);
         let mut gs = GridSearch::new();
@@ -412,7 +554,9 @@ impl StrokeWidth {
                 break;
             }
             if h.bb[bbox as usize].flow == FlowType::None {
-                if h.bb[bbox as usize].neighbours[BND_RIGHT] == NIL && h.bb[bbox as usize].neighbours[BND_LEFT] == NIL {
+                if h.bb[bbox as usize].neighbours[BND_RIGHT] == NIL
+                    && h.bb[bbox as usize].neighbours[BND_LEFT] == NIL
+                {
                     continue;
                 }
                 let part = ps.new_part(RegionType::Unknown, ICoord::new(0, 1));
@@ -466,7 +610,10 @@ impl StrokeWidth {
 
     /// `InsertBlobs(block)`: normal and large blobs
     fn insert_blobs(&mut self, h: &Heap, tb: u32) {
-        let (blobs, large) = (h.to_blocks[tb as usize].blobs, h.to_blocks[tb as usize].large_blobs);
+        let (blobs, large) = (
+            h.to_blocks[tb as usize].blobs,
+            h.to_blocks[tb as usize].large_blobs,
+        );
         insert_blob_list(&mut self.grid, h, blobs);
         insert_blob_list(&mut self.grid, h, large);
     }
@@ -477,7 +624,12 @@ impl StrokeWidth {
         let mut best_blob = NIL;
         let mut best_gap = 0;
         let mut bs = GridSearch::new();
-        bs.start_side_search(&self.grid, if left { part_box.l } else { part_box.r }, part_box.b, part_box.t);
+        bs.start_side_search(
+            &self.grid,
+            if left { part_box.l } else { part_box.r },
+            part_box.b,
+            part_box.t,
+        );
         loop {
             let blob = bs.next_side_search(&self.grid, left);
             if blob == NIL {
@@ -522,13 +674,21 @@ impl StrokeWidth {
             let mut bbox = h.bb[blob as usize].bx;
             let overlapped = self.accumulate_overlaps(h, blob, max_height, max_dist, &mut bbox);
             if !overlapped.is_empty() {
-                if bbox.width() as f64 > bbox.height() as f64 * K_CJK_ASPECT_RATIO || bbox.height() as f64 > bbox.width() as f64 * K_CJK_ASPECT_RATIO {
+                if bbox.width() as f64 > bbox.height() as f64 * K_CJK_ASPECT_RATIO
+                    || bbox.height() as f64 > bbox.width() as f64 * K_CJK_ASPECT_RATIO
+                {
                     continue;
                 }
                 if overlapped.len() as i32 >= K_CJK_MAX_COMPONENTS {
                     continue;
                 }
-                let all_match = overlapped.iter().all(|&n| h.bb[blob as usize].matching_stroke_width(&h.bb[n as usize], K_STROKE_WIDTH_FRACTION_CJK, K_STROKE_WIDTH_CJK));
+                let all_match = overlapped.iter().all(|&n| {
+                    h.bb[blob as usize].matching_stroke_width(
+                        &h.bb[n as usize],
+                        K_STROKE_WIDTH_FRACTION_CJK,
+                        K_STROKE_WIDTH_CJK,
+                    )
+                });
                 if !all_match {
                     continue;
                 }
@@ -557,7 +717,14 @@ impl StrokeWidth {
     }
 
     /// `AccumulateOverlaps(not_this, debug, max_size, max_dist, bbox, blobs)`
-    fn accumulate_overlaps(&self, h: &Heap, not_this: u32, max_size: i32, max_dist: i32, bbox: &mut TBox) -> Vec<u32> {
+    fn accumulate_overlaps(
+        &self,
+        h: &Heap,
+        not_this: u32,
+        max_size: i32,
+        max_dist: i32,
+        bbox: &mut TBox,
+    ) -> Vec<u32> {
         let mut nearests = [NIL; 4];
         let mut blobs: Vec<u32> = Vec::new();
         let x = (bbox.l + bbox.r) / 2;
@@ -592,7 +759,11 @@ impl StrokeWidth {
                     dir += 1;
                 }
             } else if x_gap < 0 && x_gap <= y_gap {
-                let dir = if nbox.t > bbox.t { BND_ABOVE } else { BND_BELOW };
+                let dir = if nbox.t > bbox.t {
+                    BND_ABOVE
+                } else {
+                    BND_BELOW
+                };
                 if nearests[dir] == NIL || y_gap < bbox.y_gap(&h.bb[nearests[dir] as usize].bx) {
                     nearests[dir] = neighbour;
                 }
@@ -619,14 +790,21 @@ impl StrokeWidth {
     }
 
     /// `FindTextlineFlowDirection(pageseg_mode, display_if_debugging)`
-    fn find_textline_flow_direction(&mut self, h: &mut Heap, pageseg_mode: i32, activate_line_trap: bool) {
+    fn find_textline_flow_direction(
+        &mut self,
+        h: &mut Heap,
+        pageseg_mode: i32,
+        activate_line_trap: bool,
+    ) {
         let all = self.all(h);
         // C++ does a fresh full search on every pass; the order is identical because the grid does not change across these passes.
         // `display_if_debugging` is passed to SetNeighbours as `activate_line_trap` (as in Tesseract).
         // The neighbour search only reads boxes, rules and stroke widths (unchanged in this loop);
         // each blob writes only its own neighbours -> searches are parallel, writes are sequential (same result).
         let hr: &Heap = h;
-        let found = super::par::map(&all, 256, |&b| std::array::from_fn::<_, 4, _>(|dir| self.good_neighbour(hr, dir, false, b)));
+        let found = super::par::map(&all, 256, |&b| {
+            std::array::from_fn::<_, 4, _>(|dir| self.good_neighbour(hr, dir, false, b))
+        });
         for (&b, f) in all.iter().zip(found) {
             self.apply_neighbours(h, activate_line_trap, b, f);
         }
@@ -667,7 +845,13 @@ impl StrokeWidth {
     }
 
     /// The writing part of `SetNeighbours`: per direction (neighbour, is it good, line trap count).
-    fn apply_neighbours(&self, h: &mut Heap, activate_line_trap: bool, blob: u32, f: [(u32, bool, i32); 4]) {
+    fn apply_neighbours(
+        &self,
+        h: &mut Heap,
+        activate_line_trap: bool,
+        blob: u32,
+        f: [(u32, bool, i32); 4],
+    ) {
         let mut line_trap_count = 0;
         for (dir, &(n, good, trap)) in f.iter().enumerate() {
             h.bb[blob as usize].set_neighbour(dir, n, good);
@@ -676,7 +860,11 @@ impl StrokeWidth {
         if line_trap_count > 0 && activate_line_trap {
             h.bb[blob as usize].clear_neighbours();
             let bx = h.bb[blob as usize].bx;
-            h.bb[blob as usize].region_type = if bx.width() > bx.height() { RegionType::HLine } else { RegionType::VLine };
+            h.bb[blob as usize].region_type = if bx.width() > bx.height() {
+                RegionType::HLine
+            } else {
+                RegionType::VLine
+            };
         }
     }
 
@@ -713,7 +901,10 @@ impl StrokeWidth {
         let mut best_neighbour = NIL;
         let mut best_goodness = 0.0f64;
         let mut best_is_good = false;
-        let (lrule, rrule) = (h.bb[blob as usize].left_rule, h.bb[blob as usize].right_rule);
+        let (lrule, rrule) = (
+            h.bb[blob as usize].left_rule,
+            h.bb[blob as usize].right_rule,
+        );
         loop {
             let neighbour = self.next_rect(&mut rs, h);
             if neighbour == NIL {
@@ -732,7 +923,10 @@ impl StrokeWidth {
             if n_width.min(n_height) > line_trap_min && n_width.max(n_height) < line_trap_max {
                 line_trap_count += 1;
             }
-            if very_different_sizes(n_width.max(n_height), width.max(height)) && ((horiz && different_sizes(n_height, height)) || (!horiz && different_sizes(n_width, width))) {
+            if very_different_sizes(n_width.max(n_height), width.max(height))
+                && ((horiz && different_sizes(n_height, height))
+                    || (!horiz && different_sizes(n_width, width)))
+            {
                 continue;
             }
             let overlap;
@@ -740,16 +934,32 @@ impl StrokeWidth {
             let mut gap;
             if horiz {
                 overlap = nbox.t.min(top) - nbox.b.max(bottom);
-                perp_overlap = if overlap == nbox.height() && nbox.width() > nbox.height() { nbox.width() } else { overlap };
-                gap = if dir == BND_LEFT { left - nbox.l } else { nbox.r - right };
+                perp_overlap = if overlap == nbox.height() && nbox.width() > nbox.height() {
+                    nbox.width()
+                } else {
+                    overlap
+                };
+                gap = if dir == BND_LEFT {
+                    left - nbox.l
+                } else {
+                    nbox.r - right
+                };
                 if gap <= 0 {
                     continue;
                 }
                 gap -= n_width;
             } else {
                 overlap = nbox.r.min(right) - nbox.l.max(left);
-                perp_overlap = if overlap == nbox.width() && nbox.height() > nbox.width() { nbox.height() } else { overlap };
-                gap = if dir == BND_BELOW { bottom - nbox.b } else { nbox.t - top };
+                perp_overlap = if overlap == nbox.width() && nbox.height() > nbox.width() {
+                    nbox.height()
+                } else {
+                    overlap
+                };
+                gap = if dir == BND_BELOW {
+                    bottom - nbox.b
+                } else {
+                    nbox.t - top
+                };
                 if gap <= 0 {
                     continue;
                 }
@@ -762,7 +972,13 @@ impl StrokeWidth {
                 continue;
             }
             let bad_sizes = different_sizes(height, n_height) && different_sizes(width, n_width);
-            let is_good = overlap >= min_good_overlap && !bad_sizes && h.bb[blob as usize].matching_stroke_width(&h.bb[neighbour as usize], K_STROKE_WIDTH_FRACTION_TOLERANCE, K_STROKE_WIDTH_TOLERANCE);
+            let is_good = overlap >= min_good_overlap
+                && !bad_sizes
+                && h.bb[blob as usize].matching_stroke_width(
+                    &h.bb[neighbour as usize],
+                    K_STROKE_WIDTH_FRACTION_TOLERANCE,
+                    K_STROKE_WIDTH_TOLERANCE,
+                );
             if gap < 1 {
                 gap = 1;
             }
@@ -849,7 +1065,9 @@ impl StrokeWidth {
 
     /// `SmoothNeighbourTypes(pageseg_mode, reset_all, blob)`
     fn smooth_neighbour_types(&self, h: &mut Heap, pageseg_mode: i32, reset_all: bool, blob: u32) {
-        if let Some((v, hz)) = self.smooth_types_decision(h, pageseg_mode, reset_all, blob, &mut Vec::new()) {
+        if let Some((v, hz)) =
+            self.smooth_types_decision(h, pageseg_mode, reset_all, blob, &mut Vec::new())
+        {
             h.bb[blob as usize].vert_possible = v;
             h.bb[blob as usize].horz_possible = hz;
         }
@@ -857,7 +1075,14 @@ impl StrokeWidth {
 
     /// The reading part of `SmoothNeighbourTypes`: the (vert_possible, horz_possible) it assigns (None:
     /// unchanged). `neighbours`: filled with the blobs whose flags were read (besides the blob itself).
-    fn smooth_types_decision(&self, h: &Heap, pageseg_mode: i32, reset_all: bool, blob: u32, neighbours: &mut Vec<u32>) -> Option<(bool, bool)> {
+    fn smooth_types_decision(
+        &self,
+        h: &Heap,
+        pageseg_mode: i32,
+        reset_all: bool,
+        blob: u32,
+        neighbours: &mut Vec<u32>,
+    ) -> Option<(bool, bool)> {
         let b = &h.bb[blob as usize];
         if (b.vert_possible && b.horz_possible) || reset_all {
             neighbours.clear();
@@ -885,7 +1110,13 @@ impl StrokeWidth {
     /// its own flags (changed only by its own step) and those of its 2nd neighbours (the neighbour links do
     /// not change here): decisions are computed in parallel on the starting state and recomputed in the
     /// ordered pass if a read blob's flags already changed in this pass (identical to the sequential pass).
-    fn smooth_neighbour_types_pass(&self, h: &mut Heap, pageseg_mode: i32, reset_all: bool, all: &[u32]) {
+    fn smooth_neighbour_types_pass(
+        &self,
+        h: &mut Heap,
+        pageseg_mode: i32,
+        reset_all: bool,
+        all: &[u32],
+    ) {
         let hr: &Heap = h;
         let pre = super::par::map(all, 256, |&b| {
             let mut reads = Vec::new();
@@ -894,7 +1125,11 @@ impl StrokeWidth {
         });
         let mut changed = super::bbgrid::IdSet::default();
         for (&b, (d, reads)) in all.iter().zip(pre) {
-            let d = if !changed.is_empty() && reads.iter().any(|r| changed.contains(r)) { self.smooth_types_decision(h, pageseg_mode, reset_all, b, &mut Vec::new()) } else { d };
+            let d = if !changed.is_empty() && reads.iter().any(|r| changed.contains(r)) {
+                self.smooth_types_decision(h, pageseg_mode, reset_all, b, &mut Vec::new())
+            } else {
+                d
+            };
             if let Some((v, hz)) = d {
                 let x = &mut h.bb[b as usize];
                 if x.vert_possible != v || x.horz_possible != hz {
@@ -907,7 +1142,19 @@ impl StrokeWidth {
     }
 
     /// `FindInitialPartitions(...)`: true = PFR_NOISE
-    fn find_initial_partitions(&mut self, h: &mut Heap, g: &Grade, pageseg_mode: i32, rerotation: FCoord, find_problems: bool, tb: u32, diacritic_blobs: Option<ListId>, ps: &mut Parts, part_grid: &mut PartGrid, big_parts: ListId) -> bool {
+    fn find_initial_partitions(
+        &mut self,
+        h: &mut Heap,
+        g: &Grade,
+        pageseg_mode: i32,
+        rerotation: FCoord,
+        find_problems: bool,
+        tb: u32,
+        diacritic_blobs: Option<ListId>,
+        ps: &mut Parts,
+        part_grid: &mut PartGrid,
+        big_parts: ListId,
+    ) -> bool {
         if !self.finding_horizontal_only(pageseg_mode) {
             self.find_vertical_text_chains(h, g, ps, part_grid);
         }
@@ -920,8 +1167,22 @@ impl StrokeWidth {
         let grid_box = TBox::from_pts(self.grid.bleft(), self.grid.tright());
         // nontext_map is unchanged: the total area table is built once for pixel counting
         let nontext_sat = super::colpartgrid::PixIntegral::new_bits(g.nontext);
-        while part_grid.grid_smooth_neighbours(ps, &mut h.bb, FlowType::Chain, &nontext_sat, &grid_box, rerotation) {}
-        while part_grid.grid_smooth_neighbours(ps, &mut h.bb, FlowType::Neighbours, &nontext_sat, &grid_box, rerotation) {}
+        while part_grid.grid_smooth_neighbours(
+            ps,
+            &mut h.bb,
+            FlowType::Chain,
+            &nontext_sat,
+            &grid_box,
+            rerotation,
+        ) {}
+        while part_grid.grid_smooth_neighbours(
+            ps,
+            &mut h.bb,
+            FlowType::Neighbours,
+            &nontext_sat,
+            &grid_box,
+            rerotation,
+        ) {}
         let pre_overlap = part_grid.compute_total_overlap(ps);
         self.test_diacritics(h, g, ps, part_grid, tb);
         self.merge_diacritics(h, ps, part_grid, tb);
@@ -935,21 +1196,53 @@ impl StrokeWidth {
         self.partition_remaining_blobs(h, g, pageseg_mode, ps, part_grid);
         part_grid.split_overlapping_partitions(ps, &mut h.bb, big_parts);
         self.easy_merges(h, g, ps, part_grid);
-        while part_grid.grid_smooth_neighbours(ps, &mut h.bb, FlowType::Chain, &nontext_sat, &grid_box, rerotation) {}
-        while part_grid.grid_smooth_neighbours(ps, &mut h.bb, FlowType::Neighbours, &nontext_sat, &grid_box, rerotation) {}
-        while part_grid.grid_smooth_neighbours(ps, &mut h.bb, FlowType::StrongChain, &nontext_sat, &grid_box, rerotation) {}
+        while part_grid.grid_smooth_neighbours(
+            ps,
+            &mut h.bb,
+            FlowType::Chain,
+            &nontext_sat,
+            &grid_box,
+            rerotation,
+        ) {}
+        while part_grid.grid_smooth_neighbours(
+            ps,
+            &mut h.bb,
+            FlowType::Neighbours,
+            &nontext_sat,
+            &grid_box,
+            rerotation,
+        ) {}
+        while part_grid.grid_smooth_neighbours(
+            ps,
+            &mut h.bb,
+            FlowType::StrongChain,
+            &nontext_sat,
+            &grid_box,
+            rerotation,
+        ) {}
         false
     }
 
     /// `DetectAndRemoveNoise(pre_overlap, grid_box, block, part_grid, diacritic_blobs)`
-    fn detect_and_remove_noise(&mut self, h: &mut Heap, ps: &mut Parts, mut pre_overlap: i32, grid_box: &TBox, tb: u32, part_grid: &mut PartGrid, diacritic_blobs: ListId) -> bool {
+    fn detect_and_remove_noise(
+        &mut self,
+        h: &mut Heap,
+        ps: &mut Parts,
+        mut pre_overlap: i32,
+        grid_box: &TBox,
+        tb: u32,
+        part_grid: &mut PartGrid,
+        diacritic_blobs: ListId,
+    ) -> bool {
         let (post_overlap, noise_grid) = compute_total_overlap_grid(part_grid, ps);
         if pre_overlap == 0 {
             pre_overlap = 1;
         }
         let mut diacritic_it = EIt::new(&h.bbl, diacritic_blobs);
         if let Some(mut noise_grid) = noise_grid {
-            if post_overlap as f64 > pre_overlap as f64 * K_NOISE_OVERLAP_GROWTH_FACTOR && post_overlap as f64 > grid_box.area() as f64 * K_NOISE_OVERLAP_AREA_FACTOR {
+            if post_overlap as f64 > pre_overlap as f64 * K_NOISE_OVERLAP_GROWTH_FACTOR
+                && post_overlap as f64 > grid_box.area() as f64 * K_NOISE_OVERLAP_AREA_FACTOR
+            {
                 part_grid.delete_non_leader_parts(ps, &mut h.bb);
                 let noise = h.to_blocks[tb as usize].noise_blobs;
                 let mut blob_it = EIt::new(&h.bbl, noise);
@@ -983,8 +1276,18 @@ impl StrokeWidth {
     }
 
     /// `FindVerticalTextChains(part_grid)`
-    fn find_vertical_text_chains(&mut self, h: &mut Heap, g: &Grade, ps: &mut Parts, part_grid: &mut PartGrid) {
-        let pageseg_mode = if self.rerotation.y == 0.0 { psm::SINGLE_BLOCK_VERT_TEXT } else { psm::SINGLE_COLUMN };
+    fn find_vertical_text_chains(
+        &mut self,
+        h: &mut Heap,
+        g: &Grade,
+        ps: &mut Parts,
+        part_grid: &mut PartGrid,
+    ) {
+        let pageseg_mode = if self.rerotation.y == 0.0 {
+            psm::SINGLE_BLOCK_VERT_TEXT
+        } else {
+            psm::SINGLE_COLUMN
+        };
         let mut gs = GridSearch::new();
         gs.start_full_search(&self.grid);
         loop {
@@ -1014,8 +1317,18 @@ impl StrokeWidth {
     }
 
     /// `FindHorizontalTextChains(part_grid)`
-    fn find_horizontal_text_chains(&mut self, h: &mut Heap, g: &Grade, ps: &mut Parts, part_grid: &mut PartGrid) {
-        let pageseg_mode = if self.rerotation.y == 0.0 { psm::SINGLE_COLUMN } else { psm::SINGLE_BLOCK_VERT_TEXT };
+    fn find_horizontal_text_chains(
+        &mut self,
+        h: &mut Heap,
+        g: &Grade,
+        ps: &mut Parts,
+        part_grid: &mut PartGrid,
+    ) {
+        let pageseg_mode = if self.rerotation.y == 0.0 {
+            psm::SINGLE_COLUMN
+        } else {
+            psm::SINGLE_BLOCK_VERT_TEXT
+        };
         let mut gs = GridSearch::new();
         gs.start_full_search(&self.grid);
         loop {
@@ -1046,8 +1359,18 @@ impl StrokeWidth {
     }
 
     /// `TestDiacritics(part_grid, block)`
-    fn test_diacritics(&mut self, h: &mut Heap, g: &Grade, ps: &mut Parts, part_grid: &mut PartGrid, tb: u32) {
-        let (blobs, noise) = (h.to_blocks[tb as usize].blobs, h.to_blocks[tb as usize].noise_blobs);
+    fn test_diacritics(
+        &mut self,
+        h: &mut Heap,
+        g: &Grade,
+        ps: &mut Parts,
+        part_grid: &mut PartGrid,
+        tb: u32,
+    ) {
+        let (blobs, noise) = (
+            h.to_blocks[tb as usize].blobs,
+            h.to_blocks[tb as usize].noise_blobs,
+        );
         let mut small_grid = BBGrid::new(self.gridsize(), self.grid.bleft(), self.grid.tright());
         insert_blob_list(&mut small_grid, h, noise);
         insert_blob_list(&mut small_grid, h, blobs);
@@ -1055,9 +1378,16 @@ impl StrokeWidth {
         // DiacriticBlob on the noise blobs: each call reads boxes, owners, flows and region types (not
         // changed here) and writes only the blob's own diacritic box / base character -> evaluated in
         // parallel, applied in list order (same result)
-        let cands: Vec<u32> = h.bbl.ids(noise).into_iter().filter(|&b| h.bb[b as usize].owner == NIL && !h.bb[b as usize].is_diacritic()).collect();
+        let cands: Vec<u32> = h
+            .bbl
+            .ids(noise)
+            .into_iter()
+            .filter(|&b| h.bb[b as usize].owner == NIL && !h.bb[b as usize].is_diacritic())
+            .collect();
         let hr: &Heap = h;
-        let found = super::par::map(&cands, 64, |&b| self.diacritic_of(hr, g, ps, &small_grid, b));
+        let found = super::par::map(&cands, 64, |&b| {
+            self.diacritic_of(hr, g, ps, &small_grid, b)
+        });
         for (&b, f) in cands.iter().zip(found) {
             if let Some((bx, base)) = f {
                 h.bb[b as usize].set_diacritic_box(bx);
@@ -1113,7 +1443,14 @@ impl StrokeWidth {
     }
 
     /// `DiacriticBlob(small_grid, blob)`
-    fn diacritic_blob(&self, h: &mut Heap, g: &Grade, ps: &Parts, small_grid: &BBGrid, blob: u32) -> bool {
+    fn diacritic_blob(
+        &self,
+        h: &mut Heap,
+        g: &Grade,
+        ps: &Parts,
+        small_grid: &BBGrid,
+        blob: u32,
+    ) -> bool {
         match self.diacritic_of(h, g, ps, small_grid, blob) {
             Some((bx, base)) => {
                 h.bb[blob as usize].set_diacritic_box(bx);
@@ -1125,7 +1462,14 @@ impl StrokeWidth {
     }
 
     /// The reading part of `DiacriticBlob`: Some((diacritic box, base character blob)) if the blob is a diacritic.
-    fn diacritic_of(&self, h: &Heap, g: &Grade, ps: &Parts, small_grid: &BBGrid, blob: u32) -> Option<(TBox, u32)> {
+    fn diacritic_of(
+        &self,
+        h: &Heap,
+        g: &Grade,
+        ps: &Parts,
+        small_grid: &BBGrid,
+        blob: u32,
+    ) -> Option<(TBox, u32)> {
         let rt = h.bb[blob as usize].region_type;
         if unmergeable_type(rt) || rt == RegionType::VertText {
             return None;
@@ -1156,15 +1500,22 @@ impl StrokeWidth {
                 continue;
             }
             let mut nbox = nbb.bx;
-            if nbb.owner == NIL || ps[nbb.owner].is_vertical_type() || (nbb.flow != FlowType::Chain && nbb.flow != FlowType::StrongChain) {
+            if nbb.owner == NIL
+                || ps[nbb.owner].is_vertical_type()
+                || (nbb.flow != FlowType::Chain && nbb.flow != FlowType::StrongChain)
+            {
                 continue;
             }
             if nbox.height() < min_height {
                 continue;
             }
             let x_gap = small_box.x_gap(&nbox);
-            let total_distance = g.proj.distance_of_box_from_box(&small_box, &nbox, true, Some(g.denorm));
-            if total_distance as f64 > ps[nbb.owner].median_height as f64 * K_MAX_DIACRITIC_DISTANCE_RATIO {
+            let total_distance =
+                g.proj
+                    .distance_of_box_from_box(&small_box, &nbox, true, Some(g.denorm));
+            if total_distance as f64
+                > ps[nbb.owner].median_height as f64 * K_MAX_DIACRITIC_DISTANCE_RATIO
+            {
                 continue;
             }
             if x_gap <= 0 {
@@ -1184,12 +1535,17 @@ impl StrokeWidth {
                 }
             }
         }
-        if best_x_overlap != NIL && (best_y_overlap == NIL || best_xbox.major_y_overlap(&h.bb[best_y_overlap as usize].bx)) {
+        if best_x_overlap != NIL
+            && (best_y_overlap == NIL
+                || best_xbox.major_y_overlap(&h.bb[best_y_overlap as usize].bx))
+        {
             return Some((best_xbox, best_x_overlap));
         }
         if best_y_overlap != NIL {
             let yb = h.bb[best_y_overlap as usize].bx;
-            if diacritic_x_gap_filled(h, small_grid, &small_box, &yb) && self.no_noise_in_between(g, &small_box, &yb) {
+            if diacritic_x_gap_filled(h, small_grid, &small_box, &yb)
+                && self.no_noise_in_between(g, &small_box, &yb)
+            {
                 return Some((yb, best_y_overlap));
             }
         }
@@ -1197,13 +1553,23 @@ impl StrokeWidth {
     }
 
     /// `MergeDiacritics(block, part_grid)`
-    fn merge_diacritics(&mut self, h: &mut Heap, ps: &mut Parts, part_grid: &mut PartGrid, tb: u32) {
+    fn merge_diacritics(
+        &mut self,
+        h: &mut Heap,
+        ps: &mut Parts,
+        part_grid: &mut PartGrid,
+        tb: u32,
+    ) {
         let noise = h.to_blocks[tb as usize].noise_blobs;
         for blob in h.bbl.ids(noise) {
             let base = h.bb[blob as usize].base_char_blob;
             if base != NIL {
                 let part = h.bb[base as usize].owner;
-                if part != NIL && !ps[part].block_owned && h.bb[blob as usize].owner == NIL && h.bb[blob as usize].is_diacritic() {
+                if part != NIL
+                    && !ps[part].block_owned
+                    && h.bb[blob as usize].owner == NIL
+                    && h.bb[blob as usize].is_diacritic()
+                {
                     part_grid.remove(ps, part);
                     ps.add_box(&h.bb, part, blob);
                     let (bt, fl) = (ps[part].blob_type, ps[part].flow);
@@ -1219,7 +1585,13 @@ impl StrokeWidth {
     }
 
     /// `RemoveLargeUnusedBlobs(block, big_parts)`
-    fn remove_large_unused_blobs(&mut self, h: &mut Heap, tb: u32, ps: &mut Parts, big_parts: ListId) {
+    fn remove_large_unused_blobs(
+        &mut self,
+        h: &mut Heap,
+        tb: u32,
+        ps: &mut Parts,
+        big_parts: ListId,
+    ) {
         let large = h.to_blocks[tb as usize].large_blobs;
         for blob in h.bbl.ids(large) {
             if h.bb[blob as usize].owner == NIL {
@@ -1229,7 +1601,14 @@ impl StrokeWidth {
     }
 
     /// `PartitionRemainingBlobs(pageseg_mode, part_grid)`
-    fn partition_remaining_blobs(&mut self, h: &mut Heap, g: &Grade, pageseg_mode: i32, ps: &mut Parts, part_grid: &mut PartGrid) {
+    fn partition_remaining_blobs(
+        &mut self,
+        h: &mut Heap,
+        g: &Grade,
+        pageseg_mode: i32,
+        ps: &mut Parts,
+        part_grid: &mut PartGrid,
+    ) {
         let mut gs = GridSearch::new();
         let (mut prev_grid_x, mut prev_grid_y) = (-1, -1);
         let mut cell_list: Vec<u32> = Vec::new();
@@ -1242,7 +1621,15 @@ impl StrokeWidth {
             }
             let (gx, gy) = (gs.grid_x(), gs.grid_y());
             if gx != prev_grid_x || gy != prev_grid_y {
-                self.make_partitions_from_cell_list(h, g, pageseg_mode, cell_all_noise, ps, part_grid, &mut cell_list);
+                self.make_partitions_from_cell_list(
+                    h,
+                    g,
+                    pageseg_mode,
+                    cell_all_noise,
+                    ps,
+                    part_grid,
+                    &mut cell_list,
+                );
                 prev_grid_x = gx;
                 prev_grid_y = gy;
                 cell_all_noise = true;
@@ -1256,11 +1643,28 @@ impl StrokeWidth {
                 cell_all_noise = false;
             }
         }
-        self.make_partitions_from_cell_list(h, g, pageseg_mode, cell_all_noise, ps, part_grid, &mut cell_list);
+        self.make_partitions_from_cell_list(
+            h,
+            g,
+            pageseg_mode,
+            cell_all_noise,
+            ps,
+            part_grid,
+            &mut cell_list,
+        );
     }
 
     /// `MakePartitionsFromCellList(pageseg_mode, combine, part_grid, cell_list)`
-    fn make_partitions_from_cell_list(&mut self, h: &mut Heap, g: &Grade, pageseg_mode: i32, combine: bool, ps: &mut Parts, part_grid: &mut PartGrid, cell_list: &mut Vec<u32>) {
+    fn make_partitions_from_cell_list(
+        &mut self,
+        h: &mut Heap,
+        g: &Grade,
+        pageseg_mode: i32,
+        combine: bool,
+        ps: &mut Parts,
+        part_grid: &mut PartGrid,
+        cell_list: &mut Vec<u32>,
+    ) {
         if cell_list.is_empty() {
             return;
         }
@@ -1286,7 +1690,15 @@ impl StrokeWidth {
     }
 
     /// `CompletePartition(pageseg_mode, part, part_grid)`
-    fn complete_partition(&self, h: &mut Heap, g: &Grade, pageseg_mode: i32, ps: &mut Parts, part: u32, part_grid: &mut PartGrid) {
+    fn complete_partition(
+        &self,
+        h: &mut Heap,
+        g: &Grade,
+        pageseg_mode: i32,
+        ps: &mut Parts,
+        part: u32,
+        part_grid: &mut PartGrid,
+    ) {
         ps.compute_limits(&h.bb, part);
         let mut value = g.proj.evaluate_col_partition(ps, part, Some(g.denorm));
         if value > 0 && self.finding_vertical_only(pageseg_mode) {
@@ -1320,19 +1732,24 @@ impl StrokeWidth {
         let confirm = |ps: &Parts, bb: &[BlobNBox], p1: u32, p2: u32| -> bool {
             let (a, b) = (&ps[p1], &ps[p2]);
             assert!(!ps.is_empty(p1) && !ps.is_empty(p2));
-            if (a.flow == FlowType::NonText && b.flow >= FlowType::Chain) || (a.flow >= FlowType::Chain && b.flow == FlowType::NonText) {
+            if (a.flow == FlowType::NonText && b.flow >= FlowType::Chain)
+                || (a.flow >= FlowType::Chain && b.flow == FlowType::NonText)
+            {
                 return false;
             }
             if (a.is_vertical_type() || b.is_vertical_type())
                 && a.h_core_overlap(b) <= 0
-                && ((!ps.is_singleton(p1) && !ps.is_singleton(p2)) || !a.bounding_box.major_overlap(&b.bounding_box))
+                && ((!ps.is_singleton(p1) && !ps.is_singleton(p2))
+                    || !a.bounding_box.major_overlap(&b.bounding_box))
             {
                 return false;
             }
             if (a.is_horizontal_type() || b.is_horizontal_type())
                 && a.v_core_overlap(b) <= 0
                 && ((!ps.is_singleton(p1) && !ps.is_singleton(p2))
-                    || (!a.bounding_box.major_overlap(&b.bounding_box) && !ps.ok_diacritic_merge(bb, p1, p2) && !ps.ok_diacritic_merge(bb, p2, p1)))
+                    || (!a.bounding_box.major_overlap(&b.bounding_box)
+                        && !ps.ok_diacritic_merge(bb, p1, p2)
+                        && !ps.ok_diacritic_merge(bb, p2, p1)))
             {
                 return false;
             }
@@ -1348,12 +1765,15 @@ impl StrokeWidth {
     }
 
     /// `NoNoiseInBetween(box1, box2)`
-    fn no_noise_in_between(&self, g: &Grade, box1: &TBox, box2: &TBox) -> bool { blank_image_in_between(box1, box2, &self.grid_box, self.rerotation, g.nontext) }
+    fn no_noise_in_between(&self, g: &Grade, box1: &TBox, box2: &TBox) -> bool {
+        blank_image_in_between(box1, box2, &self.grid_box, self.rerotation, g.nontext)
+    }
 }
 
 /// `DiacriticXGapFilled(grid, diacritic_box, base_box)`
 fn diacritic_x_gap_filled(h: &Heap, grid: &BBGrid, diacritic_box: &TBox, base_box: &TBox) -> bool {
-    let max_gap = int_cast_rounded(base_box.height() as f64 * K_MAX_DIACRITIC_GAP_TO_BASE_CHAR_HEIGHT);
+    let max_gap =
+        int_cast_rounded(base_box.height() as f64 * K_MAX_DIACRITIC_GAP_TO_BASE_CHAR_HEIGHT);
     let mut occupied_box = *base_box;
     loop {
         let diacritic_gap = diacritic_box.x_gap(&occupied_box);

@@ -4,8 +4,16 @@ use tesseroxide::{Engine, Options, Pix};
 
 fn run(a: &[String]) -> Result<(usize, usize), String> {
     let e = Engine::load(&a[1]).map_err(|e| e.to_string())?;
-    let inv: f32 = std::env::var("INV").ok().and_then(|s| s.parse().ok()).unwrap_or(0.0);
-    let opt = Options { invert_threshold: inv, use_dict: true, tight_crop: false, ..Options::default() };
+    let inv: f32 = std::env::var("INV")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(0.0);
+    let opt = Options {
+        invert_threshold: inv,
+        use_dict: true,
+        tight_crop: false,
+        ..Options::default()
+    };
     let mut s = e.session();
     let (mut ok, mut n, mut tok) = (0, 0, 0);
     for (i, img) in a[3..].iter().enumerate() {
@@ -18,12 +26,31 @@ fn run(a: &[String]) -> Result<(usize, usize), String> {
                 continue;
             }
         };
-        let refb = std::fs::read_to_string(format!("{p}.beam")).map_err(|e| format!("{p}.beam: {e}"))?;
-        let get = |k: &str| refb.lines().find(|l| l.starts_with(&format!("{k} "))).map(|l| l[k.len() + 1..].to_string()).unwrap_or_default();
+        let refb =
+            std::fs::read_to_string(format!("{p}.beam")).map_err(|e| format!("{p}.beam: {e}"))?;
+        let get = |k: &str| {
+            refb.lines()
+                .find(|l| l.starts_with(&format!("{k} ")))
+                .map(|l| l[k.len() + 1..].to_string())
+                .unwrap_or_default()
+        };
         let words_ref = get("words");
-        let certs_ref: Vec<f32> = get("dict.certs").split_whitespace().filter_map(|x| x.parse().ok()).collect();
-        let wj = r.raw.words.iter().map(|w| w.text.as_str()).collect::<Vec<_>>().join("|");
-        let certs_same = certs_ref.len() == r.raw.certs.len() && certs_ref.iter().zip(&r.raw.certs).all(|(x, y)| x.to_bits() == y.to_bits());
+        let certs_ref: Vec<f32> = get("dict.certs")
+            .split_whitespace()
+            .filter_map(|x| x.parse().ok())
+            .collect();
+        let wj = r
+            .raw
+            .words
+            .iter()
+            .map(|w| w.text.as_str())
+            .collect::<Vec<_>>()
+            .join("|");
+        let certs_same = certs_ref.len() == r.raw.certs.len()
+            && certs_ref
+                .iter()
+                .zip(&r.raw.certs)
+                .all(|(x, y)| x.to_bits() == y.to_bits());
         let same = wj == words_ref && certs_same;
         if same {
             ok += 1;
@@ -31,7 +58,16 @@ fn run(a: &[String]) -> Result<(usize, usize), String> {
         if wj == words_ref {
             tok += 1;
         }
-        println!("{img}: {} inv={} | {wj}{}", if same { "SAME" } else { "DIFFERENT" }, r.inverted, if same { String::new() } else { format!("  <> ref {words_ref}") });
+        println!(
+            "{img}: {} inv={} | {wj}{}",
+            if same { "SAME" } else { "DIFFERENT" },
+            r.inverted,
+            if same {
+                String::new()
+            } else {
+                format!("  <> ref {words_ref}")
+            }
+        );
     }
     println!("end to end exact: {ok}/{n}   text same: {tok}/{n}");
     Ok((ok, n))

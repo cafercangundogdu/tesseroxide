@@ -15,7 +15,7 @@
 
 use super::blobbox::{Heap, PitchType};
 use super::elist::{EIt, NIL};
-use super::geom::{int_cast_rounded_f, ICoord, Stats, TBox};
+use super::geom::{ICoord, Stats, TBox, int_cast_rounded_f};
 use super::ocr::{W_BOL, W_EOL, W_FUZZY_NON, W_FUZZY_SP};
 
 const MAXSPACING: i32 = 128;
@@ -82,7 +82,15 @@ struct GapMap {
 
 impl GapMap {
     fn new(h: &Heap, tb: u32) -> GapMap {
-        let mut g = GapMap { total_rows: 0, min_left: i16::MAX as i32, max_right: -(i16::MAX as i32), bucket_size: 0, map_max: 0, any_tabs: false, map: Vec::new() };
+        let mut g = GapMap {
+            total_rows: 0,
+            min_left: i16::MAX as i32,
+            max_right: -(i16::MAX as i32),
+            bucket_size: 0,
+            map_max: 0,
+            any_tabs: false,
+            map: Vec::new(),
+        };
         let mut xht_stats = Stats::new(0, 127);
         let rows = h.rowl.ids(h.to_blocks[tb as usize].rows);
         for &r in &rows {
@@ -162,15 +170,20 @@ impl GapMap {
 
 // ------------------------------------------------------------------ helpers
 fn narrow_blob(xh: f32, b: &TBox) -> bool {
-    b.width() as f64 <= TOSP_NARROW_FRACTION * xh as f64 || ((b.width() as f32 / b.height() as f32) as f64) <= TOSP_NARROW_ASPECT_RATIO
+    b.width() as f64 <= TOSP_NARROW_FRACTION * xh as f64
+        || ((b.width() as f32 / b.height() as f32) as f64) <= TOSP_NARROW_ASPECT_RATIO
 }
-fn wide_blob(xh: f32, b: &TBox) -> bool { b.width() as f64 >= TOSP_WIDE_FRACTION * xh as f64 }
+fn wide_blob(xh: f32, b: &TBox) -> bool {
+    b.width() as f64 >= TOSP_WIDE_FRACTION * xh as f64
+}
 
 fn suspected_punct_blob(h: &Heap, row: u32, b: &TBox) -> bool {
     let r = &h.rows[row as usize];
     let centre = ((b.r + b.l) as f64 / 2.0) as f32;
     let baseline = r.baseline.y(centre as f64) as f32;
-    b.height() as f64 <= 0.66 * r.xheight as f64 || (b.t as f64) < (baseline as f64 + r.xheight as f64 / 2.0) || (b.b as f64) > (baseline as f64 + r.xheight as f64 / 2.0)
+    b.height() as f64 <= 0.66 * r.xheight as f64
+        || (b.t as f64) < (baseline as f64 + r.xheight as f64 / 2.0)
+        || (b.b as f64) > (baseline as f64 + r.xheight as f64 / 2.0)
 }
 
 fn ignore_big_gap(h: &Heap, row: u32, gapmap: &GapMap, left: i32, right: i32) -> bool {
@@ -203,8 +216,16 @@ fn reduced_box_for_blob_calc(h: &Heap, blob: u32, row: u32) -> (TBox, i32) {
     let cb = h.bb[blob as usize].cblob;
     let centre = ((bb.l + bb.r) as f64 / 2.0) as f32;
     let baseline = r.baseline.y(centre as f64) as f32;
-    let (l1, j1) = h.find_cblob_hlimits(cb, (baseline as f64 + 1.1 * r.xheight as f64) as f32, i16::MAX as f32);
-    let left_above_xht = if l1 > j1 { i16::MAX as i32 } else { l1.floor() as i16 as i32 };
+    let (l1, j1) = h.find_cblob_hlimits(
+        cb,
+        (baseline as f64 + 1.1 * r.xheight as f64) as f32,
+        i16::MAX as f32,
+    );
+    let left_above_xht = if l1 > j1 {
+        i16::MAX as i32
+    } else {
+        l1.floor() as i16 as i32
+    };
     let (left_limit, junk) = h.find_cblob_hlimits(cb, baseline, i16::MAX as f32);
     if left_limit > junk {
         return (TBox::NULL, left_above_xht);
@@ -213,7 +234,13 @@ fn reduced_box_for_blob_calc(h: &Heap, blob: u32, row: u32) -> (TBox, i32) {
     if junk > right_limit {
         return (TBox::NULL, left_above_xht);
     }
-    (TBox::from_pts(ICoord::new(left_limit.floor() as i16 as i32, bb.b), ICoord::new(right_limit.ceil() as i16 as i32, bb.t)), left_above_xht)
+    (
+        TBox::from_pts(
+            ICoord::new(left_limit.floor() as i16 as i32, bb.b),
+            ICoord::new(right_limit.ceil() as i16 as i32, bb.t),
+        ),
+        left_above_xht,
+    )
 }
 
 /// `reduced_box_next`
@@ -248,7 +275,10 @@ fn reduced_box_next(h: &mut Heap, row: u32, it: &mut EIt) -> TBox {
         }
     }
     let xh = h.rows[row as usize].xheight;
-    if !(reduced.width() > 0 && (reduced.l as f64 + TOSP_NEAR_LH_EDGE * reduced.width() as f64) < left_above_xht as f64 && reduced.height() as f64 > 0.7 * xh as f64) {
+    if !(reduced.width() > 0
+        && (reduced.l as f64 + TOSP_NEAR_LH_EDGE * reduced.width() as f64) < left_above_xht as f64
+        && reduced.height() as f64 > 0.7 * xh as f64)
+    {
         reduced = full_box;
     }
     h.bb[head as usize].red_box = reduced;
@@ -281,7 +311,13 @@ pub fn to_spacing(h: &mut Heap, tbs: &[u32]) {
     let mut todo: Vec<(u32, u32)> = Vec::new();
     for &tb in tbs {
         for r in h.rowl.ids(h.to_blocks[tb as usize].rows) {
-            todo.extend(h.bbl.ids(h.rows[r as usize].blobs).into_iter().filter(|&b| h.bb[b as usize].cblob != NIL).map(|b| (b, r)));
+            todo.extend(
+                h.bbl
+                    .ids(h.rows[r as usize].blobs)
+                    .into_iter()
+                    .filter(|&b| h.bb[b as usize].cblob != NIL)
+                    .map(|b| (b, r)),
+            );
         }
     }
     let hr: &Heap = h;
@@ -360,7 +396,8 @@ fn block_spacing_stats(h: &mut Heap, tb: u32, gapmap: &GapMap) -> (i32, i32) {
             continue;
         }
         let xh = h.rows[r as usize].xheight;
-        let real_space_threshold = ((TOSP_INIT_GUESS_KN_MULT * bnon as f64) as f32).max((TOSP_INIT_GUESS_XHT_MULT * xh as f64) as f32);
+        let real_space_threshold = ((TOSP_INIT_GUESS_KN_MULT * bnon as f64) as f32)
+            .max((TOSP_INIT_GUESS_XHT_MULT * xh as f64) as f32);
         let mut it = EIt::new(&h.bbl, bl);
         it.mark_cycle_pt();
         let mut prev = stats_box_next(h, r, &mut it);
@@ -368,12 +405,15 @@ fn block_spacing_stats(h: &mut Heap, tb: u32, gapmap: &GapMap) -> (i32, i32) {
             let bb = stats_box_next(h, r, &mut it);
             let (left, right) = (prev.r as i16 as i32, bb.l as i16 as i32);
             let gap_width = (right - left) as i16 as i32;
-            if gap_width as f32 > real_space_threshold && !ignore_big_gap(h, r, gapmap, left, right) {
+            if gap_width as f32 > real_space_threshold && !ignore_big_gap(h, r, gapmap, left, right)
+            {
                 let g = gap_width as f64;
                 let xhd = xh as f64;
                 if !TOSP_BLOCK_USE_CERT_SPACES
                     || g > TOSP_FUZZY_SPACE_FACTOR2 * xhd
-                    || (g > TOSP_FUZZY_SPACE_FACTOR1 * xhd && (!TOSP_NARROW_BLOBS_NOT_CERT || (!narrow_blob(xh, &prev) && !narrow_blob(xh, &bb))))
+                    || (g > TOSP_FUZZY_SPACE_FACTOR1 * xhd
+                        && (!TOSP_NARROW_BLOBS_NOT_CERT
+                            || (!narrow_blob(xh, &prev) && !narrow_blob(xh, &bb))))
                     || (wide_blob(xh, &prev) && wide_blob(xh, &bb))
                 {
                     space_gap_stats.add(gap_width, 1);
@@ -382,12 +422,22 @@ fn block_spacing_stats(h: &mut Heap, tb: u32, gapmap: &GapMap) -> (i32, i32) {
             prev = bb;
         }
     }
-    let bsp = if space_gap_stats.get_total() <= 2 { -1 } else { (space_gap_stats.median().floor() as i16 as i32).max((3 * bnon) as i16 as i32) };
+    let bsp = if space_gap_stats.get_total() <= 2 {
+        -1
+    } else {
+        (space_gap_stats.median().floor() as i16 as i32).max((3 * bnon) as i16 as i32)
+    };
     (bsp, bnon)
 }
 
 /// `row_spacing_stats`
-fn row_spacing_stats(h: &mut Heap, row: u32, gapmap: &GapMap, mut block_space_gap_width: i32, block_non_space_gap_width: i32) {
+fn row_spacing_stats(
+    h: &mut Heap,
+    row: u32,
+    gapmap: &GapMap,
+    mut block_space_gap_width: i32,
+    block_non_space_gap_width: i32,
+) {
     let mut all_gap_stats = Stats::new(0, MAXSPACING - 1);
     let mut cert_space_gap_stats = Stats::new(0, MAXSPACING - 1);
     let mut all_space_gap_stats = Stats::new(0, MAXSPACING - 1);
@@ -401,7 +451,8 @@ fn row_spacing_stats(h: &mut Heap, row: u32, gapmap: &GapMap, mut block_space_ga
     let bl = h.rows[row as usize].blobs;
     if !h.bbl.empty(bl) {
         // tosp_threshold_bias1 == 0: old method
-        let real_space_threshold = ((block_space_gap_width + block_non_space_gap_width) / 2) as i16 as i32;
+        let real_space_threshold =
+            ((block_space_gap_width + block_non_space_gap_width) / 2) as i16 as i32;
         let mut it = EIt::new(&h.bbl, bl);
         it.mark_cycle_pt();
         let mut prev = stats_box_next(h, row, &mut it);
@@ -417,7 +468,9 @@ fn row_spacing_stats(h: &mut Heap, row: u32, gapmap: &GapMap, mut block_space_ga
                     let xhd = xh as f64;
                     if !TOSP_ROW_USE_CERT_SPACES
                         || g > TOSP_FUZZY_SPACE_FACTOR2 * xhd
-                        || (g > TOSP_FUZZY_SPACE_FACTOR1 * xhd && (!TOSP_NARROW_BLOBS_NOT_CERT || (!narrow_blob(xh, &prev) && !narrow_blob(xh, &bb))))
+                        || (g > TOSP_FUZZY_SPACE_FACTOR1 * xhd
+                            && (!TOSP_NARROW_BLOBS_NOT_CERT
+                                || (!narrow_blob(xh, &prev) && !narrow_blob(xh, &bb))))
                         || (wide_blob(xh, &prev) && wide_blob(xh, &bb))
                     {
                         cert_space_gap_stats.add(gap_width, 1);
@@ -433,10 +486,24 @@ fn row_spacing_stats(h: &mut Heap, row: u32, gapmap: &GapMap, mut block_space_ga
     }
     let h_factor = h.lp.tosp_old_sp_kn_th_factor;
     let old_to = h.lp.tosp_old_to_method;
-    let suspected_table = large_gap_count > 1 || (large_gap_count > 0 && all_gap_stats.get_total() <= TOSP_FEW_SAMPLES);
-    if cert_space_gap_stats.get_total() >= TOSP_ENOUGH_SPACE_SAMPLES_FOR_MEDIAN || ((suspected_table || all_gap_stats.get_total() <= TOSP_SHORT_ROW) && cert_space_gap_stats.get_total() > 0) {
-        old_to_method(h, row, &all_gap_stats, &cert_space_gap_stats, &small_gap_stats, block_space_gap_width, block_non_space_gap_width);
-    } else if !TOSP_RECOVERY_ISOLATED_ROW_STATS || !isolated_row_stats(h, row, gapmap, &all_gap_stats, suspected_table) {
+    let suspected_table = large_gap_count > 1
+        || (large_gap_count > 0 && all_gap_stats.get_total() <= TOSP_FEW_SAMPLES);
+    if cert_space_gap_stats.get_total() >= TOSP_ENOUGH_SPACE_SAMPLES_FOR_MEDIAN
+        || ((suspected_table || all_gap_stats.get_total() <= TOSP_SHORT_ROW)
+            && cert_space_gap_stats.get_total() > 0)
+    {
+        old_to_method(
+            h,
+            row,
+            &all_gap_stats,
+            &cert_space_gap_stats,
+            &small_gap_stats,
+            block_space_gap_width,
+            block_non_space_gap_width,
+        );
+    } else if !TOSP_RECOVERY_ISOLATED_ROW_STATS
+        || !isolated_row_stats(h, row, gapmap, &all_gap_stats, suspected_table)
+    {
         if TOSP_ROW_USE_CERT_SPACES1 && good_block_space_estimate {
             let r = &mut h.rows[row as usize];
             r.space_size = block_space_gap_width as f32;
@@ -447,7 +514,15 @@ fn row_spacing_stats(h: &mut Heap, row: u32, gapmap: &GapMap, mut block_space_ga
             }
             r.space_threshold = (((r.space_size + r.kern_size) as f64 / h_factor).floor()) as i32;
         } else {
-            old_to_method(h, row, &all_gap_stats, &all_space_gap_stats, &small_gap_stats, block_space_gap_width, block_non_space_gap_width);
+            old_to_method(
+                h,
+                row,
+                &all_gap_stats,
+                &all_space_gap_stats,
+                &small_gap_stats,
+                block_space_gap_width,
+                block_non_space_gap_width,
+            );
         }
     }
     if TOSP_IMPROVE_THRESH && !suspected_table {
@@ -458,8 +533,12 @@ fn row_spacing_stats(h: &mut Heap, row: u32, gapmap: &GapMap, mut block_space_ga
     let _ = TOSP_SANITY_METHOD;
     let mut sane_space;
     let sane_threshold;
-    if (r.space_size as f64) < TOSP_MIN_SANE_KN_SP * r.kern_size.max(2.5) as f64 || ((r.space_size - r.kern_size) as f64) < TOSP_SILLY_KN_SP_GAP * r.xheight as f64 {
-        if good_block_space_estimate && block_space_gap_width as f64 >= TOSP_MIN_SANE_KN_SP * r.kern_size as f64 {
+    if (r.space_size as f64) < TOSP_MIN_SANE_KN_SP * r.kern_size.max(2.5) as f64
+        || ((r.space_size - r.kern_size) as f64) < TOSP_SILLY_KN_SP_GAP * r.xheight as f64
+    {
+        if good_block_space_estimate
+            && block_space_gap_width as f64 >= TOSP_MIN_SANE_KN_SP * r.kern_size as f64
+        {
             sane_space = block_space_gap_width as f32;
         } else {
             sane_space = ((TOSP_MIN_SANE_KN_SP as f32) * r.kern_size.max(2.5)).max(r.xheight / 2.0);
@@ -475,7 +554,8 @@ fn row_spacing_stats(h: &mut Heap, row: u32, gapmap: &GapMap, mut block_space_ga
         }
     }
     if suspected_table {
-        sane_space = ((TOSP_TABLE_KN_SP_RATIO * r.kern_size as f64) as f32).max((TOSP_TABLE_XHT_SP_RATIO * r.xheight as f64) as f32);
+        sane_space = ((TOSP_TABLE_KN_SP_RATIO * r.kern_size as f64) as f32)
+            .max((TOSP_TABLE_XHT_SP_RATIO * r.xheight as f64) as f32);
         sane_threshold = ((sane_space + r.kern_size) / 2.0).floor() as i32;
         if r.space_size < sane_space || r.space_threshold < sane_threshold {
             r.space_threshold = sane_space as i32;
@@ -487,7 +567,8 @@ fn row_spacing_stats(h: &mut Heap, row: u32, gapmap: &GapMap, mut block_space_ga
         r.max_nonspace = r.space_threshold;
         r.min_space = r.space_threshold + 1;
     } else {
-        r.min_space = ((TOSP_FUZZY_SPACE_FACTOR * r.xheight as f64).ceil() as i32).min(r.space_size as i32);
+        r.min_space =
+            ((TOSP_FUZZY_SPACE_FACTOR * r.xheight as f64).ceil() as i32).min(r.space_size as i32);
         if r.min_space <= r.space_threshold {
             r.min_space = r.space_threshold + 1;
         }
@@ -498,20 +579,31 @@ fn row_spacing_stats(h: &mut Heap, row: u32, gapmap: &GapMap, mut block_space_ga
             if all_gap_stats.pile_count(index) > max {
                 max = all_gap_stats.pile_count(index) as i16 as i32;
             }
-            if index as f32 > r.kern_size && (all_gap_stats.pile_count(index) as f64) < 0.1 * max as f64 {
+            if index as f32 > r.kern_size
+                && (all_gap_stats.pile_count(index) as f64) < 0.1 * max as f64
+            {
                 r.max_nonspace = index;
                 break;
             }
         }
     }
     if TOSP_FUZZY_SP_FRACTION > 0.0 && r.space_size > r.space_threshold as f32 {
-        r.min_space = r.min_space.max((r.space_threshold as f64 + TOSP_FUZZY_SP_FRACTION * (r.space_size - r.space_threshold as f32) as f64).ceil() as i32);
+        r.min_space = r.min_space.max(
+            (r.space_threshold as f64
+                + TOSP_FUZZY_SP_FRACTION * (r.space_size - r.space_threshold as f32) as f64)
+                .ceil() as i32,
+        );
     }
     if TOSP_TABLE_FUZZY_KN_SP_RATIO > 0.0 && (suspected_table || TOSP_FUZZY_LIMIT_ALL) {
-        r.min_space = r.min_space.max((TOSP_TABLE_FUZZY_KN_SP_RATIO * r.kern_size as f64).ceil() as i32);
+        r.min_space = r
+            .min_space
+            .max((TOSP_TABLE_FUZZY_KN_SP_RATIO * r.kern_size as f64).ceil() as i32);
     }
     if TOSP_FUZZY_KN_FRACTION > 0.0 && r.kern_size < r.space_threshold as f32 {
-        r.max_nonspace = (0.5 + r.kern_size as f64 + TOSP_FUZZY_KN_FRACTION * (r.space_threshold as f32 - r.kern_size) as f64).floor() as i32;
+        r.max_nonspace = (0.5
+            + r.kern_size as f64
+            + TOSP_FUZZY_KN_FRACTION * (r.space_threshold as f32 - r.kern_size) as f64)
+            .floor() as i32;
     }
     if r.max_nonspace > r.space_threshold {
         r.max_nonspace = r.space_threshold;
@@ -519,7 +611,15 @@ fn row_spacing_stats(h: &mut Heap, row: u32, gapmap: &GapMap, mut block_space_ga
 }
 
 /// `Textord::old_to_method`
-fn old_to_method(h: &mut Heap, row: u32, all: &Stats, space: &Stats, small: &Stats, bsp: i32, bnon: i32) {
+fn old_to_method(
+    h: &mut Heap,
+    row: u32,
+    all: &Stats,
+    space: &Stats,
+    small: &Stats,
+    bsp: i32,
+    bnon: i32,
+) {
     let lp = h.lp.clone();
     let r = &mut h.rows[row as usize];
     if space.get_total() >= TOSP_ENOUGH_SPACE_SAMPLES_FOR_MEDIAN {
@@ -553,26 +653,38 @@ fn old_to_method(h: &mut Heap, row: u32, all: &Stats, space: &Stats, small: &Sta
     // tosp_old_to_constrain_sp_kn (tosp_sanity_method == 1)
     if lp.tosp_old_to_constrain_sp_kn
         && TOSP_SANITY_METHOD == 1
-        && ((r.space_size as f64) < TOSP_MIN_SANE_KN_SP * r.kern_size.max(2.5) as f64 || ((r.space_size - r.kern_size) as f64) < TOSP_SILLY_KN_SP_GAP * r.xheight as f64)
+        && ((r.space_size as f64) < TOSP_MIN_SANE_KN_SP * r.kern_size.max(2.5) as f64
+            || ((r.space_size - r.kern_size) as f64) < TOSP_SILLY_KN_SP_GAP * r.xheight as f64)
     {
         if r.kern_size > 2.5 {
             r.kern_size = (r.space_size as f64 / TOSP_MIN_SANE_KN_SP) as f32;
         }
-        r.space_threshold = (((r.space_size + r.kern_size) as f64 / lp.tosp_old_sp_kn_th_factor).floor()) as i32;
+        r.space_threshold =
+            (((r.space_size + r.kern_size) as f64 / lp.tosp_old_sp_kn_th_factor).floor()) as i32;
     }
 }
 
 /// `Textord::isolated_row_stats`
-fn isolated_row_stats(h: &mut Heap, row: u32, gapmap: &GapMap, all_gap_stats: &Stats, suspected_table: bool) -> bool {
+fn isolated_row_stats(
+    h: &mut Heap,
+    row: u32,
+    gapmap: &GapMap,
+    all_gap_stats: &Stats,
+    suspected_table: bool,
+) -> bool {
     let xh = h.rows[row as usize].xheight;
     let mut cert = Stats::new(0, MAXSPACING - 1);
     let mut all_space = Stats::new(0, MAXSPACING - 1);
     let mut small = Stats::new(0, MAXSPACING - 1);
     let kern_estimate = all_gap_stats.median() as f32;
-    let crude = ((TOSP_INIT_GUESS_KN_MULT * kern_estimate as f64) as f32).max((TOSP_INIT_GUESS_XHT_MULT * xh as f64) as f32);
+    let crude = ((TOSP_INIT_GUESS_KN_MULT * kern_estimate as f64) as f32)
+        .max((TOSP_INIT_GUESS_XHT_MULT * xh as f64) as f32);
     let small_gaps_count = stats_count_under(all_gap_stats, crude.ceil() as i16 as i32);
     let total = all_gap_stats.get_total() as i16 as i32;
-    if total <= TOSP_REDO_KERN_LIMIT || ((small_gaps_count as f32 / total as f32) as f64) < TOSP_ENOUGH_SMALL_GAPS || total - small_gaps_count < 1 {
+    if total <= TOSP_REDO_KERN_LIMIT
+        || ((small_gaps_count as f32 / total as f32) as f64) < TOSP_ENOUGH_SMALL_GAPS
+        || total - small_gaps_count < 1
+    {
         return false;
     }
     let bl = h.rows[row as usize].blobs;
@@ -587,7 +699,9 @@ fn isolated_row_stats(h: &mut Heap, row: u32, gapmap: &GapMap, all_gap_stats: &S
             let g = gap_width as f64;
             let xhd = xh as f64;
             if g > TOSP_FUZZY_SPACE_FACTOR2 * xhd
-                || (g > TOSP_FUZZY_SPACE_FACTOR1 * xhd && (!TOSP_NARROW_BLOBS_NOT_CERT || (!narrow_blob(xh, &prev) && !narrow_blob(xh, &bb))))
+                || (g > TOSP_FUZZY_SPACE_FACTOR1 * xhd
+                    && (!TOSP_NARROW_BLOBS_NOT_CERT
+                        || (!narrow_blob(xh, &prev) && !narrow_blob(xh, &bb))))
                 || (wide_blob(xh, &prev) && wide_blob(xh, &bb))
             {
                 cert.add(gap_width, 1);
@@ -616,7 +730,10 @@ fn isolated_row_stats(h: &mut Heap, row: u32, gapmap: &GapMap, all_gap_stats: &S
         r.kern_size = all_gap_stats.median() as f32;
     }
     r.space_threshold = ((r.space_size + r.kern_size) / 2.0).floor() as i32;
-    if r.kern_size >= r.space_threshold as f32 || r.space_threshold as f32 >= r.space_size || r.space_threshold <= 0 {
+    if r.kern_size >= r.space_threshold as f32
+        || r.space_threshold as f32 >= r.space_size
+        || r.space_threshold <= 0
+    {
         r.kern_size = 0.0;
         r.space_threshold = 0;
         r.space_size = 0.0;
@@ -656,7 +773,11 @@ fn find_mean_blob_spacing(h: &Heap, word: u32) -> f32 {
             prev_right = bb.r;
         }
     }
-    if gap_count > 0 { gap_sum as f32 / gap_count as f32 } else { 0.0 }
+    if gap_count > 0 {
+        gap_sum as f32 / gap_count as f32
+    } else {
+        0.0
+    }
 }
 
 /// `make_a_word_break` (new heuristic method)
@@ -682,10 +803,17 @@ fn make_a_word_break(
         *break_at_next_gap = false;
         return true;
     }
-    if r.kern_size as f64 > TOSP_LARGE_KERNING * r.xheight as f64 || (TOSP_DONT_FOOL_WITH_SMALL_KERNS >= 0.0 && (real_current_gap as f64) < TOSP_DONT_FOOL_WITH_SMALL_KERNS * r.kern_size as f64) {
+    if r.kern_size as f64 > TOSP_LARGE_KERNING * r.xheight as f64
+        || (TOSP_DONT_FOOL_WITH_SMALL_KERNS >= 0.0
+            && (real_current_gap as f64) < TOSP_DONT_FOOL_WITH_SMALL_KERNS * r.kern_size as f64)
+    {
         within_xht_current_gap = real_current_gap;
     }
-    let current_gap = if TOSP_USE_XHT_GAPS && TOSP_ONLY_USE_XHT_GAPS { within_xht_current_gap } else { real_current_gap };
+    let current_gap = if TOSP_USE_XHT_GAPS && TOSP_ONLY_USE_XHT_GAPS {
+        within_xht_current_gap
+    } else {
+        real_current_gap
+    };
     if h.lp.tosp_old_to_method {
         // old method
         let space = current_gap > r.max_nonspace;
@@ -727,23 +855,37 @@ fn make_a_word_break(
     *fuzzy_sp = false;
     *fuzzy_non = false;
     let xh = r.xheight;
-    if TOSP_USE_XHT_GAPS && real_current_gap <= r.max_nonspace && within_xht_current_gap > r.max_nonspace {
+    if TOSP_USE_XHT_GAPS
+        && real_current_gap <= r.max_nonspace
+        && within_xht_current_gap > r.max_nonspace
+    {
         space = true;
         *fuzzy_non = true;
-    } else if TOSP_USE_XHT_GAPS && real_current_gap <= r.space_threshold && within_xht_current_gap > r.space_threshold {
+    } else if TOSP_USE_XHT_GAPS
+        && real_current_gap <= r.space_threshold
+        && within_xht_current_gap > r.space_threshold
+    {
         space = true;
         if TOSP_FLIP_FUZZ_KN_TO_SP {
             *fuzzy_sp = true;
         } else {
             *fuzzy_non = true;
         }
-    } else if TOSP_USE_XHT_GAPS && real_current_gap < r.min_space && within_xht_current_gap >= r.min_space {
+    } else if TOSP_USE_XHT_GAPS
+        && real_current_gap < r.min_space
+        && within_xht_current_gap >= r.min_space
+    {
         space = true;
-    } else if h.lp.tosp_force_wordbreak_on_punct && !suspected_punct_blob(h, row, prev_blob_box) && suspected_punct_blob(h, row, blob_box) {
+    } else if h.lp.tosp_force_wordbreak_on_punct
+        && !suspected_punct_blob(h, row, prev_blob_box)
+        && suspected_punct_blob(h, row, blob_box)
+    {
         *break_at_next_gap = true;
     } else if current_gap < r.min_space && current_gap > r.space_threshold {
         let fuzzy_sp_to_kn_limit = if TOSP_PASS_WIDE_FUZZ_SP_TO_CONTEXT > 0.0 {
-            (r.kern_size as f64 + TOSP_PASS_WIDE_FUZZ_SP_TO_CONTEXT * (r.space_size - r.kern_size) as f64) as f32
+            (r.kern_size as f64
+                + TOSP_PASS_WIDE_FUZZ_SP_TO_CONTEXT * (r.space_size - r.kern_size) as f64)
+                as f32
         } else {
             99999.0
         };
@@ -758,22 +900,48 @@ fn make_a_word_break(
                 *space = false;
             }
         };
-        if prev_blob_box.width() > 0 && narrow_blob(xh, prev_blob_box) && *prev_gap_was_a_space && current_gap as f64 <= TOSP_GAP_FACTOR * prev_gap as f64 {
+        if prev_blob_box.width() > 0
+            && narrow_blob(xh, prev_blob_box)
+            && *prev_gap_was_a_space
+            && current_gap as f64 <= TOSP_GAP_FACTOR * prev_gap as f64
+        {
             flip(&mut space, fuzzy_sp, fuzzy_non);
-        } else if prev_blob_box.width() > 0 && narrow_blob(xh, prev_blob_box) && !*prev_gap_was_a_space && current_gap as f64 * TOSP_GAP_FACTOR <= prev_gap as f64 {
+        } else if prev_blob_box.width() > 0
+            && narrow_blob(xh, prev_blob_box)
+            && !*prev_gap_was_a_space
+            && current_gap as f64 * TOSP_GAP_FACTOR <= prev_gap as f64
+        {
             flip(&mut space, fuzzy_sp, fuzzy_non);
-        } else if next_blob_box.width() > 0 && narrow_blob(xh, next_blob_box) && next_gap > r.space_threshold && current_gap as f64 <= TOSP_GAP_FACTOR * next_gap as f64 {
+        } else if next_blob_box.width() > 0
+            && narrow_blob(xh, next_blob_box)
+            && next_gap > r.space_threshold
+            && current_gap as f64 <= TOSP_GAP_FACTOR * next_gap as f64
+        {
             flip(&mut space, fuzzy_sp, fuzzy_non);
-        } else if next_blob_box.width() > 0 && narrow_blob(xh, next_blob_box) && next_gap <= r.space_threshold && current_gap as f64 * TOSP_GAP_FACTOR <= next_gap as f64 {
+        } else if next_blob_box.width() > 0
+            && narrow_blob(xh, next_blob_box)
+            && next_gap <= r.space_threshold
+            && current_gap as f64 * TOSP_GAP_FACTOR <= next_gap as f64
+        {
             flip(&mut space, fuzzy_sp, fuzzy_non);
-        } else if (next_blob_box.width() > 0 && narrow_blob(xh, next_blob_box)) || (prev_blob_box.width() > 0 && narrow_blob(xh, prev_blob_box)) {
+        } else if (next_blob_box.width() > 0 && narrow_blob(xh, next_blob_box))
+            || (prev_blob_box.width() > 0 && narrow_blob(xh, prev_blob_box))
+        {
             *fuzzy_sp = true;
         }
     } else if current_gap > r.max_nonspace && current_gap <= r.space_threshold {
         let mx = prev_gap.max(next_gap) as f64;
-        if prev_blob_box.width() > 0 && next_blob_box.width() > 0 && current_gap as f64 >= TOSP_KERN_GAP_FACTOR1 * mx && wide_blob(xh, prev_blob_box) && wide_blob(xh, next_blob_box) {
+        if prev_blob_box.width() > 0
+            && next_blob_box.width() > 0
+            && current_gap as f64 >= TOSP_KERN_GAP_FACTOR1 * mx
+            && wide_blob(xh, prev_blob_box)
+            && wide_blob(xh, next_blob_box)
+        {
             space = true;
-            if TOSP_FLIP_FUZZ_KN_TO_SP && (TOSP_FLIP_CAUTION <= 0.0 || TOSP_FLIP_CAUTION * r.kern_size as f64 > r.space_size as f64) {
+            if TOSP_FLIP_FUZZ_KN_TO_SP
+                && (TOSP_FLIP_CAUTION <= 0.0
+                    || TOSP_FLIP_CAUTION * r.kern_size as f64 > r.space_size as f64)
+            {
                 *fuzzy_sp = true;
             } else {
                 *fuzzy_non = true;
@@ -791,7 +959,9 @@ fn make_a_word_break(
             && prev_blob_box.width() > 0
             && next_blob_box.width() > 0
             && current_gap as f64 >= TOSP_KERN_GAP_FACTOR3 * mx
-            && (!TOSP_RULE_9_TEST_PUNCT || (!suspected_punct_blob(h, row, prev_blob_box) && !suspected_punct_blob(h, row, next_blob_box)))
+            && (!TOSP_RULE_9_TEST_PUNCT
+                || (!suspected_punct_blob(h, row, prev_blob_box)
+                    && !suspected_punct_blob(h, row, next_blob_box)))
         {
             space = true;
             *fuzzy_non = true;
@@ -827,8 +997,10 @@ pub fn make_prop_words(h: &mut Heap, row: u32) -> u32 {
     prev_blanks = 0;
     prev_fuzzy_sp = false;
     prev_fuzzy_non = false;
-    let (mut prev_gap, mut current_gap, mut next_gap) = (i16::MAX as i32, i16::MAX as i32, i16::MAX as i32);
-    let (mut prev_within, mut current_within, mut next_within) = (i16::MAX as i32, i16::MAX as i32, i16::MAX as i32);
+    let (mut prev_gap, mut current_gap, mut next_gap) =
+        (i16::MAX as i32, i16::MAX as i32, i16::MAX as i32);
+    let (mut prev_within, mut current_within, mut next_within) =
+        (i16::MAX as i32, i16::MAX as i32, i16::MAX as i32);
     let mut prev_blob_box = TBox::NULL;
     let mut next_blob_box;
     // 5.5.4: degenerate rows may have space_size 0; the repeated-char blank counts below divide by a
@@ -907,7 +1079,11 @@ pub fn make_prop_words(h: &mut Heap, row: u32) -> u32 {
             next_blob_box = nb;
             next_gap = ng;
             next_within = nw;
-            let (prev_gap_arg, next_gap_arg) = if TOSP_ONLY_USE_XHT_GAPS { (prev_within, next_within) } else { (prev_gap, next_gap) };
+            let (prev_gap_arg, next_gap_arg) = if TOSP_ONLY_USE_XHT_GAPS {
+                (prev_within, next_within)
+            } else {
+                (prev_gap, next_gap)
+            };
             if blob_box.l > next_rep_char_word_right
                 || make_a_word_break(
                     h,
@@ -1012,7 +1188,10 @@ pub fn make_prop_words(h: &mut Heap, row: u32) -> u32 {
             w.set_flag(W_EOL, true);
         }
     }
-    let (kern, space) = (h.rows[row as usize].kern_size as i16 as i32, h.rows[row as usize].space_size as i16 as i32);
+    let (kern, space) = (
+        h.rows[row as usize].kern_size as i16 as i32,
+        h.rows[row as usize].space_size as i16 as i32,
+    );
     let real_row = h.new_ocr_row_from(row, kern, space);
     let wl = h.ocr.rows[real_row as usize].words;
     let mut wit = EIt::new(&h.ocr.werdl, wl);

@@ -15,12 +15,20 @@ use crate::act::ContractFma;
 
 #[inline]
 pub fn int_cast_rounded(x: f64) -> i32 {
-    if x >= 0.0 { (x + 0.5) as i32 } else { -((-x + 0.5) as i32) }
+    if x >= 0.0 {
+        (x + 0.5) as i32
+    } else {
+        -((-x + 0.5) as i32)
+    }
 }
 #[inline]
 pub fn int_cast_rounded_f(x: f32) -> i32 {
     // IntCastRounded(float)
-    if x >= 0.0 { (x + 0.5f32) as i32 } else { -((-x + 0.5f32) as i32) }
+    if x >= 0.0 {
+        (x + 0.5f32) as i32
+    } else {
+        -((-x + 0.5f32) as i32)
+    }
 }
 #[inline]
 pub fn clip<T: PartialOrd>(x: T, lo: T, hi: T) -> T {
@@ -34,14 +42,20 @@ pub fn clip<T: PartialOrd>(x: T, lo: T, hi: T) -> T {
 }
 /// `Modulo(a, b)`: non-negative remainder.
 #[inline]
-pub fn modulo(a: i32, b: i32) -> i32 { (a % b + b) % b }
+pub fn modulo(a: i32, b: i32) -> i32 {
+    (a % b + b) % b
+}
 /// `DivRounded(a, b)`
 #[inline]
 pub fn div_rounded(a: i32, b: i32) -> i32 {
     if b < 0 {
         return -div_rounded(a, -b);
     }
-    if a >= 0 { (a + b / 2) / b } else { (a - b / 2) / b }
+    if a >= 0 {
+        (a + b / 2) / b
+    } else {
+        (a - b / 2) / b
+    }
 }
 
 // ------------------------------------------------------------------ ICOORD / FCOORD
@@ -51,9 +65,15 @@ pub struct ICoord {
     pub y: i32,
 }
 impl ICoord {
-    pub const fn new(x: i32, y: i32) -> ICoord { ICoord { x, y } }
-    pub fn sqlength(&self) -> f32 { (self.x * self.x + self.y * self.y) as f32 }
-    pub fn length(&self) -> f32 { self.sqlength().sqrt() }
+    pub const fn new(x: i32, y: i32) -> ICoord {
+        ICoord { x, y }
+    }
+    pub fn sqlength(&self) -> f32 {
+        (self.x * self.x + self.y * self.y) as f32
+    }
+    pub fn length(&self) -> f32 {
+        self.sqlength().sqrt()
+    }
     /// `ICOORD::rotate`
     pub fn rotate(&mut self, v: FCoord) {
         // clang: fma(x, vx, -(y*vy)) + 0.5 and fma(y, vx, x*vy) + 0.5 (C_OUTLINE rotation disassembly)
@@ -63,18 +83,28 @@ impl ICoord {
         self.x = tmp;
     }
     /// dot product (operator%)
-    pub fn dot(&self, o: ICoord) -> i32 { self.x * o.x + self.y * o.y }
+    pub fn dot(&self, o: ICoord) -> i32 {
+        self.x * o.x + self.y * o.y
+    }
     /// cross product (operator*)
-    pub fn cross(&self, o: ICoord) -> i32 { self.x * o.y - self.y * o.x }
-    pub fn angle(&self) -> f32 { (self.y as f32).atan2(self.x as f32) }
+    pub fn cross(&self, o: ICoord) -> i32 {
+        self.x * o.y - self.y * o.x
+    }
+    pub fn angle(&self) -> f32 {
+        (self.y as f32).atan2(self.x as f32)
+    }
 }
 impl std::ops::Add for ICoord {
     type Output = ICoord;
-    fn add(self, o: ICoord) -> ICoord { ICoord::new(self.x + o.x, self.y + o.y) }
+    fn add(self, o: ICoord) -> ICoord {
+        ICoord::new(self.x + o.x, self.y + o.y)
+    }
 }
 impl std::ops::Sub for ICoord {
     type Output = ICoord;
-    fn sub(self, o: ICoord) -> ICoord { ICoord::new(self.x - o.x, self.y - o.y) }
+    fn sub(self, o: ICoord) -> ICoord {
+        ICoord::new(self.x - o.x, self.y - o.y)
+    }
 }
 impl std::ops::AddAssign for ICoord {
     fn add_assign(&mut self, o: ICoord) {
@@ -95,12 +125,22 @@ pub struct FCoord {
     pub y: f32,
 }
 impl FCoord {
-    pub const fn new(x: f32, y: f32) -> FCoord { FCoord { x, y } }
-    pub fn from_i(p: ICoord) -> FCoord { FCoord::new(p.x as f32, p.y as f32) }
+    pub const fn new(x: f32, y: f32) -> FCoord {
+        FCoord { x, y }
+    }
+    pub fn from_i(p: ICoord) -> FCoord {
+        FCoord::new(p.x as f32, p.y as f32)
+    }
     /// `x*x + y*y` (clang FMA fusion: the second product is rounded, the first is fused)
-    pub fn sqlength(&self) -> f32 { self.x.fma_c(self.x, self.y * self.y) }
-    pub fn length(&self) -> f32 { self.sqlength().sqrt() }
-    pub fn angle(&self) -> f32 { self.y.atan2(self.x) }
+    pub fn sqlength(&self) -> f32 {
+        self.x.fma_c(self.x, self.y * self.y)
+    }
+    pub fn length(&self) -> f32 {
+        self.sqlength().sqrt()
+    }
+    pub fn angle(&self) -> f32 {
+        self.y.atan2(self.x)
+    }
     /// `FCOORD::rotate`: (x*cos - y*sin, y*cos + x*sin)
     pub fn rotate(&mut self, v: FCoord) {
         let tmp = self.x * v.x - self.y * v.y;
@@ -108,7 +148,9 @@ impl FCoord {
         self.x = tmp;
     }
     /// `FCOORD::unrotate`
-    pub fn unrotate(&mut self, v: FCoord) { self.rotate(FCoord::new(v.x, -v.y)); }
+    pub fn unrotate(&mut self, v: FCoord) {
+        self.rotate(FCoord::new(v.x, -v.y));
+    }
     pub fn normalise(&mut self) -> bool {
         let len = self.length();
         if len < 0.0000000001 {
@@ -119,23 +161,42 @@ impl FCoord {
         true
     }
     /// dot product (operator%), with FMA fusion
-    pub fn dot(&self, o: FCoord) -> f32 { self.x.fma_c(o.x, self.y * o.y) }
+    pub fn dot(&self, o: FCoord) -> f32 {
+        self.x.fma_c(o.x, self.y * o.y)
+    }
     /// cross product (operator*), with FMA fusion: fma(x1, y2, -(y1*x2))
-    pub fn cross(&self, o: FCoord) -> f32 { self.x.fma_c(o.y, -(self.y * o.x)) }
+    pub fn cross(&self, o: FCoord) -> f32 {
+        self.x.fma_c(o.y, -(self.y * o.x))
+    }
     /// 90 degrees counterclockwise (operator!)
-    pub fn perp(&self) -> FCoord { FCoord::new(-self.y, self.x) }
+    pub fn perp(&self) -> FCoord {
+        FCoord::new(-self.y, self.x)
+    }
     /// `binary_angle_plus_pi`
-    pub fn binary_angle_plus_pi(radians: f64) -> u8 { modulo(int_cast_rounded((radians + std::f64::consts::PI) * 128.0 / std::f64::consts::PI), 256) as u8 }
-    pub fn angle_from_direction(direction: u8) -> f64 { direction as f64 * std::f64::consts::PI / 128.0 - std::f64::consts::PI }
-    pub fn to_direction(&self) -> u8 { Self::binary_angle_plus_pi(self.angle() as f64) }
+    pub fn binary_angle_plus_pi(radians: f64) -> u8 {
+        modulo(
+            int_cast_rounded((radians + std::f64::consts::PI) * 128.0 / std::f64::consts::PI),
+            256,
+        ) as u8
+    }
+    pub fn angle_from_direction(direction: u8) -> f64 {
+        direction as f64 * std::f64::consts::PI / 128.0 - std::f64::consts::PI
+    }
+    pub fn to_direction(&self) -> u8 {
+        Self::binary_angle_plus_pi(self.angle() as f64)
+    }
 }
 impl std::ops::Sub for FCoord {
     type Output = FCoord;
-    fn sub(self, o: FCoord) -> FCoord { FCoord::new(self.x - o.x, self.y - o.y) }
+    fn sub(self, o: FCoord) -> FCoord {
+        FCoord::new(self.x - o.x, self.y - o.y)
+    }
 }
 impl std::ops::Add for FCoord {
     type Output = FCoord;
-    fn add(self, o: FCoord) -> FCoord { FCoord::new(self.x + o.x, self.y + o.y) }
+    fn add(self, o: FCoord) -> FCoord {
+        FCoord::new(self.x + o.x, self.y + o.y)
+    }
 }
 
 // ------------------------------------------------------------------ TBOX
@@ -149,42 +210,96 @@ pub struct TBox {
 }
 
 impl Default for TBox {
-    fn default() -> TBox { TBox::NULL }
+    fn default() -> TBox {
+        TBox::NULL
+    }
 }
 
 impl TBox {
     /// Empty box (INT16_MAX, INT16_MAX, -INT16_MAX, -INT16_MAX)
-    pub const NULL: TBox = TBox { l: i16::MAX as i32, b: i16::MAX as i32, r: -(i16::MAX as i32), t: -(i16::MAX as i32) };
-    pub const fn new(l: i32, b: i32, r: i32, t: i32) -> TBox { TBox { l, b, r, t } }
+    pub const NULL: TBox = TBox {
+        l: i16::MAX as i32,
+        b: i16::MAX as i32,
+        r: -(i16::MAX as i32),
+        t: -(i16::MAX as i32),
+    };
+    pub const fn new(l: i32, b: i32, r: i32, t: i32) -> TBox {
+        TBox { l, b, r, t }
+    }
     /// `TBOX(pt1, pt2)`: sorts the corners.
     pub fn from_pts(p1: ICoord, p2: ICoord) -> TBox {
-        TBox { l: p1.x.min(p2.x), b: p1.y.min(p2.y), r: p1.x.max(p2.x), t: p1.y.max(p2.y) }
+        TBox {
+            l: p1.x.min(p2.x),
+            b: p1.y.min(p2.y),
+            r: p1.x.max(p2.x),
+            t: p1.y.max(p2.y),
+        }
     }
     #[inline]
-    pub fn null_box(&self) -> bool { self.l >= self.r || self.t <= self.b }
+    pub fn null_box(&self) -> bool {
+        self.l >= self.r || self.t <= self.b
+    }
     #[inline]
-    pub fn left(&self) -> i32 { self.l }
+    pub fn left(&self) -> i32 {
+        self.l
+    }
     #[inline]
-    pub fn right(&self) -> i32 { self.r }
+    pub fn right(&self) -> i32 {
+        self.r
+    }
     #[inline]
-    pub fn top(&self) -> i32 { self.t }
+    pub fn top(&self) -> i32 {
+        self.t
+    }
     #[inline]
-    pub fn bottom(&self) -> i32 { self.b }
+    pub fn bottom(&self) -> i32 {
+        self.b
+    }
     #[inline]
-    pub fn width(&self) -> i32 { if self.null_box() { 0 } else { self.r - self.l } }
+    pub fn width(&self) -> i32 {
+        if self.null_box() { 0 } else { self.r - self.l }
+    }
     #[inline]
-    pub fn height(&self) -> i32 { if self.null_box() { 0 } else { self.t - self.b } }
-    pub fn area(&self) -> i32 { if self.null_box() { 0 } else { self.width() * self.height() } }
-    pub fn x_middle(&self) -> i32 { (self.l + self.r) / 2 }
-    pub fn y_middle(&self) -> i32 { (self.b + self.t) / 2 }
-    pub fn botleft(&self) -> ICoord { ICoord::new(self.l, self.b) }
-    pub fn topright(&self) -> ICoord { ICoord::new(self.r, self.t) }
-    pub fn topleft(&self) -> ICoord { ICoord::new(self.l, self.t) }
-    pub fn botright(&self) -> ICoord { ICoord::new(self.r, self.b) }
-    pub fn set_left(&mut self, v: i32) { self.l = v as i16 as i32; }
-    pub fn set_right(&mut self, v: i32) { self.r = v as i16 as i32; }
-    pub fn set_top(&mut self, v: i32) { self.t = v as i16 as i32; }
-    pub fn set_bottom(&mut self, v: i32) { self.b = v as i16 as i32; }
+    pub fn height(&self) -> i32 {
+        if self.null_box() { 0 } else { self.t - self.b }
+    }
+    pub fn area(&self) -> i32 {
+        if self.null_box() {
+            0
+        } else {
+            self.width() * self.height()
+        }
+    }
+    pub fn x_middle(&self) -> i32 {
+        (self.l + self.r) / 2
+    }
+    pub fn y_middle(&self) -> i32 {
+        (self.b + self.t) / 2
+    }
+    pub fn botleft(&self) -> ICoord {
+        ICoord::new(self.l, self.b)
+    }
+    pub fn topright(&self) -> ICoord {
+        ICoord::new(self.r, self.t)
+    }
+    pub fn topleft(&self) -> ICoord {
+        ICoord::new(self.l, self.t)
+    }
+    pub fn botright(&self) -> ICoord {
+        ICoord::new(self.r, self.b)
+    }
+    pub fn set_left(&mut self, v: i32) {
+        self.l = v as i16 as i32;
+    }
+    pub fn set_right(&mut self, v: i32) {
+        self.r = v as i16 as i32;
+    }
+    pub fn set_top(&mut self, v: i32) {
+        self.t = v as i16 as i32;
+    }
+    pub fn set_bottom(&mut self, v: i32) {
+        self.b = v as i16 as i32;
+    }
     pub fn pad(&mut self, xpad: i32, ypad: i32) {
         self.l -= xpad;
         self.b -= ypad;
@@ -197,10 +312,18 @@ impl TBox {
         self.b += v.y;
         self.t += v.y;
     }
-    pub fn move_bottom_edge(&mut self, y: i32) { self.b += y; }
-    pub fn move_top_edge(&mut self, y: i32) { self.t += y; }
-    pub fn move_left_edge(&mut self, x: i32) { self.l += x; }
-    pub fn move_right_edge(&mut self, x: i32) { self.r += x; }
+    pub fn move_bottom_edge(&mut self, y: i32) {
+        self.b += y;
+    }
+    pub fn move_top_edge(&mut self, y: i32) {
+        self.t += y;
+    }
+    pub fn move_left_edge(&mut self, x: i32) {
+        self.l += x;
+    }
+    pub fn move_right_edge(&mut self, x: i32) {
+        self.r += x;
+    }
     /// `operator+=` (union; min/max as in C++ even for an empty box)
     pub fn union(&self, o: &TBox) -> TBox {
         let mut r = *self;
@@ -223,21 +346,41 @@ impl TBox {
     }
     /// `bounding_union`
     pub fn bounding_union(&self, o: &TBox) -> TBox {
-        TBox { l: self.l.min(o.l), b: self.b.min(o.b), r: self.r.max(o.r), t: self.t.max(o.t) }
+        TBox {
+            l: self.l.min(o.l),
+            b: self.b.min(o.b),
+            r: self.r.max(o.r),
+            t: self.t.max(o.t),
+        }
     }
     pub fn intersection(&self, o: &TBox) -> TBox {
         if self.overlap(o) {
-            TBox { l: self.l.max(o.l), b: self.b.max(o.b), r: self.r.min(o.r), t: self.t.min(o.t) }
+            TBox {
+                l: self.l.max(o.l),
+                b: self.b.max(o.b),
+                r: self.r.min(o.r),
+                t: self.t.min(o.t),
+            }
         } else {
             TBox::NULL
         }
     }
     /// `operator&=`
-    pub fn intersect_with(&mut self, o: &TBox) { *self = self.intersection(o); }
-    pub fn contains_pt(&self, x: f32, y: f32) -> bool { x >= self.l as f32 && x <= self.r as f32 && y >= self.b as f32 && y <= self.t as f32 }
-    pub fn contains_ipt(&self, p: ICoord) -> bool { p.x >= self.l && p.x <= self.r && p.y >= self.b && p.y <= self.t }
-    pub fn contains(&self, o: &TBox) -> bool { self.contains_ipt(o.botleft()) && self.contains_ipt(o.topright()) }
-    pub fn overlap(&self, o: &TBox) -> bool { o.l <= self.r && o.r >= self.l && o.b <= self.t && o.t >= self.b }
+    pub fn intersect_with(&mut self, o: &TBox) {
+        *self = self.intersection(o);
+    }
+    pub fn contains_pt(&self, x: f32, y: f32) -> bool {
+        x >= self.l as f32 && x <= self.r as f32 && y >= self.b as f32 && y <= self.t as f32
+    }
+    pub fn contains_ipt(&self, p: ICoord) -> bool {
+        p.x >= self.l && p.x <= self.r && p.y >= self.b && p.y <= self.t
+    }
+    pub fn contains(&self, o: &TBox) -> bool {
+        self.contains_ipt(o.botleft()) && self.contains_ipt(o.topright())
+    }
+    pub fn overlap(&self, o: &TBox) -> bool {
+        o.l <= self.r && o.r >= self.l && o.b <= self.t && o.t >= self.b
+    }
     pub fn major_overlap(&self, o: &TBox) -> bool {
         let mut ov = o.r.min(self.r) - o.l.max(self.l);
         ov += ov;
@@ -248,10 +391,18 @@ impl TBox {
         ov += ov;
         ov >= o.height().min(self.height())
     }
-    pub fn x_overlap(&self, o: &TBox) -> bool { o.l <= self.r && o.r >= self.l }
-    pub fn y_overlap(&self, o: &TBox) -> bool { o.b <= self.t && o.t >= self.b }
-    pub fn x_gap(&self, o: &TBox) -> i32 { self.l.max(o.l) - self.r.min(o.r) }
-    pub fn y_gap(&self, o: &TBox) -> i32 { self.b.max(o.b) - self.t.min(o.t) }
+    pub fn x_overlap(&self, o: &TBox) -> bool {
+        o.l <= self.r && o.r >= self.l
+    }
+    pub fn y_overlap(&self, o: &TBox) -> bool {
+        o.b <= self.t && o.t >= self.b
+    }
+    pub fn x_gap(&self, o: &TBox) -> i32 {
+        self.l.max(o.l) - self.r.min(o.r)
+    }
+    pub fn y_gap(&self, o: &TBox) -> i32 {
+        self.b.max(o.b) - self.t.min(o.t)
+    }
     pub fn major_x_overlap(&self, o: &TBox) -> bool {
         let mut ov = o.width();
         if self.l > o.l {
@@ -274,7 +425,11 @@ impl TBox {
     }
     pub fn overlap_fraction(&self, o: &TBox) -> f64 {
         let a = self.area();
-        if a != 0 { self.intersection(o).area() as f64 * 1.0 / a as f64 } else { 0.0 }
+        if a != 0 {
+            self.intersection(o).area() as f64 * 1.0 / a as f64
+        } else {
+            0.0
+        }
     }
     pub fn x_overlap_fraction(&self, o: &TBox) -> f64 {
         let low = self.l.max(o.l);
@@ -298,9 +453,14 @@ impl TBox {
             0f64.max((high - low) as f64 / height as f64)
         }
     }
-    pub fn x_almost_equal(&self, o: &TBox, tol: i32) -> bool { (self.l - o.l).abs() <= tol && (self.r - o.r).abs() <= tol }
+    pub fn x_almost_equal(&self, o: &TBox, tol: i32) -> bool {
+        (self.l - o.l).abs() <= tol && (self.r - o.r).abs() <= tol
+    }
     pub fn almost_equal(&self, o: &TBox, tol: i32) -> bool {
-        (self.l - o.l).abs() <= tol && (self.r - o.r).abs() <= tol && (self.t - o.t).abs() <= tol && (self.b - o.b).abs() <= tol
+        (self.l - o.l).abs() <= tol
+            && (self.r - o.r).abs() <= tol
+            && (self.t - o.t).abs() <= tol
+            && (self.b - o.b).abs() <= tol
     }
     /// `TBOX::rotate`
     pub fn rotate(&mut self, v: FCoord) {
@@ -351,7 +511,12 @@ impl Stats {
             min = 0;
             max = 1;
         }
-        Stats { min, max, b: vec![0; (max - min + 1) as usize], total: 0 }
+        Stats {
+            min,
+            max,
+            b: vec![0; (max - min + 1) as usize],
+            total: 0,
+        }
     }
     pub fn set_range(&mut self, min: i32, max: i32) -> bool {
         if max < min {
@@ -372,7 +537,9 @@ impl Stats {
         self.b[(v - self.min) as usize] += count;
         self.total += count;
     }
-    pub fn get_total(&self) -> i32 { self.total }
+    pub fn get_total(&self) -> i32 {
+        self.total
+    }
     pub fn pile_count(&self, v: i32) -> i32 {
         if v <= self.min {
             return self.b[0];
@@ -476,7 +643,11 @@ impl Stats {
         s.push_str(&format!("Total count={}\n", self.total));
         s.push_str(&format!("Min={:.2} Really={min}\n", self.ile(0.0)));
         s.push_str(&format!("Lower quartile={:.2}\n", self.ile(0.25)));
-        s.push_str(&format!("Median={:.2}, ile(0.5)={:.2}\n", self.median(), self.ile(0.5)));
+        s.push_str(&format!(
+            "Median={:.2}, ile(0.5)={:.2}\n",
+            self.median(),
+            self.ile(0.5)
+        ));
         s.push_str(&format!("Upper quartile={:.2}\n", self.ile(0.75)));
         s.push_str(&format!("Max={:.2} Really={max}\n", self.ile(1.0)));
         s.push_str(&format!("Range={}\n", max + 1 - min));
@@ -518,7 +689,9 @@ impl Stats {
             at[i..=j].iter_mut().for_each(|o| *o = r);
             i = j + 1;
         }
-        (lo..=hi).map(|x| at[(clip(x, self.min, self.max) - self.min) as usize]).collect()
+        (lo..=hi)
+            .map(|x| at[(clip(x, self.min, self.max) - self.min) as usize])
+            .collect()
     }
     pub fn local_min(&self, x: i32) -> bool {
         let x = (clip(x, self.min, self.max) - self.min) as i64;
@@ -562,7 +735,14 @@ impl Stats {
         self.b = result.b;
     }
     /// `STATS::cluster`: `clusters[0]` is the total; 1..=max_clusters are the clusters. Returns: cluster count.
-    pub fn cluster(&self, lower: f32, upper: f32, multiple: f32, max_clusters: i32, clusters: &mut [Stats]) -> i32 {
+    pub fn cluster(
+        &self,
+        lower: f32,
+        upper: f32,
+        multiple: f32,
+        max_clusters: i32,
+        clusters: &mut [Stats],
+    ) -> i32 {
         if max_clusters < 1 {
             return 0;
         }
@@ -574,7 +754,10 @@ impl Stats {
             centres[cc] = clusters[cc].ile(0.5) as f32;
             new_centre = clusters[cc].mode();
             let mut entry = new_centre - 1;
-            while centres[cc] - (entry as f32) < lower && entry >= self.min && self.pile_count(entry) <= self.pile_count(entry + 1) {
+            while centres[cc] - (entry as f32) < lower
+                && entry >= self.min
+                && self.pile_count(entry) <= self.pile_count(entry + 1)
+            {
                 let count = self.pile_count(entry) - clusters[0].pile_count(entry);
                 if count > 0 {
                     clusters[cc].add(entry, count);
@@ -583,7 +766,10 @@ impl Stats {
                 entry -= 1;
             }
             let mut entry = new_centre + 1;
-            while (entry as f32) - centres[cc] < lower && entry <= self.max && self.pile_count(entry) <= self.pile_count(entry - 1) {
+            while (entry as f32) - centres[cc] < lower
+                && entry <= self.max
+                && self.pile_count(entry) <= self.pile_count(entry - 1)
+            {
                 let count = self.pile_count(entry) - clusters[0].pile_count(entry);
                 if count > 0 {
                     clusters[cc].add(entry, count);
@@ -637,7 +823,10 @@ impl Stats {
                 clusters[cc].add(new_centre, new_mode);
                 clusters[0].add(new_centre, new_mode);
                 let mut entry = new_centre - 1;
-                while centres[cc] - (entry as f32) < lower && entry >= self.min && self.pile_count(entry) <= self.pile_count(entry + 1) {
+                while centres[cc] - (entry as f32) < lower
+                    && entry >= self.min
+                    && self.pile_count(entry) <= self.pile_count(entry + 1)
+                {
                     let count = self.pile_count(entry) - clusters[0].pile_count(entry);
                     if count > 0 {
                         clusters[cc].add(entry, count);
@@ -646,7 +835,10 @@ impl Stats {
                     entry -= 1;
                 }
                 let mut entry = new_centre + 1;
-                while (entry as f32) - centres[cc] < lower && entry <= self.max && self.pile_count(entry) <= self.pile_count(entry - 1) {
+                while (entry as f32) - centres[cc] < lower
+                    && entry <= self.max
+                    && self.pile_count(entry) <= self.pile_count(entry - 1)
+                {
                     let count = self.pile_count(entry) - clusters[0].pile_count(entry);
                     if count > 0 {
                         clusters[cc].add(entry, count);
@@ -689,7 +881,12 @@ impl Stats {
             let mut total_value = (max_index as i32 * max_count) as f64;
             let mut total_count = max_count;
             let mut prev_pile = max_count;
-            let gather = |idx: usize, prev: &mut i32, tc: &mut i32, tv: &mut f64, used: &mut Vec<i32>| -> bool {
+            let gather = |idx: usize,
+                          prev: &mut i32,
+                          tc: &mut i32,
+                          tv: &mut f64,
+                          used: &mut Vec<i32>|
+             -> bool {
                 let pc = self.b[idx] - used[idx];
                 if pc <= *prev && pc > 0 {
                     *tc += pc;
@@ -703,7 +900,13 @@ impl Stats {
             };
             let mut off = 1;
             while max_index + off < src_count {
-                if !gather(max_index + off, &mut prev_pile, &mut total_count, &mut total_value, &mut used) {
+                if !gather(
+                    max_index + off,
+                    &mut prev_pile,
+                    &mut total_count,
+                    &mut total_value,
+                    &mut used,
+                ) {
                     break;
                 }
                 off += 1;
@@ -711,7 +914,13 @@ impl Stats {
             prev_pile = self.b[max_index];
             let mut off = 1;
             while off <= max_index {
-                if !gather(max_index - off, &mut prev_pile, &mut total_count, &mut total_value, &mut used) {
+                if !gather(
+                    max_index - off,
+                    &mut prev_pile,
+                    &mut total_count,
+                    &mut total_value,
+                    &mut used,
+                ) {
                     break;
                 }
                 off += 1;
@@ -750,10 +959,18 @@ impl DetLineFit {
         self.pts.clear();
         self.distances.clear();
     }
-    pub fn add(&mut self, pt: ICoord) { self.pts.push((pt, 0)); }
-    pub fn add_hw(&mut self, pt: ICoord, halfwidth: i32) { self.pts.push((pt, halfwidth)); }
-    pub fn len(&self) -> usize { self.pts.len() }
-    pub fn is_empty(&self) -> bool { self.pts.is_empty() }
+    pub fn add(&mut self, pt: ICoord) {
+        self.pts.push((pt, 0));
+    }
+    pub fn add_hw(&mut self, pt: ICoord, halfwidth: i32) {
+        self.pts.push((pt, halfwidth));
+    }
+    pub fn len(&self) -> usize {
+        self.pts.len()
+    }
+    pub fn is_empty(&self) -> bool {
+        self.pts.is_empty()
+    }
 
     /// `Fit(skip_first, skip_last, &pt1, &pt2)`
     pub fn fit_skip(&mut self, skip_first: usize, skip_last: usize) -> (f64, ICoord, ICoord) {
@@ -792,9 +1009,19 @@ impl DetLineFit {
                 }
             }
         }
-        (if best_uq > 0.0 { best_uq.sqrt() } else { best_uq }, p1, p2)
+        (
+            if best_uq > 0.0 {
+                best_uq.sqrt()
+            } else {
+                best_uq
+            },
+            p1,
+            p2,
+        )
     }
-    pub fn fit(&mut self) -> (f64, ICoord, ICoord) { self.fit_skip(0, 0) }
+    pub fn fit(&mut self) -> (f64, ICoord, ICoord) {
+        self.fit_skip(0, 0)
+    }
 
     /// `Fit(float *m, float *c)`
     pub fn fit_mc(&mut self) -> (f64, f32, f32) {
@@ -809,7 +1036,12 @@ impl DetLineFit {
     }
 
     /// `ConstrainedFit(direction, min_dist, max_dist, debug, &line_pt)`
-    pub fn constrained_fit(&mut self, direction: FCoord, min_dist: f64, max_dist: f64) -> (f64, ICoord) {
+    pub fn constrained_fit(
+        &mut self,
+        direction: FCoord,
+        min_dist: f64,
+        max_dist: f64,
+    ) -> (f64, ICoord) {
         self.distances.clear();
         self.square_length = direction.sqlength() as f64;
         for &(pt, _) in &self.pts {
@@ -843,11 +1075,15 @@ impl DetLineFit {
         (err, (lp.y as f64 - lp.x as f64 * m) as f32)
     }
 
-    pub fn sufficient_points(&self) -> bool { self.distances.len() >= K_MIN_POINTS_FOR_ERROR_COUNT }
+    pub fn sufficient_points(&self) -> bool {
+        self.distances.len() >= K_MIN_POINTS_FOR_ERROR_COUNT
+    }
 
     fn evaluate_line_fit(&mut self) -> f64 {
         let mut dist = self.upper_quartile_error();
-        if self.distances.len() >= K_MIN_POINTS_FOR_ERROR_COUNT && dist > K_MAX_REAL_DISTANCE * K_MAX_REAL_DISTANCE {
+        if self.distances.len() >= K_MIN_POINTS_FOR_ERROR_COUNT
+            && dist > K_MAX_REAL_DISTANCE * K_MAX_REAL_DISTANCE
+        {
             let threshold = K_MAX_REAL_DISTANCE * self.square_length.sqrt();
             dist = self.distances.iter().filter(|d| d.0 > threshold).count() as f64;
         }
@@ -867,7 +1103,11 @@ impl DetLineFit {
         let index = 3 * n / 4;
         super::sort::nth_element(&mut self.distances, index, |a, b| a.0 < b.0);
         let dist = self.distances[index].0;
-        if self.square_length > 0.0 { dist * dist / self.square_length } else { 0.0 }
+        if self.square_length > 0.0 {
+            dist * dist / self.square_length
+        } else {
+            0.0
+        }
     }
 
     fn compute_distances(&mut self, start: ICoord, end: ICoord) {
@@ -906,12 +1146,17 @@ pub struct Llsq {
     pub sigyy: f64,
 }
 impl Llsq {
-    pub fn clear(&mut self) { *self = Llsq::default(); }
+    pub fn clear(&mut self) {
+        *self = Llsq::default();
+    }
     // Note: fusion depends on the compiler (act::Site::LlsqAdd / LlsqAddPair / LlsqRemove): arm64 clang fuses
     // `add` into fmadd, arm64 GCC does not (SLP); the opposite for `remove`; x86-64-v3 GCC fuses only the
     // sigxy/sigyy pair of `add` (one 2-wide vfmadd) and all of `remove`.
     pub fn add(&mut self, x: f64, y: f64) {
-        use crate::act::{mul_add_at_f64 as fma, Site::{LlsqAdd, LlsqAddPair}};
+        use crate::act::{
+            Site::{LlsqAdd, LlsqAddPair},
+            mul_add_at_f64 as fma,
+        };
         self.total_weight += 1.0;
         self.sigx += x;
         self.sigy += y;
@@ -920,7 +1165,10 @@ impl Llsq {
         self.sigyy = fma(LlsqAddPair, self.sigyy, y, y);
     }
     pub fn add_w(&mut self, x: f64, y: f64, w: f64) {
-        use crate::act::{mul_add_at_f64 as fma, Site::{LlsqAdd, LlsqAddPair}};
+        use crate::act::{
+            Site::{LlsqAdd, LlsqAddPair},
+            mul_add_at_f64 as fma,
+        };
         self.total_weight += w;
         self.sigx = fma(LlsqAdd, self.sigx, x, w);
         self.sigy = fma(LlsqAdd, self.sigy, y, w);
@@ -940,34 +1188,58 @@ impl Llsq {
         self.total_weight -= 1.0;
         self.sigx -= x;
         self.sigy -= y;
-        use crate::act::{mul_add_at_f64 as fma, Site::LlsqRemove};
+        use crate::act::{Site::LlsqRemove, mul_add_at_f64 as fma};
         self.sigxx = fma(LlsqRemove, self.sigxx, -x, x);
         self.sigxy = fma(LlsqRemove, self.sigxy, -x, y);
         self.sigyy = fma(LlsqRemove, self.sigyy, -y, y);
     }
-    pub fn count(&self) -> i32 { (self.total_weight + 0.5) as i32 }
+    pub fn count(&self) -> i32 {
+        (self.total_weight + 0.5) as i32
+    }
     pub fn covariance(&self) -> f64 {
-        if self.total_weight > 0.0 { (self.sigxy - self.sigx * self.sigy / self.total_weight) / self.total_weight } else { 0.0 }
+        if self.total_weight > 0.0 {
+            (self.sigxy - self.sigx * self.sigy / self.total_weight) / self.total_weight
+        } else {
+            0.0
+        }
     }
     pub fn x_variance(&self) -> f64 {
-        if self.total_weight > 0.0 { (self.sigxx - self.sigx * self.sigx / self.total_weight) / self.total_weight } else { 0.0 }
+        if self.total_weight > 0.0 {
+            (self.sigxx - self.sigx * self.sigx / self.total_weight) / self.total_weight
+        } else {
+            0.0
+        }
     }
     pub fn y_variance(&self) -> f64 {
-        if self.total_weight > 0.0 { (self.sigyy - self.sigy * self.sigy / self.total_weight) / self.total_weight } else { 0.0 }
+        if self.total_weight > 0.0 {
+            (self.sigyy - self.sigy * self.sigy / self.total_weight) / self.total_weight
+        } else {
+            0.0
+        }
     }
     pub fn m(&self) -> f64 {
         let covar = self.covariance();
         let x_var = self.x_variance();
         if x_var != 0.0 { covar / x_var } else { 0.0 }
     }
-    pub fn c(&self, m: f64) -> f64 { if self.total_weight > 0.0 { (-m).fma_c(self.sigx, self.sigy) / self.total_weight } else { 0.0 } }
+    pub fn c(&self, m: f64) -> f64 {
+        if self.total_weight > 0.0 {
+            (-m).fma_c(self.sigx, self.sigy) / self.total_weight
+        } else {
+            0.0
+        }
+    }
     pub fn rms(&self, m: f64, c: f64) -> f64 {
         if self.total_weight > 0.0 {
             let t1 = 2.0 * c.fma_c(self.sigx, -self.sigxy);
             let t2 = m.fma_c(m.fma_c(self.sigxx, t1), self.sigyy);
             let t3 = self.total_weight.fma_c(c, self.sigy * -2.0);
             let e = c.fma_c(t3, t2);
-            if e >= 0.0 { (e / self.total_weight).sqrt() } else { 0.0 }
+            if e >= 0.0 {
+                (e / self.total_weight).sqrt()
+            } else {
+                0.0
+            }
         } else {
             0.0
         }
@@ -984,7 +1256,10 @@ impl Llsq {
     }
     pub fn mean_point(&self) -> FCoord {
         if self.total_weight > 0.0 {
-            FCoord::new((self.sigx / self.total_weight) as f32, (self.sigy / self.total_weight) as f32)
+            FCoord::new(
+                (self.sigx / self.total_weight) as f32,
+                (self.sigy / self.total_weight) as f32,
+            )
         } else {
             FCoord::new(0.0, 0.0)
         }
@@ -993,7 +1268,10 @@ impl Llsq {
         let mut v = dir.perp();
         v.normalise();
         let (vx, vy) = (v.x as f64, v.y as f64);
-        (self.x_variance() * vx * vx + 2.0 * self.covariance() * vx * vy + self.y_variance() * vy * vy).sqrt()
+        (self.x_variance() * vx * vx
+            + 2.0 * self.covariance() * vx * vy
+            + self.y_variance() * vy * vy)
+            .sqrt()
     }
     pub fn vector_fit(&self) -> FCoord {
         let x_var = self.x_variance();
@@ -1013,10 +1291,16 @@ pub struct Quad {
 }
 
 impl Quad {
-    pub fn new(a: f64, b: f32, c: f32) -> Quad { Quad { a, b, c } }
+    pub fn new(a: f64, b: f32, c: f32) -> Quad {
+        Quad { a, b, c }
+    }
     #[inline]
     /// `(a * x + b) * x + c` (clang: two fmadd, double)
-    pub fn y(&self, x: f32) -> f32 { self.a.fma_c(x as f64, self.b as f64).fma_c(x as f64, self.c as f64) as f32 }
+    pub fn y(&self, x: f32) -> f32 {
+        self.a
+            .fma_c(x as f64, self.b as f64)
+            .fma_c(x as f64, self.c as f64) as f32
+    }
     /// `QUAD_COEFFS::move`: `c - b * p` in float (fmsub), then `+ a*p*p` (fmadd) and `+ q` in double;
     /// `b - 2*a*p` fmadd (per disassembly).
     pub fn move_by(&mut self, v: ICoord) {
@@ -1036,7 +1320,12 @@ pub struct QSpline {
 }
 
 impl Default for QSpline {
-    fn default() -> QSpline { QSpline { xcoords: vec![0], quads: vec![] } }
+    fn default() -> QSpline {
+        QSpline {
+            xcoords: vec![0],
+            quads: vec![],
+        }
+    }
 }
 
 /// QLSQ (quadratic least squares); `long double` is double on arm64 macOS.
@@ -1069,7 +1358,11 @@ impl Qlsq {
         let n = self.n as f64;
         let x_variance = self.sigxx * n - self.sigx * self.sigx;
         if x_variance < K_MIN_VARIANCE * n * n || degree < 1 || self.n < 2 {
-            let c = if self.n >= 1 && degree >= 0 { self.sigy / n } else { 0.0 };
+            let c = if self.n >= 1 && degree >= 0 {
+                self.sigy / n
+            } else {
+                0.0
+            };
             return (0.0, 0.0, c);
         }
         let mut top96 = 0.0;
@@ -1099,10 +1392,23 @@ impl Qlsq {
 impl QSpline {
     /// `QSPLINE(count, xstarts, coeffs)`
     pub fn from_coeffs(xstarts: &[i32], coeffs: &[(f64, f64, f64)]) -> QSpline {
-        QSpline { xcoords: xstarts[..=coeffs.len()].to_vec(), quads: coeffs.iter().map(|&(a, b, c)| Quad::new(a, b as f32, c as f32)).collect() }
+        QSpline {
+            xcoords: xstarts[..=coeffs.len()].to_vec(),
+            quads: coeffs
+                .iter()
+                .map(|&(a, b, c)| Quad::new(a, b as f32, c as f32))
+                .collect(),
+        }
     }
     /// Point-fitting constructor.
-    pub fn fit(xstarts: &[i32], segcount: usize, xpts: &[i32], ypts: &[i32], pointcount: usize, degree: i32) -> QSpline {
+    pub fn fit(
+        xstarts: &[i32],
+        segcount: usize,
+        xpts: &[i32],
+        ypts: &[i32],
+        pointcount: usize,
+        degree: i32,
+    ) -> QSpline {
         let xcoords = xstarts[..=segcount].to_vec();
         let mut ptcounts = vec![0usize; segcount + 1];
         let mut segment = 0usize;
@@ -1122,7 +1428,9 @@ impl QSpline {
             let mut q = Qlsq::default();
             let mut pi = ptcounts[seg];
             if pi > 0 && xpts[pi] != xpts[pi - 1] && xpts[pi] != xstarts[seg] {
-                let y = ypts[pi - 1] + (ypts[pi] - ypts[pi - 1]) * (xstarts[seg] - xpts[pi - 1]) / (xpts[pi] - xpts[pi - 1]);
+                let y = ypts[pi - 1]
+                    + (ypts[pi] - ypts[pi - 1]) * (xstarts[seg] - xpts[pi - 1])
+                        / (xpts[pi] - xpts[pi - 1]);
                 q.add(xstarts[seg] as f64, y as f64);
             }
             while pi < ptcounts[seg + 1] {
@@ -1130,7 +1438,9 @@ impl QSpline {
                 pi += 1;
             }
             if pi > 0 && pi < pointcount && xpts[pi] != xstarts[seg + 1] {
-                let y = ypts[pi - 1] + (ypts[pi] - ypts[pi - 1]) * (xstarts[seg + 1] - xpts[pi - 1]) / (xpts[pi] - xpts[pi - 1]);
+                let y = ypts[pi - 1]
+                    + (ypts[pi] - ypts[pi - 1]) * (xstarts[seg + 1] - xpts[pi - 1])
+                        / (xpts[pi] - xpts[pi - 1]);
                 q.add(xstarts[seg + 1] as f64, y as f64);
             }
             let (a, b, c) = q.fit(degree);
@@ -1139,7 +1449,9 @@ impl QSpline {
         QSpline { xcoords, quads }
     }
 
-    pub fn segments(&self) -> usize { self.quads.len() }
+    pub fn segments(&self) -> usize {
+        self.quads.len()
+    }
 
     pub fn spline_index(&self, x: f64) -> usize {
         let (mut bottom, mut top) = (0usize, self.segments());
@@ -1154,7 +1466,9 @@ impl QSpline {
         bottom
     }
 
-    pub fn y(&self, x: f64) -> f64 { self.quads[self.spline_index(x)].y(x as f32) as f64 }
+    pub fn y(&self, x: f64) -> f64 {
+        self.quads[self.spline_index(x)].y(x as f32) as f64
+    }
 
     pub fn step(&self, x1: f64, x2: f64) -> f64 {
         let mut i1 = self.spline_index(x1);
@@ -1235,8 +1549,21 @@ mod tests {
     #[test]
     fn detlinefit_tesseract_example() {
         let pts = [
-            (17, 6, 8), (44, 16, 12), (76, 16, 14), (109, 16, 14), (164, 17, 11), (199, 17, 14), (228, 17, 3), (228, 40, 3),
-            (259, 29, 15), (295, 16, 13), (356, 17, 18), (395, 29, 15), (432, 16, 13), (468, 17, 14), (504, 17, 11),
+            (17, 6, 8),
+            (44, 16, 12),
+            (76, 16, 14),
+            (109, 16, 14),
+            (164, 17, 11),
+            (199, 17, 14),
+            (228, 17, 3),
+            (228, 40, 3),
+            (259, 29, 15),
+            (295, 16, 13),
+            (356, 17, 18),
+            (395, 29, 15),
+            (432, 16, 13),
+            (468, 17, 14),
+            (504, 17, 11),
         ];
         let mut f = DetLineFit::default();
         for &(x, y, hw) in &pts {
@@ -1253,7 +1580,9 @@ mod tests {
         for len in [1i32, 2, 7, 40, 200] {
             let mut st = Stats::new(3, 3 + len);
             for v in 3..=3 + len {
-                seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                seed = seed
+                    .wrapping_mul(6364136223846793005)
+                    .wrapping_add(1442695040888963407);
                 // create flats: small value range
                 st.add(v, ((seed >> 61) % 4) as i32);
             }

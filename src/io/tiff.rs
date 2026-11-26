@@ -40,10 +40,10 @@
 //!   channel, signed/floating-point samples, 16 bit at 2 spp.
 //! - Unsupported (Leptonica reads them): PixarLog/NeXT/ThunderScan/SGILog compressions.
 //! - The `Orientation` tag is applied with Leptonica's conversion tables.
-use crate::act::ContractFma;
 use super::ccitt;
 use super::jpeg;
-use super::{err, unsupported, Image, ImageFormat, TiffCompression};
+use super::{Image, ImageFormat, TiffCompression, err, unsupported};
+use crate::act::ContractFma;
 use crate::error::Result;
 use std::collections::HashMap;
 
@@ -67,7 +67,9 @@ struct Tags {
 
 impl std::ops::Deref for Tags {
     type Target = HashMap<u16, Entry>;
-    fn deref(&self) -> &HashMap<u16, Entry> { &self.map }
+    fn deref(&self) -> &HashMap<u16, Entry> {
+        &self.map
+    }
 }
 
 struct Tiff<'a> {
@@ -94,18 +96,36 @@ impl<'a> Tiff<'a> {
     }
     fn u16(&self, o: usize) -> Option<u16> {
         let b = self.bytes::<2>(o)?;
-        Some(if self.le { u16::from_le_bytes(b) } else { u16::from_be_bytes(b) })
+        Some(if self.le {
+            u16::from_le_bytes(b)
+        } else {
+            u16::from_be_bytes(b)
+        })
     }
     fn u32(&self, o: usize) -> Option<u32> {
         let b = self.bytes::<4>(o)?;
-        Some(if self.le { u32::from_le_bytes(b) } else { u32::from_be_bytes(b) })
+        Some(if self.le {
+            u32::from_le_bytes(b)
+        } else {
+            u32::from_be_bytes(b)
+        })
     }
     fn u64(&self, o: usize) -> Option<u64> {
         let b = self.bytes::<8>(o)?;
-        Some(if self.le { u64::from_le_bytes(b) } else { u64::from_be_bytes(b) })
+        Some(if self.le {
+            u64::from_le_bytes(b)
+        } else {
+            u64::from_be_bytes(b)
+        })
     }
     /// offset field (classic: 4, BigTIFF: 8 bytes)
-    fn offset(&self, o: usize) -> Option<u64> { if self.big { self.u64(o) } else { self.u32(o).map(u64::from) } }
+    fn offset(&self, o: usize) -> Option<u64> {
+        if self.big {
+            self.u64(o)
+        } else {
+            self.u32(o).map(u64::from)
+        }
+    }
     fn open(d: &'a [u8]) -> Option<(Tiff<'a>, u64)> {
         if d.len() < 8 {
             return None;
@@ -130,7 +150,13 @@ impl<'a> Tiff<'a> {
             _ => None,
         }
     }
-    fn clone_with(&self, big: bool) -> Tiff<'a> { Tiff { d: self.d, le: self.le, big } }
+    fn clone_with(&self, big: bool) -> Tiff<'a> {
+        Tiff {
+            d: self.d,
+            le: self.le,
+            big,
+        }
+    }
     /// Reads the IFD: (tags, next IFD offset). libtiff `TIFFFetchDirectory` checks.
     fn ifd(&self, off: u64) -> Option<(Tags, u64)> {
         let off = usize::try_from(off).ok()?;
@@ -153,10 +179,18 @@ impl<'a> Tiff<'a> {
             let e = first + esz * i;
             let tag = self.u16(e)?;
             let typ = self.u16(e + 2)?;
-            let (count, vfield) = if self.big { (self.u64(e + 4)?, e + 12) } else { (self.u32(e + 4)? as u64, e + 8) };
+            let (count, vfield) = if self.big {
+                (self.u64(e + 4)?, e + 12)
+            } else {
+                (self.u32(e + 4)? as u64, e + 8)
+            };
             raw.push((typ, count));
-            let Ok(count) = usize::try_from(count) else { continue };
-            let Some(sz) = type_size(typ).checked_mul(count) else { continue };
+            let Ok(count) = usize::try_from(count) else {
+                continue;
+            };
+            let Some(sz) = type_size(typ).checked_mul(count) else {
+                continue;
+            };
             let voff = if sz <= inline {
                 vfield
             } else {
@@ -168,7 +202,11 @@ impl<'a> Tiff<'a> {
             if sz > 0 && voff.checked_add(sz).is_none_or(|end| end > self.d.len()) {
                 continue; // libtiff: a corrupt tag is ignored
             }
-            m.entry(tag).or_insert(Entry { typ, count, off: voff });
+            m.entry(tag).or_insert(Entry {
+                typ,
+                count,
+                off: voff,
+            });
         }
         let next = self.offset(end).unwrap_or(0);
         Some((Tags { map: m, raw }, next))
@@ -190,14 +228,20 @@ impl<'a> Tiff<'a> {
         let v = self.vals(m.get(&tag)?);
         if v.is_empty() { None } else { Some(v) }
     }
-    fn get1(&self, m: &Tags, tag: u16) -> Option<u64> { self.get(m, tag).map(|v| v[0]) }
+    fn get1(&self, m: &Tags, tag: u16) -> Option<u64> {
+        self.get(m, tag).map(|v| v[0])
+    }
     /// RATIONAL -> float (libtiff `TIFFReadDirEntryFloat`, single value: double division)
     fn rational(&self, m: &Tags, tag: u16) -> Option<f32> {
         let e = m.get(&tag)?;
         match e.typ {
             5 => {
                 let (n, d) = (self.u32(e.off)?, self.u32(e.off + 4)?);
-                Some(if n == 0 || d == 0 { 0.0 } else { (n as f64 / d as f64) as f32 })
+                Some(if n == 0 || d == 0 {
+                    0.0
+                } else {
+                    (n as f64 / d as f64) as f32
+                })
             }
             3 | 4 => self.vals(e).first().map(|&v| v as f32),
             11 => self.u32(e.off).map(f32::from_bits),
@@ -224,7 +268,10 @@ impl<'a> Tiff<'a> {
                     Some(if b == 0 { 0.0 } else { a as f32 / b as f32 })
                 }
                 10 => {
-                    let (a, b) = (self.u32(e.off + 8 * i)? as i32, self.u32(e.off + 8 * i + 4)? as i32);
+                    let (a, b) = (
+                        self.u32(e.off + 8 * i)? as i32,
+                        self.u32(e.off + 8 * i + 4)? as i32,
+                    );
                     Some(if b == 0 { 0.0 } else { a as f32 / b as f32 })
                 }
                 11 => self.u32(e.off + 4 * i).map(f32::from_bits),
@@ -250,8 +297,12 @@ fn comp_kind(c: u64) -> TiffCompression {
 
 /// `findTiffCompression`: compression of the first directory.
 pub(super) fn first_compression(d: &[u8]) -> TiffCompression {
-    let Some((t, first)) = Tiff::open(d) else { return TiffCompression::None };
-    let Some((m, _)) = t.ifd(first) else { return TiffCompression::None };
+    let Some((t, first)) = Tiff::open(d) else {
+        return TiffCompression::None;
+    };
+    let Some((m, _)) = t.ifd(first) else {
+        return TiffCompression::None;
+    };
     comp_kind(t.get1(&m, 259).unwrap_or(1))
 }
 
@@ -285,8 +336,18 @@ pub(super) struct Pages<'a> {
 impl<'a> Pages<'a> {
     pub(super) fn new(d: &'a [u8]) -> Pages<'a> {
         match Tiff::open(d) {
-            Some((t, off)) => Pages { t: Some(t), off, seen: Default::default(), stop: None },
-            None => Pages { t: None, off: 0, seen: Default::default(), stop: err::<()>("tiff", "invalid TIFF header").err() },
+            Some((t, off)) => Pages {
+                t: Some(t),
+                off,
+                seen: Default::default(),
+                stop: None,
+            },
+            None => Pages {
+                t: None,
+                off: 0,
+                seen: Default::default(),
+                stop: err::<()>("tiff", "invalid TIFF header").err(),
+            },
         }
     }
 }
@@ -330,7 +391,9 @@ pub(super) fn opens(d: &[u8]) -> bool {
 /// Number of directories along the chain (without decoding any page; an upper bound of the pages
 /// [`Pages`] yields).
 pub(super) fn directory_count(d: &[u8]) -> usize {
-    let Some((t, mut off)) = Tiff::open(d) else { return 0 };
+    let Some((t, mut off)) = Tiff::open(d) else {
+        return 0;
+    };
     let mut seen = std::collections::HashSet::new();
     let mut n = 0;
     while off != 0 && seen.insert(off) {
@@ -390,7 +453,14 @@ impl<'a> Strips<'a, '_> {
     /// Reads strip `s` into `out` (all of it is requested: `TIFFReadEncodedStrip`, or the rows of the strip for
     /// `TIFFReadScanline` — the decoders give the same result either way, except PackBits whose runs end at each
     /// call of `unit` bytes). On success the predictor (rows of `pred_row` bytes, `pred_stride` samples) is undone.
-    fn read(&mut self, s: usize, out: &mut [u8], unit: usize, pred_row: usize, pred_stride: usize) -> std::result::Result<(), StripErr> {
+    fn read(
+        &mut self,
+        s: usize,
+        out: &mut [u8],
+        unit: usize,
+        pred_row: usize,
+        pred_stride: usize,
+    ) -> std::result::Result<(), StripErr> {
         let (src, _) = self.fetch(s)?;
         let src = if self.fill_rev {
             self.rev.clear();
@@ -411,8 +481,14 @@ impl<'a> Strips<'a, '_> {
                 }
             }
             5 => {
-                let compat = *self.lzw_compat.get_or_insert_with(|| super::lzw::is_compat(src));
-                if compat { super::lzw::decode_compat(src, out).is_ok() } else { super::lzw::decode(src, out).is_ok() }
+                let compat = *self
+                    .lzw_compat
+                    .get_or_insert_with(|| super::lzw::is_compat(src));
+                if compat {
+                    super::lzw::decode_compat(src, out).is_ok()
+                } else {
+                    super::lzw::decode(src, out).is_ok()
+                }
             }
             8 | 32946 => inflate(src, out),
             50000 => fill_or_zero(zstd(src, out.len()), out),
@@ -522,7 +598,7 @@ fn packbits(src: &[u8], out: &mut [u8], unit: usize) -> bool {
 /// TIFF Deflate strip (libtiff `ZIPDecode` over zlib 1.2.12, see `io::inflate`): `false` if zlib reports an error
 /// or the stream cannot fill `out`; the output then holds the decoded prefix and zeros.
 fn inflate(src: &[u8], out: &mut [u8]) -> bool {
-    use super::inflate::{inflate_zlib, Status};
+    use super::inflate::{Status, inflate_zlib};
     let (st, n) = inflate_zlib(src, out);
     let ok = st != Status::DataError && n == out.len();
     if !ok {
@@ -534,7 +610,9 @@ fn inflate(src: &[u8], out: &mut [u8]) -> bool {
 /// ZSTD strip (libtiff `ZSTDDecode`): it stops once the output is full (later corruption is irrelevant); an error if the data runs out.
 fn zstd(src: &[u8], need: usize) -> Result<Vec<u8>> {
     use std::io::Read;
-    let Ok(dec) = ruzstd::decoding::StreamingDecoder::new(src) else { return err("tiff zstd", "invalid frame") };
+    let Ok(dec) = ruzstd::decoding::StreamingDecoder::new(src) else {
+        return err("tiff zstd", "invalid frame");
+    };
     let mut out = Vec::with_capacity(need.min(1 << 20));
     // `take`: against fake large sizes it grows only as much as is actually produced
     match dec.take(need as u64).read_to_end(&mut out) {
@@ -559,7 +637,9 @@ fn lzma(src: &[u8], need: usize) -> Result<Vec<u8>> {
         return err("tiff lzma", "insufficient data"); // no block (index only)
     }
     let hsize = (hdr[0] as usize + 1) * 4;
-    let Some(h) = hdr.get(..hsize) else { return bad() };
+    let Some(h) = hdr.get(..hsize) else {
+        return bad();
+    };
     let vli = |p: &mut usize| -> Option<u64> {
         let mut v = 0u64;
         for i in 0..9 {
@@ -583,11 +663,15 @@ fn lzma(src: &[u8], need: usize) -> Result<Vec<u8>> {
     let mut delta = None;
     let nf = (flags & 3) as usize + 1;
     for k in 0..nf {
-        let (Some(id), Some(psz)) = (vli(&mut p), vli(&mut p)) else { return bad() };
-        let Some(props) = h.get(p..p.saturating_add(psz as usize)) else { return bad() };
+        let (Some(id), Some(psz)) = (vli(&mut p), vli(&mut p)) else {
+            return bad();
+        };
+        let Some(props) = h.get(p..p.saturating_add(psz as usize)) else {
+            return bad();
+        };
         p += psz as usize;
         match (id, k + 1 == nf) {
-            (0x21, true) => {}                                     // LZMA2 (sonda)
+            (0x21, true) => {}                                                // LZMA2 (sonda)
             (0x03, false) if psz == 1 => delta = Some(props[0] as usize + 1), // Delta
             _ => return unsupported("tiff lzma", format!("filter {id:#x}")),
         }
@@ -604,7 +688,9 @@ fn lzma(src: &[u8], need: usize) -> Result<Vec<u8>> {
             self.0.extend_from_slice(&b[..k]);
             Ok(k)
         }
-        fn flush(&mut self) -> std::io::Result<()> { Ok(()) }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
     }
     let mut sink = Sink(Vec::with_capacity(need.min(1 << 20)), need);
     let _ = lzma_rs::lzma2_decompress(&mut &hdr[hsize..], &mut sink);
@@ -648,7 +734,13 @@ fn hor_acc(data: &mut [u8], rowsize: usize, stride: usize, bps: u32, le: bool) -
             if !wc.is_multiple_of(stride) {
                 return err("tiff", "predictor: stride mismatch");
             }
-            let rd = |r: &[u8], i: usize| if le { u16::from_le_bytes([r[2 * i], r[2 * i + 1]]) } else { u16::from_be_bytes([r[2 * i], r[2 * i + 1]]) };
+            let rd = |r: &[u8], i: usize| {
+                if le {
+                    u16::from_le_bytes([r[2 * i], r[2 * i + 1]])
+                } else {
+                    u16::from_be_bytes([r[2 * i], r[2 * i + 1]])
+                }
+            };
             for i in stride..wc {
                 let v = rd(row, i).wrapping_add(rd(row, i - stride));
                 let b = if le { v.to_le_bytes() } else { v.to_be_bytes() };
@@ -663,7 +755,9 @@ fn hor_acc(data: &mut [u8], rowsize: usize, stride: usize, bps: u32, le: bool) -
 /// `horAcc8` with a constant stride: `S` independent channel chains (the previous value per channel is in a register), no
 /// bound checks; the result is identical to the `row[i] += row[i - S]` loop. `row.len()` is a multiple of S.
 fn hor_acc8<const S: usize>(row: &mut [u8]) {
-    let Some((first, rest)) = row.split_first_chunk_mut::<S>() else { return };
+    let Some((first, rest)) = row.split_first_chunk_mut::<S>() else {
+        return;
+    };
     let mut prev = *first;
     for px in rest.chunks_exact_mut(S) {
         for k in 0..S {
@@ -674,7 +768,9 @@ fn hor_acc8<const S: usize>(row: &mut [u8]) {
 }
 
 /// libtiff `TIFF_FLOAT_EQ`: `!(fabsf(x - y) > 0)` (NaN counts as equal)
-fn float_eq(x: f32, y: f32) -> bool { (x - y).abs().partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater) }
+fn float_eq(x: f32, y: f32) -> bool {
+    (x - y).abs().partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater)
+}
 
 /// libtiff `TIFFYCbCrToRGB` tables (`TIFFYCbCrToRGBInit`).
 struct YccTab {
@@ -691,8 +787,24 @@ impl YccTab {
         const ONE_HALF: i32 = 1 << (SHIFT - 1);
         let fix = |x: f32| (x as f64 * (1i64 << SHIFT) as f64 + 0.5) as i32;
         // the `!((f) >= (min))` form maps NaN to the minimum
-        let clamp = |f: f32, lo: f32, hi: f32| if f.partial_cmp(&lo).is_none_or(|o| o.is_lt()) { lo } else if f > hi { hi } else { f };
-        let clampw = |v: f32, lo: f32, hi: f32| if v < lo { lo } else if v > hi { hi } else { v };
+        let clamp = |f: f32, lo: f32, hi: f32| {
+            if f.partial_cmp(&lo).is_none_or(|o| o.is_lt()) {
+                lo
+            } else if f > hi {
+                hi
+            } else {
+                f
+            }
+        };
+        let clampw = |v: f32, lo: f32, hi: f32| {
+            if v < lo {
+                lo
+            } else if v > hi {
+                hi
+            } else {
+                v
+            }
+        };
         let code2v = |c: i32, rb: f32, rw: f32, cr: i32| {
             let den = if float_eq(rw, rb) { 1.0f32 } else { rw - rb };
             (c.wrapping_sub(rb as i32) as f32 * cr as f32) / den
@@ -706,16 +818,34 @@ impl YccTab {
         let d3 = fix(clamp(f3, 0.0, 2.0));
         let f4 = lb * f3 / lg;
         let d4 = -fix(clamp(f4, 0.0, 2.0));
-        let mut t = YccTab { cr_r: [0; 256], cb_b: [0; 256], cr_g: [0; 256], cb_g: [0; 256], y: [0; 256] };
+        let mut t = YccTab {
+            cr_r: [0; 256],
+            cb_b: [0; 256],
+            cr_g: [0; 256],
+            cb_g: [0; 256],
+            y: [0; 256],
+        };
         for i in 0..256usize {
             let x = i as i32 - 128;
-            let cr = clampw(code2v(x, rbw[4] - 128.0, rbw[5] - 128.0, 127), -128.0 * 32.0, 128.0 * 32.0) as i32;
-            let cb = clampw(code2v(x, rbw[2] - 128.0, rbw[3] - 128.0, 127), -128.0 * 32.0, 128.0 * 32.0) as i32;
+            let cr = clampw(
+                code2v(x, rbw[4] - 128.0, rbw[5] - 128.0, 127),
+                -128.0 * 32.0,
+                128.0 * 32.0,
+            ) as i32;
+            let cb = clampw(
+                code2v(x, rbw[2] - 128.0, rbw[3] - 128.0, 127),
+                -128.0 * 32.0,
+                128.0 * 32.0,
+            ) as i32;
             t.cr_r[i] = (d1.wrapping_mul(cr).wrapping_add(ONE_HALF)) >> SHIFT;
             t.cb_b[i] = (d3.wrapping_mul(cb).wrapping_add(ONE_HALF)) >> SHIFT;
             t.cr_g[i] = d2.wrapping_mul(cr);
             t.cb_g[i] = d4.wrapping_mul(cb).wrapping_add(ONE_HALF);
-            t.y[i] = clampw(code2v(x + 128, rbw[0], rbw[1], 255), -128.0 * 32.0, 128.0 * 32.0) as i32;
+            t.y[i] = clampw(
+                code2v(x + 128, rbw[0], rbw[1], 255),
+                -128.0 * 32.0,
+                128.0 * 32.0,
+            ) as i32;
         }
         t
     }
@@ -742,7 +872,11 @@ struct LabTab {
 }
 
 const LAB_RANGE: usize = 1500;
-const SRGB_MAT: [[f32; 3]; 3] = [[3.2410, -1.5374, -0.4986], [-0.9692, 1.8760, 0.0416], [0.0556, -0.2040, 1.0570]];
+const SRGB_MAT: [[f32; 3]; 3] = [
+    [3.2410, -1.5374, -0.4986],
+    [-0.9692, 1.8760, 0.0416],
+    [0.0556, -0.2040, 1.0570],
+];
 
 impl LabTab {
     fn new(wp: &[f32]) -> Option<LabTab> {
@@ -753,8 +887,16 @@ impl LabTab {
         let x0 = wp[0] / wp[1] * y0;
         let z0 = (1.0 - wp[0] - wp[1]) / wp[1] * y0;
         let gamma = 1.0 / 2.4f32 as f64;
-        let tab = (0..=LAB_RANGE).map(|i| 255.0f32 * ((i as f64 / LAB_RANGE as f64).powf(gamma) as f32)).collect();
-        Some(LabTab { x0, y0, z0, step: (100.0f32 - 1.0) / LAB_RANGE as f32, tab })
+        let tab = (0..=LAB_RANGE)
+            .map(|i| 255.0f32 * ((i as f64 / LAB_RANGE as f64).powf(gamma) as f32))
+            .collect();
+        Some(LabTab {
+            x0,
+            y0,
+            z0,
+            step: (100.0f32 - 1.0) / LAB_RANGE as f32,
+            tab,
+        })
     }
     /// `TIFFCIELab16ToXYZ` + `TIFFXYZToRGB`
     fn rgb(&self, l: u32, a: i32, b: i32) -> (u32, u32, u32) {
@@ -768,9 +910,17 @@ impl LabTab {
             y = self.y0 * cby * cby * cby;
         }
         let tmp = a as f32 / 256.0 / 500.0 + cby;
-        let x = if tmp < 0.2069 { self.x0 * (tmp - 0.13793) / 7.787 } else { self.x0 * tmp * tmp * tmp };
+        let x = if tmp < 0.2069 {
+            self.x0 * (tmp - 0.13793) / 7.787
+        } else {
+            self.x0 * tmp * tmp * tmp
+        };
         let tmp = cby - b as f32 / 256.0 / 200.0;
-        let z = if tmp < 0.2069 { self.z0 * (tmp - 0.13793) / 7.787 } else { self.z0 * tmp * tmp * tmp };
+        let z = if tmp < 0.2069 {
+            self.z0 * (tmp - 0.13793) / 7.787
+        } else {
+            self.z0 * tmp * tmp * tmp
+        };
         let m = &SRGB_MAT;
         // clang: (m0*X + m1*Y) + m2*Z -> fma(m2, Z, fma(m0, X, m1*Y))
         let lum = |r: usize| m[r][2].fma_c(z, m[r][0].fma_c(x, m[r][1] * y));
@@ -779,7 +929,11 @@ impl LabTab {
             let v = if v < 100.0 { v } else { 100.0 }; // d_YC = 100
             let i = (((v - 1.0) / self.step) as usize).min(LAB_RANGE);
             let t = self.tab[i];
-            let r = if t > 0.0 { (t + 0.5) as u32 } else { (t - 0.5) as u32 };
+            let r = if t > 0.0 {
+                (t + 0.5) as u32
+            } else {
+                (t - 0.5) as u32
+            };
             r.min(255)
         };
         (conv(lum(0)), conv(lum(1)), conv(lum(2)))
@@ -788,11 +942,19 @@ impl LabTab {
 
 /// Type of the `TIFFRGBAImage` put routine (spp=3/4).
 enum Rgba {
-    Rgb { alpha: u8 },
+    Rgb {
+        alpha: u8,
+    },
     Cmyk,
-    Gray { white: bool },
+    Gray {
+        white: bool,
+    },
     Pal(Vec<[u8; 3]>),
-    Ycc { hs: usize, vs: usize, tab: Box<YccTab> },
+    Ycc {
+        hs: usize,
+        vs: usize,
+        tab: Box<YccTab>,
+    },
     Lab(LabTab),
 }
 
@@ -800,7 +962,12 @@ enum Rgba {
 pub(super) const LEPT: &str = "pixReadFromTiffStream: ";
 
 /// `TIFFReadScanline` failed: Leptonica gives up the page with "spp = N, read fail at line N".
-fn read_fail<T>(spp: usize, line: usize) -> Result<T> { err("tiff", format!("{LEPT}spp = {spp}, read fail at line {line}")) }
+fn read_fail<T>(spp: usize, line: usize) -> Result<T> {
+    err(
+        "tiff",
+        format!("{LEPT}spp = {spp}, read fail at line {line}"),
+    )
+}
 
 /// Geometry needed for the strip arrays.
 struct StripGeom {
@@ -822,13 +989,27 @@ struct StripGeom {
 /// differ), and a single uncompressed strip is chopped into ~8 KB strips (`ChopUpSingleUncompressedStrip`, which
 /// changes RowsPerStrip: returned as the third value).
 fn strip_arrays(t: &Tiff, m: &Tags, g: StripGeom) -> Result<(Vec<u64>, Vec<u64>, Option<usize>)> {
-    let StripGeom { h, rps, spp, planar, comp, tiffbpl, ycc_rowsize } = g;
+    let StripGeom {
+        h,
+        rps,
+        spp,
+        planar,
+        comp,
+        tiffbpl,
+        ycc_rowsize,
+    } = g;
     let stripsperimage = h.div_ceil(rps);
-    let nstrips = if planar == 2 { stripsperimage * spp } else { stripsperimage };
+    let nstrips = if planar == 2 {
+        stripsperimage * spp
+    } else {
+        stripsperimage
+    };
     let filesize = t.d.len() as u64;
     // TIFFFetchStripThing
     let fetch = |tag: u16| -> Result<Option<Vec<u64>>> {
-        let Some(e) = m.get(&tag) else { return Ok(None) };
+        let Some(e) = m.get(&tag) else {
+            return Ok(None);
+        };
         let mut v = t.vals(e);
         if v.len() < nstrips {
             if nstrips > 1_000_000 {
@@ -838,18 +1019,32 @@ fn strip_arrays(t: &Tiff, m: &Tags, g: StripGeom) -> Result<(Vec<u64>, Vec<u64>,
         }
         Ok(Some(v))
     };
-    let Some(offs) = fetch(273)? else { return err("tiff", "missing StripOffsets") };
+    let Some(offs) = fetch(273)? else {
+        return err("tiff", "missing StripOffsets");
+    };
     let estimate = |offs: &[u64]| -> Result<Vec<u64>> {
         if comp != 1 {
-            let mut space: u64 = if t.big { 16 + 8 + m.raw.len() as u64 * 20 + 8 } else { 8 + 2 + m.raw.len() as u64 * 12 + 4 };
+            let mut space: u64 = if t.big {
+                16 + 8 + m.raw.len() as u64 * 20 + 8
+            } else {
+                8 + 2 + m.raw.len() as u64 * 12 + 4
+            };
             for &(typ, count) in &m.raw {
                 let width = type_size(typ) as u64;
                 if width == 0 {
                     return err("tiff", "unknown tag type");
                 }
-                let Some(sz) = count.checked_mul(width) else { return err("tiff", "tag size overflow") };
-                let sz = if sz <= if t.big { 8 } else { 4 } { 0 } else { sz };
-                space = space.checked_add(sz).map_or_else(|| err("tiff", "tag size overflow"), Ok)?;
+                let Some(sz) = count.checked_mul(width) else {
+                    return err("tiff", "tag size overflow");
+                };
+                let sz = if sz <= if t.big { 8 } else { 4 } {
+                    0
+                } else {
+                    sz
+                };
+                space = space
+                    .checked_add(sz)
+                    .map_or_else(|| err("tiff", "tag size overflow"), Ok)?;
             }
             let mut space = filesize.saturating_sub(space);
             if planar == 2 {
@@ -857,7 +1052,9 @@ fn strip_arrays(t: &Tiff, m: &Tags, g: StripGeom) -> Result<(Vec<u64>, Vec<u64>,
             }
             let mut c = vec![space; nstrips];
             let last = nstrips - 1;
-            let Some(end) = offs[last].checked_add(c[last]) else { return err("tiff", "strip offset overflow") };
+            let Some(end) = offs[last].checked_add(c[last]) else {
+                return err("tiff", "strip offset overflow");
+            };
             if end > filesize {
                 c[last] = filesize.saturating_sub(offs[last]);
             }
@@ -891,7 +1088,13 @@ fn strip_arrays(t: &Tiff, m: &Tags, g: StripGeom) -> Result<(Vec<u64>, Vec<u64>,
             };
             if nstrips == 1 && looks_bad() {
                 estimate(&offs)?
-            } else if planar != 2 && nstrips > 2 && comp == 1 && c[0] != c[1] && c[0] != 0 && c[1] != 0 {
+            } else if planar != 2
+                && nstrips > 2
+                && comp == 1
+                && c[0] != c[1]
+                && c[0] != 0
+                && c[1] != 0
+            {
                 estimate(&offs)?
             } else {
                 estimated = false;
@@ -924,12 +1127,16 @@ fn strip_arrays(t: &Tiff, m: &Tags, g: StripGeom) -> Result<(Vec<u64>, Vec<u64>,
         if newrps > 0 && newrps < td_rps {
             let n = (h as u64).div_ceil(newrps);
             let offset = offs[0];
-            let big_ok = !(n > 1_000_000 && (offset >= filesize || stripbytes > (filesize - offset) / (n - 1)));
+            let big_ok = !(n > 1_000_000
+                && (offset >= filesize || stripbytes > (filesize - offset) / (n - 1)));
             if big_ok && let Some(end) = offs[0].checked_add(counts[0]) {
                 let mut bytecount = end - offset;
                 let mut offset = offset;
                 let mut sb = stripbytes;
-                let (mut no, mut nc) = (Vec::with_capacity(n as usize), Vec::with_capacity(n as usize));
+                let (mut no, mut nc) = (
+                    Vec::with_capacity(n as usize),
+                    Vec::with_capacity(n as usize),
+                );
                 for _ in 0..n {
                     sb = sb.min(bytecount);
                     nc.push(sb);
@@ -968,7 +1175,10 @@ fn page(t: &Tiff, m: &Tags) -> Result<Image> {
             if v.len() as u64 > spp {
                 return err("tiff", "invalid ExtraSamples");
             }
-            let v: Vec<u64> = v.into_iter().map(|x| if x == 999 { 2 } else { x }).collect();
+            let v: Vec<u64> = v
+                .into_iter()
+                .map(|x| if x == 999 { 2 } else { x })
+                .collect();
             if v.iter().any(|&x| x > 2) {
                 return err("tiff", "invalid ExtraSamples");
             }
@@ -987,7 +1197,10 @@ fn page(t: &Tiff, m: &Tags) -> Result<Image> {
     if max_cc > 0 && spp.saturating_sub(extras.len() as u64) > max_cc {
         extras.resize((spp - max_cc) as usize, 0);
     }
-    let cmap_raw = m.get(&320).map(|e| t.vals(e)).filter(|v| bps <= 16 && v.len() == 3 << bps);
+    let cmap_raw = m
+        .get(&320)
+        .map(|e| t.vals(e))
+        .filter(|v| bps <= 16 && v.len() == 3 << bps);
     let mut photometric = photo_tag;
     if photo_tag == Some(3) && cmap_raw.is_none() {
         // palette image without a palette
@@ -1003,7 +1216,10 @@ fn page(t: &Tiff, m: &Tags) -> Result<Image> {
         Some(e) if e.count == 2 => t.vals(e),
         _ => vec![2, 2],
     };
-    let (hs, vs) = (ss.first().copied().unwrap_or(2) as usize, ss.get(1).copied().unwrap_or(2) as usize);
+    let (hs, vs) = (
+        ss.first().copied().unwrap_or(2) as usize,
+        ss.get(1).copied().unwrap_or(2) as usize,
+    );
     let ycc_contig = photometric == Some(6) && planar == 1;
     if ycc_contig && (spp != 3 || ![1, 2, 4].contains(&hs) || ![1, 2, 4].contains(&vs)) {
         return err("tiff", "YCbCr: cannot compute strip size");
@@ -1014,7 +1230,10 @@ fn page(t: &Tiff, m: &Tags) -> Result<Image> {
         return unsupported("tiff", format!("sample format {sample_fmt} is not uint"));
     }
     if m.contains_key(&322) || m.contains_key(&323) {
-        return unsupported("tiff", "tiled TIFF not supported (Leptonica does not read it either)");
+        return unsupported(
+            "tiff",
+            "tiled TIFF not supported (Leptonica does not read it either)",
+        );
     }
     if comp == 6 {
         return unsupported("tiff", "old JPEG (OJPEG)");
@@ -1036,7 +1255,9 @@ fn page(t: &Tiff, m: &Tags) -> Result<Image> {
     }
     let (bps, spp) = (bps as u32, spp as usize);
     let d: u8 = if spp == 1 { bps as u8 } else { 32 };
-    let (Some(w), Some(h)) = (t.get1(m, 256), t.get1(m, 257)) else { return err("tiff", "missing size tag") };
+    let (Some(w), Some(h)) = (t.get1(m, 256), t.get1(m, 257)) else {
+        return err("tiff", "missing size tag");
+    };
     if w == 0 || h == 0 {
         return err("tiff", "zero size");
     }
@@ -1067,17 +1288,41 @@ fn page(t: &Tiff, m: &Tags) -> Result<Image> {
     }
     let fill_rev = t.get1(m, 266).unwrap_or(1) == 2;
     // the predictor only for LZW/Deflate/ZSTD/LZMA (TIFFPredictorInit)
-    let predictor = if matches!(comp, 5 | 8 | 32946 | 50000 | 34925) { t.get1(m, 317).unwrap_or(1) } else { 1 };
+    let predictor = if matches!(comp, 5 | 8 | 32946 | 50000 | 34925) {
+        t.get1(m, 317).unwrap_or(1)
+    } else {
+        1
+    };
     match predictor {
         1 => {}
         2 if bps == 8 || bps == 16 => {}
-        _ => return err("tiff", format!("predictor {predictor} not supported for this image")),
+        _ => {
+            return err(
+                "tiff",
+                format!("predictor {predictor} not supported for this image"),
+            );
+        }
     }
-    if !matches!(comp, 1 | 2 | 3 | 4 | 5 | 7 | 8 | 32771 | 32773 | 32946 | 34925 | 50000) {
+    if !matches!(
+        comp,
+        1 | 2 | 3 | 4 | 5 | 7 | 8 | 32771 | 32773 | 32946 | 34925 | 50000
+    ) {
         return unsupported("tiff", format!("compression {comp}"));
     }
     let mut rps = (t.get1(m, 278).unwrap_or(u32::MAX as u64) as usize).clamp(1, h);
-    let (offs, counts, chopped) = strip_arrays(t, m, StripGeom { h, rps, spp, planar, comp, tiffbpl, ycc_rowsize: ycc_contig.then_some((vs, ycc_rowsize)) })?;
+    let (offs, counts, chopped) = strip_arrays(
+        t,
+        m,
+        StripGeom {
+            h,
+            rps,
+            spp,
+            planar,
+            comp,
+            tiffbpl,
+            ycc_rowsize: ycc_contig.then_some((vs, ycc_rowsize)),
+        },
+    )?;
     if let Some(r) = chopped {
         rps = r;
     }
@@ -1086,22 +1331,50 @@ fn page(t: &Tiff, m: &Tags) -> Result<Image> {
     let jpeg_tables = m.get(&347).and_then(|e| t.d.get(e.off..e.off + e.count));
     let le = t.le;
     // TIFFStripSize (rows per strip limited to the image height; YCbCr: subsampling blocks)
-    let strip_size = if ycc_contig { rps.div_ceil(vs.max(1)) * ycc_rowsize } else { rps * tiffbpl };
-    let mut rd = Strips { d: t.d, offs: &offs, counts: &counts, comp, fill_rev, predictor, bps, le, strip_size, lzw_compat: None, rev: Vec::new() };
+    let strip_size = if ycc_contig {
+        rps.div_ceil(vs.max(1)) * ycc_rowsize
+    } else {
+        rps * tiffbpl
+    };
+    let mut rd = Strips {
+        d: t.d,
+        offs: &offs,
+        counts: &counts,
+        comp,
+        fill_rev,
+        predictor,
+        bps,
+        le,
+        strip_size,
+        lzw_compat: None,
+        rev: Vec::new(),
+    };
     let jpeg_strip = |s: usize, mode: jpeg::ColorMode| {
-        let src = t.d.get(offs[s] as usize..(offs[s] as usize).saturating_add(counts[s] as usize)).unwrap_or(&[]);
+        let src =
+            t.d.get(offs[s] as usize..(offs[s] as usize).saturating_add(counts[s] as usize))
+                .unwrap_or(&[]);
         jpeg::decode_raw(src, jpeg_tables, mode)
     };
     let mut img = Image::new(w, h, d);
     // Leptonica inverts MINISBLACK 1 bpp and MINISWHITE 8 bpp images without a palette after reading (pixInvert);
     // here it is done while unpacking the rows
     let invert = cmap_raw.is_none() && {
-        let ph = photometric.unwrap_or(if matches!(comp, 2 | 3 | 4 | 32771) { 0 } else { 1 });
+        let ph = photometric.unwrap_or(if matches!(comp, 2 | 3 | 4 | 32771) {
+            0
+        } else {
+            1
+        });
         (d == 1 && ph == 1) || (d == 8 && ph == 0)
     };
     let mut read_oriented = false;
     let rgba = |r: u32, g: u32, b: u32, a: u32| (r << 24) | (g << 16) | (b << 8) | a;
-    let u16at = |b: &[u8], i: usize| if le { u16::from_le_bytes([b[2 * i], b[2 * i + 1]]) } else { u16::from_be_bytes([b[2 * i], b[2 * i + 1]]) };
+    let u16at = |b: &[u8], i: usize| {
+        if le {
+            u16::from_le_bytes([b[2 * i], b[2 * i + 1]])
+        } else {
+            u16::from_be_bytes([b[2 * i], b[2 * i + 1]])
+        }
+    };
     if spp <= 2 {
         // TIFFReadScanline: for separate planes only the first plane is read (line = tiffbpl bytes). A row that cannot
         // be read fails the page.
@@ -1127,10 +1400,15 @@ fn page(t: &Tiff, m: &Tags) -> Result<Image> {
             for s in 0..nstrips {
                 let y0 = s * rps;
                 let rows = rps.min(h - y0);
-                let Ok((src, base)) = rd.fetch(s) else { return read_fail(spp, y0) };
+                let Ok((src, base)) = rd.fetch(s) else {
+                    return read_fail(spp, y0);
+                };
                 fax.start_strip(src, base);
                 let bpl = img.bpl();
-                for (k, row) in img.raster_mut()[y0 * bpl..(y0 + rows) * bpl].chunks_exact_mut(bpl).enumerate() {
+                for (k, row) in img.raster_mut()[y0 * bpl..(y0 + rows) * bpl]
+                    .chunks_exact_mut(bpl)
+                    .enumerate()
+                {
                     if !fax.row(row) {
                         return read_fail(spp, y0 + k);
                     }
@@ -1144,7 +1422,14 @@ fn page(t: &Tiff, m: &Tags) -> Result<Image> {
                 let n = rows * rowbytes;
                 let dj;
                 let data: &[u8] = if comp == 7 {
-                    dj = jpeg_strip(s, if spp == 1 { jpeg::ColorMode::Auto } else { jpeg::ColorMode::None })?;
+                    dj = jpeg_strip(
+                        s,
+                        if spp == 1 {
+                            jpeg::ColorMode::Auto
+                        } else {
+                            jpeg::ColorMode::None
+                        },
+                    )?;
                     if dj.w != w || dj.ncomp != spp || dj.h < rows {
                         return err("tiff jpeg", "strip size/components mismatch");
                     }
@@ -1159,7 +1444,16 @@ fn page(t: &Tiff, m: &Tags) -> Result<Image> {
                                 let (mut lo, mut hi) = (0, rows - 1);
                                 while lo < hi {
                                     let mid = (lo + hi) / 2;
-                                    if rd.read(s, &mut buf[..(mid + 1) * rowbytes], rowbytes, rowbytes, stride).is_err() {
+                                    if rd
+                                        .read(
+                                            s,
+                                            &mut buf[..(mid + 1) * rowbytes],
+                                            rowbytes,
+                                            rowbytes,
+                                            stride,
+                                        )
+                                        .is_err()
+                                    {
                                         hi = mid;
                                     } else {
                                         lo = mid + 1;
@@ -1173,7 +1467,10 @@ fn page(t: &Tiff, m: &Tags) -> Result<Image> {
                     &buf[..n]
                 };
                 if spp == 2 {
-                    for (row, out) in data.chunks_exact(rowbytes).zip(img.words_mut()[y0 * w..(y0 + rows) * w].chunks_exact_mut(w)) {
+                    for (row, out) in data
+                        .chunks_exact(rowbytes)
+                        .zip(img.words_mut()[y0 * w..(y0 + rows) * w].chunks_exact_mut(w))
+                    {
                         // gray + alpha (the rest of Leptonica's line buffer is zero)
                         let at = |i: usize| row.get(i).copied().unwrap_or(0) as u32;
                         for (x, o) in out.iter_mut().enumerate() {
@@ -1183,7 +1480,10 @@ fn page(t: &Tiff, m: &Tags) -> Result<Image> {
                     }
                 } else {
                     let bpl = img.bpl();
-                    for (row, out) in data.chunks_exact(rowbytes).zip(img.raster_mut()[y0 * bpl..(y0 + rows) * bpl].chunks_exact_mut(bpl)) {
+                    for (row, out) in data
+                        .chunks_exact(rowbytes)
+                        .zip(img.raster_mut()[y0 * bpl..(y0 + rows) * bpl].chunks_exact_mut(bpl))
+                    {
                         unpack_row(row, out, bps, le, invert);
                         clear_tail(out, w, bps);
                     }
@@ -1234,31 +1534,54 @@ fn page(t: &Tiff, m: &Tags) -> Result<Image> {
                 // checkcmap: a 16-bit palette is reduced to 8 bits, otherwise as is (& 0xff)
                 let wide = cm.iter().any(|&v| v >= 256);
                 let cv = |v: u64| (if wide { v >> 8 } else { v } & 0xff) as u8;
-                Rgba::Pal((0..256).map(|i| [cv(cm[i]), cv(cm[256 + i]), cv(cm[512 + i])]).collect())
+                Rgba::Pal(
+                    (0..256)
+                        .map(|i| [cv(cm[i]), cv(cm[256 + i]), cv(cm[512 + i])])
+                        .collect(),
+                )
             }
             6 => {
                 if bps != 8 {
                     return err("tiff", "YCbCr: only 8-bit");
                 }
-                let luma = t.floats(m, 529, 3).unwrap_or_else(|| vec![0.299, 0.587, 0.114]);
-                let rbw = t.floats(m, 532, 6).unwrap_or_else(|| vec![0.0, 255.0, 128.0, 255.0, 128.0, 255.0]);
+                let luma = t
+                    .floats(m, 529, 3)
+                    .unwrap_or_else(|| vec![0.299, 0.587, 0.114]);
+                let rbw = t
+                    .floats(m, 532, 6)
+                    .unwrap_or_else(|| vec![0.0, 255.0, 128.0, 255.0, 128.0, 255.0]);
                 if luma.iter().any(|v| v.is_nan()) || float_eq(luma[1], 0.0) {
                     return err("tiff", "invalid YCbCrCoefficients");
                 }
-                if !rbw.iter().all(|&f| f > (-0x7FFF_FFFF + 128) as f32 && f < 0x7FFF_FFFF as f32) {
+                if !rbw
+                    .iter()
+                    .all(|&f| f > (-0x7FFF_FFFF + 128) as f32 && f < 0x7FFF_FFFF as f32)
+                {
                     return err("tiff", "invalid ReferenceBlackWhite");
                 }
-                if w < hs || h < vs || !matches!((hs, vs), (4, 4) | (4, 2) | (4, 1) | (2, 2) | (2, 1) | (1, 2) | (1, 1)) {
+                if w < hs
+                    || h < vs
+                    || !matches!(
+                        (hs, vs),
+                        (4, 4) | (4, 2) | (4, 1) | (2, 2) | (2, 1) | (1, 2) | (1, 1)
+                    )
+                {
                     return err("tiff", "YCbCr subsampling not supported");
                 }
-                Rgba::Ycc { hs, vs, tab: Box::new(YccTab::new(&luma, &rbw)) }
+                Rgba::Ycc {
+                    hs,
+                    vs,
+                    tab: Box::new(YccTab::new(&luma, &rbw)),
+                }
             }
             8 => {
                 if spp != 3 || ncolor != 3 {
                     return err("tiff", "CIELab: spp must be 3");
                 }
                 let d50 = 96.4250f32 + 100.0 + 82.4680;
-                let wp = t.floats(m, 318, 2).unwrap_or_else(|| vec![96.4250 / d50, 100.0 / d50]);
+                let wp = t
+                    .floats(m, 318, 2)
+                    .unwrap_or_else(|| vec![96.4250 / d50, 100.0 / d50]);
                 match LabTab::new(&wp) {
                     Some(l) => Rgba::Lab(l),
                     None => return err("tiff", "invalid WhitePoint"),
@@ -1275,7 +1598,8 @@ fn page(t: &Tiff, m: &Tags) -> Result<Image> {
         // spp=3: composeRGBPixel (alpha 0); spp=4: composeRGBAPixel (libtiff PACK: alpha 255)
         let out_a = |a: u32| if spp == 3 { 0 } else { a };
         // fast path: 8 bit RGB (no alpha or unassociated alpha) — no per-pixel match, vectorized loop
-        let fast_rgb = bps == 8 && matches!(kind, Rgba::Rgb { alpha } if alpha != 2 && (spp == 3 || (spp >= 4 && alpha == 1)));
+        let fast_rgb = bps == 8
+            && matches!(kind, Rgba::Rgb { alpha } if alpha != 2 && (spp == 3 || (spp >= 4 && alpha == 1)));
         let rowbytes = if jpeg_ycc { w * 3 } else { packedbpl };
         // gtStripContig + _TIFFReadEncodedStripAndAllocBuffer: one strip buffer of TIFFStripSize bytes, zeroed when
         // it is allocated (first strip) and reused. TIFFReadRGBAImageOriented is called with stop = 0: if the first
@@ -1287,7 +1611,11 @@ fn page(t: &Tiff, m: &Tags) -> Result<Image> {
             let rows = rps.min(h - y0);
             let dj;
             let data: &[u8] = if comp == 7 {
-                let mode = if jpeg_ycc { jpeg::ColorMode::YccToRgb } else { jpeg::ColorMode::None };
+                let mode = if jpeg_ycc {
+                    jpeg::ColorMode::YccToRgb
+                } else {
+                    jpeg::ColorMode::None
+                };
                 dj = jpeg_strip(s, mode)?;
                 if dj.w != w || dj.ncomp != spp || dj.h < rows {
                     return err("tiff jpeg", "strip size/components mismatch");
@@ -1296,10 +1624,16 @@ fn page(t: &Tiff, m: &Tags) -> Result<Image> {
             } else {
                 // bytes read from this strip: TIFFScanlineSize * rows (YCbCr: rows rounded to the subsampling)
                 let need = match &kind {
-                    Rgba::Ycc { vs, .. } => (rows.div_ceil(*vs) * vs * tiffbpl).min(rows.div_ceil(*vs) * ycc_rowsize),
+                    Rgba::Ycc { vs, .. } => {
+                        (rows.div_ceil(*vs) * vs * tiffbpl).min(rows.div_ceil(*vs) * ycc_rowsize)
+                    }
                     _ => rows * rowbytes,
                 };
-                let pred_stride = if matches!(kind, Rgba::Ycc { .. }) { 3 } else { spp };
+                let pred_stride = if matches!(kind, Rgba::Ycc { .. }) {
+                    3
+                } else {
+                    spp
+                };
                 let b = match &mut buf {
                     Some(b) => {
                         let _ = rd.read(s, &mut b[..need], need, tiffbpl.max(1), pred_stride);
@@ -1326,7 +1660,8 @@ fn page(t: &Tiff, m: &Tags) -> Result<Image> {
                         for j in 0..(*vs).min(rows - by) {
                             for i in 0..(*hs).min(w - bx) {
                                 let (r, g, b) = tab.rgb(blk[j * hs + i], cb, cr);
-                                img.words_mut()[(y0 + by + j) * w + bx + i] = rgba(r, g, b, out_a(255));
+                                img.words_mut()[(y0 + by + j) * w + bx + i] =
+                                    rgba(r, g, b, out_a(255));
                             }
                         }
                         p += ycc_block;
@@ -1334,7 +1669,10 @@ fn page(t: &Tiff, m: &Tags) -> Result<Image> {
                 }
                 continue;
             }
-            for (row, orow) in data.chunks_exact(rowbytes).zip(img.words_mut()[y0 * w..(y0 + rows) * w].chunks_exact_mut(w)) {
+            for (row, orow) in data
+                .chunks_exact(rowbytes)
+                .zip(img.words_mut()[y0 * w..(y0 + rows) * w].chunks_exact_mut(w))
+            {
                 if fast_rgb {
                     if spp == 3 {
                         for (o, p) in orow.iter_mut().zip(row.chunks_exact(3)) {
@@ -1348,7 +1686,13 @@ fn page(t: &Tiff, m: &Tags) -> Result<Image> {
                     continue;
                 }
                 for (x, o) in orow.iter_mut().enumerate() {
-                    let s = |k: usize| -> u8 { if bps == 16 { b16(u16at(row, x * spp + k)) } else { row[x * spp + k] } };
+                    let s = |k: usize| -> u8 {
+                        if bps == 16 {
+                            b16(u16at(row, x * spp + k))
+                        } else {
+                            row[x * spp + k]
+                        }
+                    };
                     *o = match &kind {
                         Rgba::Rgb { alpha } => {
                             let (r, g, b) = (s(0) as u32, s(1) as u32, s(2) as u32);
@@ -1356,7 +1700,12 @@ fn page(t: &Tiff, m: &Tags) -> Result<Image> {
                                 1 if spp >= 4 => rgba(r, g, b, out_a(s(3) as u32)),
                                 2 if spp >= 4 => {
                                     let a = s(3);
-                                    rgba(ua(r as u8, a) as u32, ua(g as u8, a) as u32, ua(b as u8, a) as u32, out_a(a as u32))
+                                    rgba(
+                                        ua(r as u8, a) as u32,
+                                        ua(g as u8, a) as u32,
+                                        ua(b as u8, a) as u32,
+                                        out_a(a as u32),
+                                    )
                                 }
                                 _ => rgba(r, g, b, out_a(255)),
                             }
@@ -1364,12 +1713,20 @@ fn page(t: &Tiff, m: &Tags) -> Result<Image> {
                         Rgba::Cmyk => {
                             let p = &row[x * spp..];
                             let k = 255 - p[3] as u32;
-                            let (r, g, b) = (k * (255 - p[0] as u32) / 255, k * (255 - p[1] as u32) / 255, k * (255 - p[2] as u32) / 255);
+                            let (r, g, b) = (
+                                k * (255 - p[0] as u32) / 255,
+                                k * (255 - p[1] as u32) / 255,
+                                k * (255 - p[2] as u32) / 255,
+                            );
                             rgba(r, g, b, out_a(255))
                         }
                         Rgba::Gray { white } => {
                             // BWmap (16 bit: high byte)
-                            let v = if bps == 16 { (u16at(row, x * spp) >> 8) as u8 } else { row[x * spp] };
+                            let v = if bps == 16 {
+                                (u16at(row, x * spp) >> 8) as u8
+                            } else {
+                                row[x * spp]
+                            };
                             let c = if *white { 255 - v } else { v } as u32;
                             rgba(c, c, c, out_a(255))
                         }
@@ -1379,9 +1736,17 @@ fn page(t: &Tiff, m: &Tags) -> Result<Image> {
                         }
                         Rgba::Lab(lab) => {
                             let (r, g, b) = if bps == 16 {
-                                lab.rgb(u16at(row, x * 3) as u32, u16at(row, x * 3 + 1) as i16 as i32, u16at(row, x * 3 + 2) as i16 as i32)
+                                lab.rgb(
+                                    u16at(row, x * 3) as u32,
+                                    u16at(row, x * 3 + 1) as i16 as i32,
+                                    u16at(row, x * 3 + 2) as i16 as i32,
+                                )
                             } else {
-                                lab.rgb(row[x * 3] as u32 * 257, row[x * 3 + 1] as i8 as i32 * 256, row[x * 3 + 2] as i8 as i32 * 256)
+                                lab.rgb(
+                                    row[x * 3] as u32 * 257,
+                                    row[x * 3 + 1] as i8 as i32 * 256,
+                                    row[x * 3 + 2] as i8 as i32 * 256,
+                                )
                             };
                             rgba(r, g, b, out_a(255))
                         }
@@ -1397,7 +1762,11 @@ fn page(t: &Tiff, m: &Tags) -> Result<Image> {
     if fx.is_some() || fy.is_some() {
         let fx = fx.or(fy).unwrap();
         let fy = fy.unwrap_or(fx);
-        if !fx.is_nan() && !fy.is_nan() && (0.0..=(1u32 << 29) as f32).contains(&fx) && (0.0..=(1u32 << 29) as f32).contains(&fy) {
+        if !fx.is_nan()
+            && !fy.is_nan()
+            && (0.0..=(1u32 << 29) as f32).contains(&fx)
+            && (0.0..=(1u32 << 29) as f32).contains(&fy)
+        {
             if t.get1(m, 296).unwrap_or(2) == 3 {
                 img.xres = (2.54 * fx as f64 + 0.5) as i32;
                 img.yres = (2.54 * fy as f64 + 0.5) as i32;
@@ -1407,14 +1776,27 @@ fn page(t: &Tiff, m: &Tags) -> Result<Image> {
             }
         }
     }
-    img.format = ImageFormat::Tiff { compression: comp_kind(comp) };
+    img.format = ImageFormat::Tiff {
+        compression: comp_kind(comp),
+    };
     // palette
     if let Some(cm) = cmap_raw {
         if bps > 8 {
             return err("tiff", "palette larger than 256");
         }
         let n = 1usize << bps;
-        img.cmap = Some((0..n).map(|i| [(cm[i] >> 8) as u8, (cm[n + i] >> 8) as u8, (cm[2 * n + i] >> 8) as u8, 255]).collect());
+        img.cmap = Some(
+            (0..n)
+                .map(|i| {
+                    [
+                        (cm[i] >> 8) as u8,
+                        (cm[n + i] >> 8) as u8,
+                        (cm[2 * n + i] >> 8) as u8,
+                        255,
+                    ]
+                })
+                .collect(),
+        );
         // pixSetColormap -> pixcmapIsValid(cmap, NULL): the pixels are not checked (the palette remains even at 32 bpp)
         if d <= 8 {
             super::check_cmap(&img)?;
@@ -1425,10 +1807,26 @@ fn page(t: &Tiff, m: &Tags) -> Result<Image> {
     }
     // orientation
     if let Some(o) = t.get1(m, 274).filter(|o| (1..=8).contains(o)) {
-        const FULL: [(bool, bool, i32); 8] =
-            [(false, false, 0), (false, true, 0), (true, true, 0), (true, false, 0), (false, true, -1), (false, false, 1), (false, true, 1), (false, false, -1)];
-        const PARTIAL: [(bool, bool, i32); 8] =
-            [(false, false, 0), (false, false, 0), (false, false, 0), (false, false, 0), (false, true, -1), (false, true, 1), (true, false, 1), (false, true, -1)];
+        const FULL: [(bool, bool, i32); 8] = [
+            (false, false, 0),
+            (false, true, 0),
+            (true, true, 0),
+            (true, false, 0),
+            (false, true, -1),
+            (false, false, 1),
+            (false, true, 1),
+            (false, false, -1),
+        ];
+        const PARTIAL: [(bool, bool, i32); 8] = [
+            (false, false, 0),
+            (false, false, 0),
+            (false, false, 0),
+            (false, false, 0),
+            (false, true, -1),
+            (false, true, 1),
+            (true, false, 1),
+            (false, true, -1),
+        ];
         let o = o as usize - 1;
         if read_oriented {
             // libtiff performs the flips itself for a TOPLEFT request

@@ -12,17 +12,17 @@
 #![allow(dead_code)]
 
 use super::bbgrid::GridSearch;
-use super::blobbox::{FlowType, Heap, RegionType, BND_ABOVE, BND_BELOW, BND_LEFT, BND_RIGHT};
+use super::blobbox::{BND_ABOVE, BND_BELOW, BND_LEFT, BND_RIGHT, FlowType, Heap, RegionType};
 use super::colpart::Parts;
+use super::colpartgrid::{PartGrid, any_pixels_in_rotated_box};
 pub use super::colpartgrid::{blank_image_in_between, count_pixels_in_rotated_box};
-use super::colpartgrid::{any_pixels_in_rotated_box, PartGrid};
-use super::pbits::WordCounts;
 use super::elist::{EIt, ListId, NIL};
 use super::geom::{FCoord, TBox};
 use super::lept::{self, LBox};
 use super::ocr::PolyType;
 use super::outline::Bitmap;
 use super::pbits::PBits;
+use super::pbits::WordCounts;
 
 const K_MIN_IMAGE_FIND_SIZE: i32 = 100;
 
@@ -50,11 +50,15 @@ fn generate_halftone_mask_p(pixs: &PBits) -> Option<(PBits, bool)> {
 
 /// `ImageFind::FindImages`: photo mask the same size as the input (all zero if none is found).
 /// Computed on packed 1 bpp images (pixel-for-pixel the byte operations).
-pub fn find_images(pix: &Bitmap) -> Bitmap { find_images_bits(pix).to_bitmap() }
+pub fn find_images(pix: &Bitmap) -> Bitmap {
+    find_images_bits(pix).to_bitmap()
+}
 
 /// [`find_images`] returning the packed mask (1 bit per pixel; the page-sized masks of the layout analysis
 /// are kept packed).
-pub fn find_images_bits(pix: &Bitmap) -> PBits { find_images_packed(&PBits::from_bitmap(pix)) }
+pub fn find_images_bits(pix: &Bitmap) -> PBits {
+    find_images_packed(&PBits::from_bitmap(pix))
+}
 
 /// [`find_images_bits`] on the packed image.
 pub fn find_images_packed(pixp: &PBits) -> PBits {
@@ -151,14 +155,25 @@ mod find_images_tests {
             for y in 0..h {
                 for x in 0..w {
                     let photo = x > w / 4 && x < w * 3 / 4 && y > h / 5 && y < h * 3 / 5;
-                    let v = if photo { (x + y) % 2 == 0 || rnd() % 7 == 0 } else { rnd() % 23 == 0 || (y == h - 20 && x > 10) };
+                    let v = if photo {
+                        (x + y) % 2 == 0 || rnd() % 7 == 0
+                    } else {
+                        rnd() % 23 == 0 || (y == h - 20 && x > 10)
+                    };
                     b.data[(y * w + x) as usize] = v as u8;
                 }
             }
             let want = find_images_bytes(&b);
-            assert!(!lept::is_zero(&want) || w < 300, "test image must contain a halftone");
+            assert!(
+                !lept::is_zero(&want) || w < 300,
+                "test image must contain a halftone"
+            );
             for n in [1, 4] {
-                assert_eq!(super::super::par::with_threads(n, || find_images(&b)), want, "{w}x{h} n{n}");
+                assert_eq!(
+                    super::super::par::with_threads(n, || find_images(&b)),
+                    want,
+                    "{w}x{h} n{n}"
+                );
             }
         }
     }
@@ -176,10 +191,22 @@ const K_MAX_RECTANGULAR_GRADIENT: f64 = 0.1;
 pub const K_NOISE_PADDING: i32 = 4;
 
 #[inline]
-fn w16(v: i32) -> i32 { v as i16 as i32 }
+fn w16(v: i32) -> i32 {
+    v as i16 as i32
+}
 
 /// `HScanForEdge`: looks for an edge pattern from y_start to y_end (y_step) using [x_start, x_end) row counts.
-fn h_scan_for_edge(pix: &Bitmap, x_start: i32, x_end: i32, min_count: i32, mid_width: i32, max_count: i32, y_end: i32, y_step: i32, y_start: &mut i32) -> bool {
+fn h_scan_for_edge(
+    pix: &Bitmap,
+    x_start: i32,
+    x_end: i32,
+    min_count: i32,
+    mid_width: i32,
+    max_count: i32,
+    y_end: i32,
+    y_step: i32,
+    y_start: &mut i32,
+) -> bool {
     let mut mid_rows = 0;
     let mut y = *y_start;
     while y != y_end {
@@ -208,7 +235,17 @@ fn h_scan_for_edge(pix: &Bitmap, x_start: i32, x_end: i32, min_count: i32, mid_w
 }
 
 /// `VScanForEdge`: looks for an edge pattern from x_start to x_end (x_step) using [y_start, y_end) column counts.
-fn v_scan_for_edge(pix: &Bitmap, y_start: i32, y_end: i32, min_count: i32, mid_width: i32, max_count: i32, x_end: i32, x_step: i32, x_start: &mut i32) -> bool {
+fn v_scan_for_edge(
+    pix: &Bitmap,
+    y_start: i32,
+    y_end: i32,
+    min_count: i32,
+    mid_width: i32,
+    max_count: i32,
+    x_end: i32,
+    x_step: i32,
+    x_start: &mut i32,
+) -> bool {
     let mut mid_cols = 0;
     let mut x = *x_start;
     while x != x_end {
@@ -236,9 +273,15 @@ fn v_scan_for_edge(pix: &Bitmap, y_start: i32, y_end: i32, min_count: i32, mid_w
 }
 
 /// `pixNearlyRectangular`: (found?, x_start, y_start, x_end, y_end)
-fn pix_nearly_rectangular(pix: &Bitmap, min_fraction: f64, max_fraction: f64, max_skew_gradient: f64) -> (bool, i32, i32, i32, i32) {
+fn pix_nearly_rectangular(
+    pix: &Bitmap,
+    min_fraction: f64,
+    max_fraction: f64,
+    max_skew_gradient: f64,
+) -> (bool, i32, i32, i32, i32) {
     let (mut x_start, mut x_end, mut y_start, mut y_end) = (0, pix.w, 0, pix.h);
-    let (mut left_done, mut right_done, mut top_done, mut bottom_done) = (false, false, false, false);
+    let (mut left_done, mut right_done, mut top_done, mut bottom_done) =
+        (false, false, false, false);
     loop {
         let mut any_cut = false;
         // top/bottom edges
@@ -246,12 +289,26 @@ fn pix_nearly_rectangular(pix: &Bitmap, min_fraction: f64, max_fraction: f64, ma
         let mut min_count = (width as f64 * min_fraction) as i32;
         let mut max_count = (width as f64 * max_fraction) as i32;
         let mut edge_width = (width as f64 * max_skew_gradient) as i32;
-        if h_scan_for_edge(pix, x_start, x_end, min_count, edge_width, max_count, y_end, 1, &mut y_start) && !top_done {
+        if h_scan_for_edge(
+            pix,
+            x_start,
+            x_end,
+            min_count,
+            edge_width,
+            max_count,
+            y_end,
+            1,
+            &mut y_start,
+        ) && !top_done
+        {
             top_done = true;
             any_cut = true;
         }
         y_end -= 1;
-        if h_scan_for_edge(pix, x_start, x_end, min_count, edge_width, max_count, y_start, -1, &mut y_end) && !bottom_done {
+        if h_scan_for_edge(
+            pix, x_start, x_end, min_count, edge_width, max_count, y_start, -1, &mut y_end,
+        ) && !bottom_done
+        {
             bottom_done = true;
             any_cut = true;
         }
@@ -261,12 +318,26 @@ fn pix_nearly_rectangular(pix: &Bitmap, min_fraction: f64, max_fraction: f64, ma
         min_count = (height as f64 * min_fraction) as i32;
         max_count = (height as f64 * max_fraction) as i32;
         edge_width = (height as f64 * max_skew_gradient) as i32;
-        if v_scan_for_edge(pix, y_start, y_end, min_count, edge_width, max_count, x_end, 1, &mut x_start) && !left_done {
+        if v_scan_for_edge(
+            pix,
+            y_start,
+            y_end,
+            min_count,
+            edge_width,
+            max_count,
+            x_end,
+            1,
+            &mut x_start,
+        ) && !left_done
+        {
             left_done = true;
             any_cut = true;
         }
         x_end -= 1;
-        if v_scan_for_edge(pix, y_start, y_end, min_count, edge_width, max_count, x_start, -1, &mut x_end) && !right_done {
+        if v_scan_for_edge(
+            pix, y_start, y_end, min_count, edge_width, max_count, x_start, -1, &mut x_end,
+        ) && !right_done
+        {
             right_done = true;
             any_cut = true;
         }
@@ -275,7 +346,13 @@ fn pix_nearly_rectangular(pix: &Bitmap, min_fraction: f64, max_fraction: f64, ma
             break;
         }
     }
-    (left_done && right_done && top_done && bottom_done, x_start, y_start, x_end, y_end)
+    (
+        left_done && right_done && top_done && bottom_done,
+        x_start,
+        y_start,
+        x_end,
+        y_end,
+    )
 }
 
 /// `ConnCompAndRectangularize`: connected components; the nearly rectangular ones are replaced by a filled
@@ -284,9 +361,19 @@ fn conn_comp_and_rectangularize(pix: &PBits) -> Vec<(LBox, Option<Bitmap>)> {
     let mut out = Vec::new();
     for c in pix.conn_comp(8, true) {
         let img_pix = c.pix.unwrap();
-        let (ok, x_start, y_start, x_end, y_end) = pix_nearly_rectangular(&img_pix, K_MIN_RECTANGULAR_FRACTION, K_MAX_RECTANGULAR_FRACTION, K_MAX_RECTANGULAR_GRADIENT);
+        let (ok, x_start, y_start, x_end, y_end) = pix_nearly_rectangular(
+            &img_pix,
+            K_MIN_RECTANGULAR_FRACTION,
+            K_MAX_RECTANGULAR_FRACTION,
+            K_MAX_RECTANGULAR_GRADIENT,
+        );
         if ok {
-            let b = LBox::new(c.bx.x + x_start, c.bx.y + y_start, x_end - x_start, y_end - y_start);
+            let b = LBox::new(
+                c.bx.x + x_start,
+                c.bx.y + y_start,
+                x_end - x_start,
+                y_end - y_start,
+            );
             out.push((b, None));
         } else {
             out.push((c.bx, Some(img_pix)));
@@ -296,7 +383,9 @@ fn conn_comp_and_rectangularize(pix: &PBits) -> Vec<(LBox, Option<Bitmap>)> {
 }
 
 /// `pixClipToForeground`: the foreground box of the whole image
-fn clip_to_foreground(pix: &Bitmap) -> Option<LBox> { lept::scan_bounds(pix, 0, 0, pix.w - 1, pix.h - 1) }
+fn clip_to_foreground(pix: &Bitmap) -> Option<LBox> {
+    lept::scan_bounds(pix, 0, 0, pix.w - 1, pix.h - 1)
+}
 
 /// Leptonica `boxCreate` (negative x/y are clipped; None if invalid)
 fn box_create(mut x: i32, mut y: i32, mut w: i32, mut h: i32) -> Option<LBox> {
@@ -335,13 +424,21 @@ fn clip_box_to_foreground(pix: &Bitmap, bx: Option<LBox>) -> Option<LBox> {
     if boxt.x >= pix.w || boxt.y >= pix.h || boxt.x + boxt.w <= 0 || boxt.y + boxt.h <= 0 {
         return None;
     }
-    let c = boxt.clip_to(pix.w, pix.h).unwrap_or(LBox::new(boxt.x, boxt.y, 0, 0));
+    let c = boxt
+        .clip_to(pix.w, pix.h)
+        .unwrap_or(LBox::new(boxt.x, boxt.y, 0, 0));
     // four-direction scan = bounding box of the foreground pixels
     lept::scan_bounds(pix, c.x, c.y, c.x + c.w - 1, c.y + c.h - 1)
 }
 
 /// `ImageFind::BoundsWithinRect`: shrinks the rectangle to the black pixels inside it; false if there are none.
-pub fn bounds_within_rect(pix: &Bitmap, x_start: &mut i32, y_start: &mut i32, x_end: &mut i32, y_end: &mut i32) -> bool {
+pub fn bounds_within_rect(
+    pix: &Bitmap,
+    x_start: &mut i32,
+    y_start: &mut i32,
+    x_end: &mut i32,
+    y_end: &mut i32,
+) -> bool {
     let input_box = box_create(*x_start, *y_start, *x_end - *x_start, *y_end - *y_start);
     match clip_box_to_foreground(pix, input_box) {
         Some(b) => {
@@ -356,7 +453,13 @@ pub fn bounds_within_rect(pix: &Bitmap, x_start: &mut i32, y_start: &mut i32, x_
 }
 
 /// `AttemptToShrinkBox`: shrinks the x bounds of the slice until the outermost columns contain a black pixel.
-fn attempt_to_shrink_box(rotation: FCoord, rerotation: FCoord, im_box: &TBox, pix: &WordCounts, slice: &mut TBox) {
+fn attempt_to_shrink_box(
+    rotation: FCoord,
+    rerotation: FCoord,
+    im_box: &TBox,
+    pix: &WordCounts,
+    slice: &mut TBox,
+) {
     let mut rotated_box = *slice;
     rotated_box.rotate(rerotation);
     let mut rotated_im_box = *im_box;
@@ -367,7 +470,12 @@ fn attempt_to_shrink_box(rotation: FCoord, rerotation: FCoord, im_box: &TBox, pi
     let mut bottom = rotated_im_box.t - rotated_box.b;
     // BoundsWithinRect on the packed image
     let p = pix.bits();
-    if let Some(b) = lept::clip_box_to_foreground_with(p.w, p.h, box_create(left, top, right - left, bottom - top), |x0, y0, x1, y1| p.scan_bounds(x0, y0, x1, y1)) {
+    if let Some(b) = lept::clip_box_to_foreground_with(
+        p.w,
+        p.h,
+        box_create(left, top, right - left, bottom - top),
+        |x0, y0, x1, y1| p.scan_bounds(x0, y0, x1, y1),
+    ) {
         left = b.x;
         top = b.y;
         right = b.x + b.w;
@@ -385,7 +493,16 @@ fn attempt_to_shrink_box(rotation: FCoord, rerotation: FCoord, im_box: &TBox, pi
 
 /// `CutChunkFromParts`: splits every partition overlapping `bx` into at most 4 parts (in place, in the list).
 /// `cnt`: rectangle counts on `pix`.
-fn cut_chunk_from_parts(h: &mut Heap, ps: &mut Parts, bx: &TBox, im_box: &TBox, rotation: FCoord, rerotation: FCoord, cnt: &WordCounts, part_list: ListId) {
+fn cut_chunk_from_parts(
+    h: &mut Heap,
+    ps: &mut Parts,
+    bx: &TBox,
+    im_box: &TBox,
+    rotation: FCoord,
+    rerotation: FCoord,
+    cnt: &WordCounts,
+    part_list: ListId,
+) {
     assert!(!ps.l.empty(part_list));
     let mut part_it = EIt::new(&ps.l, part_list);
     loop {
@@ -395,7 +512,13 @@ fn cut_chunk_from_parts(h: &mut Heap, ps: &mut Parts, bx: &TBox, im_box: &TBox, 
             let add = |h: &mut Heap, ps: &mut Parts, it: &mut EIt, mut slice: TBox| {
                 if any_pixels_in_rotated_box(slice, im_box, rerotation, cnt) {
                     attempt_to_shrink_box(rotation, rerotation, im_box, cnt, &mut slice);
-                    let np = ps.fake_partition(h, slice, PolyType::Unknown, RegionType::PolyImage, FlowType::NonText);
+                    let np = ps.fake_partition(
+                        h,
+                        slice,
+                        PolyType::Unknown,
+                        RegionType::PolyImage,
+                        FlowType::NonText,
+                    );
                     it.add_before_stay_put(&mut ps.l, np);
                 }
             };
@@ -448,7 +571,18 @@ fn cut_chunk_from_parts(h: &mut Heap, ps: &mut Parts, bx: &TBox, im_box: &TBox, 
 
 /// `DivideImageIntoParts`: starts from the image box and splits it into parts without cutting into text.
 /// `pix`: the image's pixels (None: all black, `w` x `h`).
-fn divide_image_into_parts(h: &mut Heap, ps: &mut Parts, grid: &PartGrid, im_box: &TBox, rotation: FCoord, rerotation: FCoord, pix: Option<&Bitmap>, (w, hh): (i32, i32), rectsearch: &mut GridSearch, part_list: ListId) {
+fn divide_image_into_parts(
+    h: &mut Heap,
+    ps: &mut Parts,
+    grid: &PartGrid,
+    im_box: &TBox,
+    rotation: FCoord,
+    rerotation: FCoord,
+    pix: Option<&Bitmap>,
+    (w, hh): (i32, i32),
+    rectsearch: &mut GridSearch,
+    part_list: ListId,
+) {
     // rectangle count table, computed once when first needed
     let integ = std::cell::OnceCell::new();
     let cnt = || {
@@ -457,7 +591,13 @@ fn divide_image_into_parts(h: &mut Heap, ps: &mut Parts, grid: &PartGrid, im_box
             None => WordCounts::from_bits(PBits::ones(w, hh)),
         })
     };
-    let pix_part = ps.fake_partition(h, *im_box, PolyType::Unknown, RegionType::RectImage, FlowType::NonText);
+    let pix_part = ps.fake_partition(
+        h,
+        *im_box,
+        PolyType::Unknown,
+        RegionType::RectImage,
+        FlowType::NonText,
+    );
     let mut part_it = EIt::new(&ps.l, part_list);
     part_it.add_after_then_move(&mut ps.l, pix_part);
     rectsearch.start_rect_search(&grid.g, im_box);
@@ -481,10 +621,23 @@ fn divide_image_into_parts(h: &mut Heap, ps: &mut Parts, grid: &PartGrid, im_box
             let black_area = count_pixels_in_rotated_box(overlap_box, im_box, rerotation, cnt());
             if black_area * 2 < part_box.area() || !im_box.contains(&part_box) {
                 // eat a chunk out of the image (padding so the edges look clean)
-                let padding = if ps[part].blob_type == RegionType::VertText { part_box.width() } else { part_box.height() };
+                let padding = if ps[part].blob_type == RegionType::VertText {
+                    part_box.width()
+                } else {
+                    part_box.height()
+                };
                 part_box.set_top(part_box.t + padding / 2);
                 part_box.set_bottom(part_box.b - padding / 2);
-                cut_chunk_from_parts(h, ps, &part_box, im_box, rotation, rerotation, cnt(), part_list);
+                cut_chunk_from_parts(
+                    h,
+                    ps,
+                    &part_box,
+                    im_box,
+                    rotation,
+                    rerotation,
+                    cnt(),
+                    part_list,
+                );
             } else {
                 // strong overlap with the black area: text on the image
                 ps[part].flow = FlowType::TextOnImage;
@@ -497,7 +650,9 @@ fn divide_image_into_parts(h: &mut Heap, ps: &mut Parts, grid: &PartGrid, im_box
 }
 
 #[inline]
-fn is_text_flow(f: FlowType) -> bool { f == FlowType::StrongChain || f == FlowType::Chain }
+fn is_text_flow(f: FlowType) -> bool {
+    f == FlowType::StrongChain || f == FlowType::Chain
+}
 
 /// `ExpandImageLeft`
 fn expand_image_left(bx: &TBox, mut left_limit: i32, grid: &PartGrid, ps: &Parts) -> i32 {
@@ -660,7 +815,13 @@ fn expand_image_top(bx: &TBox, mut top_limit: i32, grid: &PartGrid, ps: &Parts) 
 }
 
 /// `ExpandImageDir`: (area increase, expanded box)
-fn expand_image_dir(dir: usize, im_box: &TBox, limit_box: &TBox, grid: &PartGrid, ps: &Parts) -> (i32, TBox) {
+fn expand_image_dir(
+    dir: usize,
+    im_box: &TBox,
+    limit_box: &TBox,
+    grid: &PartGrid,
+    ps: &Parts,
+) -> (i32, TBox) {
     let mut expanded = *im_box;
     match dir {
         BND_LEFT => expanded.set_left(expand_image_left(im_box, limit_box.l, grid, ps)),
@@ -675,7 +836,12 @@ fn expand_image_dir(dir: usize, im_box: &TBox, limit_box: &TBox, grid: &PartGrid
 /// `MaximalImageBoundingBox`: grows the box until it touches text, starting from the direction with the smallest area increase.
 fn maximal_image_bounding_box(grid: &PartGrid, ps: &Parts, im_box: &mut TBox) {
     let mut dunnit = [false; 4];
-    let limit_box = TBox::new(grid.bleft().x, grid.bleft().y, grid.tright().x, grid.tright().y);
+    let limit_box = TBox::new(
+        grid.bleft().x,
+        grid.bleft().y,
+        grid.tright().x,
+        grid.tright().y,
+    );
     let mut text_box = *im_box;
     for _ in 0..4 {
         let mut best_delta = -1;
@@ -712,7 +878,14 @@ fn delete_partition(h: &mut Heap, ps: &mut Parts, part: u32) {
 }
 
 /// `ExpandImageIntoParts`: grows the image partition by swallowing the contained and nearest suitable partitions.
-fn expand_image_into_parts(h: &mut Heap, ps: &mut Parts, grid: &mut PartGrid, max_image_box: &TBox, rectsearch: &mut GridSearch, part_ptr: &mut u32) -> bool {
+fn expand_image_into_parts(
+    h: &mut Heap,
+    ps: &mut Parts,
+    grid: &mut PartGrid,
+    max_image_box: &TBox,
+    rectsearch: &mut GridSearch,
+    part_ptr: &mut u32,
+) -> bool {
     let image_part = *part_ptr;
     let mut im_part_box = ps[image_part].bounding_box;
     rectsearch.start_rect_search(&grid.g, max_image_box);
@@ -724,7 +897,10 @@ fn expand_image_into_parts(h: &mut Heap, ps: &mut Parts, grid: &mut PartGrid, ma
             break;
         }
         let (flow, bt) = (ps[part].flow, ps[part].blob_type);
-        if flow == FlowType::StrongChain || flow == FlowType::TextOnImage || bt == RegionType::PolyImage {
+        if flow == FlowType::StrongChain
+            || flow == FlowType::TextOnImage
+            || bt == RegionType::PolyImage
+        {
             continue;
         }
         let bx = ps[part].bounding_box;
@@ -750,7 +926,13 @@ fn expand_image_into_parts(h: &mut Heap, ps: &mut Parts, grid: &mut PartGrid, ma
     if best_part != NIL {
         let bx = ps[best_part].bounding_box;
         im_part_box.add(&bx);
-        *part_ptr = ps.fake_partition(h, im_part_box, PolyType::Unknown, RegionType::RectImage, FlowType::NonText);
+        *part_ptr = ps.fake_partition(
+            h,
+            im_part_box,
+            PolyType::Unknown,
+            RegionType::RectImage,
+            FlowType::NonText,
+        );
         delete_partition(h, ps, image_part);
         grid.remove(ps, best_part);
         delete_partition(h, ps, best_part);
@@ -762,7 +944,10 @@ fn expand_image_into_parts(h: &mut Heap, ps: &mut Parts, grid: &mut PartGrid, ma
 
 /// `IntersectArea`
 fn intersect_area(bx: &TBox, ps: &Parts, part_list: ListId) -> i32 {
-    ps.l.ids(part_list).into_iter().map(|p| bx.intersection(&ps[p].bounding_box).area()).sum()
+    ps.l.ids(part_list)
+        .into_iter()
+        .map(|p| bx.intersection(&ps[p].bounding_box).area())
+        .sum()
 }
 
 /// `TestWeakIntersectedPart`
@@ -781,7 +966,14 @@ fn test_weak_intersected_part(im_box: &TBox, ps: &Parts, part_list: ListId, part
 }
 
 /// `EliminateWeakParts`
-fn eliminate_weak_parts(h: &mut Heap, ps: &mut Parts, grid: &mut PartGrid, im_box: &TBox, big_parts: ListId, part_list: ListId) {
+fn eliminate_weak_parts(
+    h: &mut Heap,
+    ps: &mut Parts,
+    grid: &mut PartGrid,
+    im_box: &TBox,
+    big_parts: ListId,
+    part_list: ListId,
+) {
     let mut rectsearch = GridSearch::new();
     rectsearch.start_rect_search(&grid.g, im_box);
     loop {
@@ -839,16 +1031,31 @@ fn scan_for_overlapping_text(grid: &PartGrid, ps: &Parts, bx: &mut TBox) -> bool
 }
 
 /// `MarkAndDeleteImageParts`: draws the image partitions in the list onto the mask (unless they clash with strong text) and deletes them.
-fn mark_and_delete_image_parts(h: &mut Heap, ps: &mut Parts, grid: &PartGrid, rerotate: FCoord, image_parts: ListId, image_pix: &mut PBits) {
+fn mark_and_delete_image_parts(
+    h: &mut Heap,
+    ps: &mut Parts,
+    grid: &PartGrid,
+    rerotate: FCoord,
+    image_parts: ListId,
+    image_pix: &mut PBits,
+) {
     let imageheight = image_pix.h;
     let mut part_it = EIt::new(&ps.l, image_parts);
     while !part_it.empty(&ps.l) {
         let part = part_it.extract(&mut ps.l);
         let mut part_box = ps[part].bounding_box;
         let t = ps[part].blob_type;
-        if !scan_for_overlapping_text(grid, ps, &mut part_box) || t == RegionType::RectImage || t == RegionType::PolyImage {
+        if !scan_for_overlapping_text(grid, ps, &mut part_box)
+            || t == RegionType::RectImage
+            || t == RegionType::PolyImage
+        {
             part_box.rotate(rerotate);
-            image_pix.set_in_rect(&LBox::new(part_box.l, imageheight - part_box.t, part_box.width(), part_box.height()));
+            image_pix.set_in_rect(&LBox::new(
+                part_box.l,
+                imageheight - part_box.t,
+                part_box.width(),
+                part_box.height(),
+            ));
         }
         delete_partition(h, ps, part);
         part_it.forward(&ps.l);
@@ -857,7 +1064,13 @@ fn mark_and_delete_image_parts(h: &mut Heap, ps: &mut Parts, grid: &PartGrid, re
 
 /// `ImageFind::TransferImagePartsToImageMask(rerotation, part_grid, image_mask)`: transfers the image
 /// (and noise) partitions of the preceding FindImagePartitions to the mask, removes them from the grid and deletes them.
-pub fn transfer_image_parts_to_image_mask(h: &mut Heap, rerotation: FCoord, ps: &mut Parts, part_grid: &mut PartGrid, image_mask: &mut PBits) {
+pub fn transfer_image_parts_to_image_mask(
+    h: &mut Heap,
+    rerotation: FCoord,
+    ps: &mut Parts,
+    part_grid: &mut PartGrid,
+    image_mask: &mut PBits,
+) {
     let parts_list = ps.new_list();
     let mut part_it = EIt::new(&ps.l, parts_list);
     let mut gsearch = GridSearch::new();
@@ -882,7 +1095,15 @@ fn delete_small_images(_part_grid: &mut PartGrid) {}
 /// `ImageFind::FindImagePartitions(image_pix, rotation, rerotation, pixa_debug, part_grid, big_parts)`:
 /// builds image partitions from the connected components of the mask, cuts into strong text, merges nearby image
 /// fragments and adds them to the grid. `image_pix` is not modified.
-pub fn find_image_partitions(h: &mut Heap, image_pix: &mut PBits, rotation: FCoord, rerotation: FCoord, ps: &mut Parts, part_grid: &mut PartGrid, big_parts: ListId) {
+pub fn find_image_partitions(
+    h: &mut Heap,
+    image_pix: &mut PBits,
+    rotation: FCoord,
+    rerotation: FCoord,
+    ps: &mut Parts,
+    part_grid: &mut PartGrid,
+    big_parts: ListId,
+) {
     let imageheight = image_pix.h;
     let comps = conn_comp_and_rectangularize(image_pix);
     for (b, pix) in comps {
@@ -891,7 +1112,18 @@ pub fn find_image_partitions(h: &mut Heap, image_pix: &mut PBits, rotation: FCoo
         let mut rectsearch = GridSearch::new();
         rectsearch.set_unique_mode(true);
         let part_list = ps.new_list();
-        divide_image_into_parts(h, ps, part_grid, &im_box, rotation, rerotation, pix.as_ref(), (b.w, b.h), &mut rectsearch, part_list);
+        divide_image_into_parts(
+            h,
+            ps,
+            part_grid,
+            &im_box,
+            rotation,
+            rerotation,
+            pix.as_ref(),
+            (b.w, b.h),
+            &mut rectsearch,
+            part_list,
+        );
         if ps.l.empty(part_list) {
             continue;
         }
@@ -901,7 +1133,8 @@ pub fn find_image_partitions(h: &mut Heap, image_pix: &mut PBits, rotation: FCoo
             let mut part = part_it.extract(&mut ps.l);
             let mut text_box = im_box;
             maximal_image_bounding_box(part_grid, ps, &mut text_box);
-            while expand_image_into_parts(h, ps, part_grid, &text_box, &mut rectsearch, &mut part) {}
+            while expand_image_into_parts(h, ps, part_grid, &text_box, &mut rectsearch, &mut part) {
+            }
             part_it.set_to_list(&ps.l, part_list);
             part_it.add_after_then_move(&mut ps.l, part);
             im_box = ps[part].bounding_box;

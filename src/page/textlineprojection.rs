@@ -7,13 +7,13 @@
 //! direction (8 bpp, scale = resolution/100) and box/partition evaluations on that projection.
 #![allow(dead_code)]
 
-use super::pbits::PBits;
-use super::blobbox::{BlobNBox, Heap, BND_ABOVE, BND_BELOW, BND_LEFT, BND_RIGHT};
+use super::blobbox::{BND_ABOVE, BND_BELOW, BND_LEFT, BND_RIGHT, BlobNBox, Heap};
 use super::colpart::{ColPartition, Parts};
 use super::denorm::Denorm;
 use super::elist::{EIt, ListId, NIL};
-use super::geom::{int_cast_rounded, FCoord, ICoord, TBox};
+use super::geom::{FCoord, ICoord, TBox, int_cast_rounded};
 use super::lept::{self, Gray8, LBox};
+use super::pbits::PBits;
 
 const K_ORIENTED_PAD_FACTOR: i32 = 8;
 const K_DEFAULT_PAD_FACTOR: i32 = 2;
@@ -27,7 +27,11 @@ pub fn div_rounded(a: i32, b: i32) -> i32 {
     if b < 0 {
         return -div_rounded(a, -b);
     }
-    if a >= 0 { (a + b / 2) / b } else { (a - b / 2) / b }
+    if a >= 0 {
+        (a + b / 2) / b
+    } else {
+        (a - b / 2) / b
+    }
 }
 
 /// TPOINT (int16 components)
@@ -37,7 +41,12 @@ struct TPoint {
     y: i32,
 }
 impl TPoint {
-    fn new(x: i32, y: i32) -> TPoint { TPoint { x: x as i16 as i32, y: y as i16 as i32 } }
+    fn new(x: i32, y: i32) -> TPoint {
+        TPoint {
+            x: x as i16 as i32,
+            y: y as i16 as i32,
+        }
+    }
 }
 
 /// TextlineProjection
@@ -65,7 +74,13 @@ fn bounds_within_box(pix: &PBits, bx: &TBox) -> TBox {
 }
 
 /// `TruncateBoxToMissNonText(x_middle, y_middle, split_on_x, nontext_map, bbox)`
-fn truncate_box_to_miss_non_text(x_middle: i32, y_middle: i32, split_on_x: bool, nontext_map: &PBits, bbox: &mut TBox) {
+fn truncate_box_to_miss_non_text(
+    x_middle: i32,
+    y_middle: i32,
+    split_on_x: bool,
+    nontext_map: &PBits,
+    bbox: &mut TBox,
+) {
     let mut box1 = *bbox;
     let mut box2 = *bbox;
     if split_on_x {
@@ -101,21 +116,39 @@ impl TextlineProjection {
         if scale_factor < 1 {
             scale_factor = 1;
         }
-        TextlineProjection { x_origin: 0, y_origin: 0, scale_factor, pix: None }
+        TextlineProjection {
+            x_origin: 0,
+            y_origin: 0,
+            scale_factor,
+            pix: None,
+        }
     }
 
-    fn pw(&self) -> i32 { self.pix.as_ref().map_or(0, |p| p.w) }
-    fn ph(&self) -> i32 { self.pix.as_ref().map_or(0, |p| p.h) }
+    fn pw(&self) -> i32 {
+        self.pix.as_ref().map_or(0, |p| p.w)
+    }
+    fn ph(&self) -> i32 {
+        self.pix.as_ref().map_or(0, |p| p.h)
+    }
 
     /// `ConstructProjection(input_block, rotation, nontext_map)`
-    pub fn construct_projection(&mut self, h: &Heap, tb: u32, rotation: FCoord, nontext_map: &PBits) {
+    pub fn construct_projection(
+        &mut self,
+        h: &Heap,
+        tb: u32,
+        rotation: FCoord,
+        nontext_map: &PBits,
+    ) {
         let image_box = TBox::new(0, 0, nontext_map.w, nontext_map.h);
         self.x_origin = 0;
         self.y_origin = image_box.height();
         let width = (image_box.width() + self.scale_factor - 1) / self.scale_factor;
         let height = (image_box.height() + self.scale_factor - 1) / self.scale_factor;
         self.pix = Some(Gray8::new(width, height));
-        let (blobs, large) = (h.to_blocks[tb as usize].blobs, h.to_blocks[tb as usize].large_blobs);
+        let (blobs, large) = (
+            h.to_blocks[tb as usize].blobs,
+            h.to_blocks[tb as usize].large_blobs,
+        );
         // ProjectBlobs(blobs) + ProjectBlobs(large_blobs): every blob adds 1 to its rectangle, saturating at
         // 255. The pixel values are min(255, number of covering rectangles) whatever the order, so the
         // rectangles are counted at once with a 2D difference array.
@@ -131,7 +164,10 @@ impl TextlineProjection {
         // the test reads only the projection and the blob itself: evaluated in parallel, applied in list order
         let ids = h.bbl.ids(blobs);
         let hr: &Heap = h;
-        let moves = super::par::map(&ids, 128, |&b| self.box_out_of_h_textline(&hr.bb[b as usize].bx, None) && !hr.bb[b as usize].uniquely_vertical());
+        let moves = super::par::map(&ids, 128, |&b| {
+            self.box_out_of_h_textline(&hr.bb[b as usize].bx, None)
+                && !hr.bb[b as usize].uniquely_vertical()
+        });
         let mut k = 0;
         let mut it = EIt::new(&h.bbl, blobs);
         let mut small_it = EIt::new(&h.bbl, small_blobs);
@@ -151,7 +187,12 @@ impl TextlineProjection {
     }
 
     /// `DistanceOfBoxFromPartition(box, part, denorm, debug)`
-    pub fn distance_of_box_from_partition(&self, bx: &TBox, part: &ColPartition, denorm: &Denorm) -> i32 {
+    pub fn distance_of_box_from_partition(
+        &self,
+        bx: &TBox,
+        part: &ColPartition,
+        denorm: &Denorm,
+    ) -> i32 {
         let mut part_box = part.bounding_box;
         if part.is_horizontal_type() {
             part_box.set_top(part.median_top);
@@ -164,7 +205,13 @@ impl TextlineProjection {
     }
 
     /// `DistanceOfBoxFromBox(from_box, to_box, horizontal_textline, denorm, debug)`
-    pub fn distance_of_box_from_box(&self, from_box: &TBox, to_box: &TBox, horizontal_textline: bool, denorm: Option<&Denorm>) -> i32 {
+    pub fn distance_of_box_from_box(
+        &self,
+        from_box: &TBox,
+        to_box: &TBox,
+        horizontal_textline: bool,
+        denorm: Option<&Denorm>,
+    ) -> i32 {
         let parallel_gap;
         let mut start_pt;
         let mut end_pt;
@@ -289,11 +336,17 @@ impl TextlineProjection {
         bx.set_top(part.median_top);
         bx.set_bottom(part.median_bottom);
         let hresult = self.evaluate_box(&bx, denorm);
-        if hresult >= -vresult { hresult } else { vresult }
+        if hresult >= -vresult {
+            hresult
+        } else {
+            vresult
+        }
     }
 
     /// `EvaluateBox(box, denorm, debug)`
-    pub fn evaluate_box(&self, bx: &TBox, denorm: Option<&Denorm>) -> i32 { self.evaluate_box_internal(bx, denorm).2 }
+    pub fn evaluate_box(&self, bx: &TBox, denorm: Option<&Denorm>) -> i32 {
+        self.evaluate_box_internal(bx, denorm).2
+    }
 
     /// `EvaluateBoxInternal` -> (hgrad1, hgrad2, result)
     fn evaluate_box_internal(&self, bx: &TBox, denorm: Option<&Denorm>) -> (i32, i32, i32) {
@@ -310,7 +363,14 @@ impl TextlineProjection {
     }
 
     /// `BestMeanGradientInRow(denorm, min_x, max_x, y, best_is_max)` (int16 arguments)
-    fn best_mean_gradient_in_row(&self, denorm: Option<&Denorm>, min_x: i32, max_x: i32, y: i32, best_is_max: bool) -> i32 {
+    fn best_mean_gradient_in_row(
+        &self,
+        denorm: Option<&Denorm>,
+        min_x: i32,
+        max_x: i32,
+        y: i32,
+        best_is_max: bool,
+    ) -> i32 {
         let start_pt = TPoint::new(min_x, y);
         let end_pt = TPoint::new(max_x, y);
         let mut upper = self.mean_pixels_in_line_segment(denorm, -2, start_pt, end_pt);
@@ -332,7 +392,14 @@ impl TextlineProjection {
     }
 
     /// `BestMeanGradientInColumn(denorm, x, min_y, max_y, best_is_max)`
-    fn best_mean_gradient_in_column(&self, denorm: Option<&Denorm>, x: i32, min_y: i32, max_y: i32, best_is_max: bool) -> i32 {
+    fn best_mean_gradient_in_column(
+        &self,
+        denorm: Option<&Denorm>,
+        x: i32,
+        min_y: i32,
+        max_y: i32,
+        best_is_max: bool,
+    ) -> i32 {
         let start_pt = TPoint::new(x, min_y);
         let end_pt = TPoint::new(x, max_y);
         let mut left = self.mean_pixels_in_line_segment(denorm, -2, start_pt, end_pt);
@@ -354,7 +421,13 @@ impl TextlineProjection {
     }
 
     /// `MeanPixelsInLineSegment(denorm, offset, start_pt, end_pt)`
-    fn mean_pixels_in_line_segment(&self, denorm: Option<&Denorm>, mut offset: i32, mut start_pt: TPoint, mut end_pt: TPoint) -> i32 {
+    fn mean_pixels_in_line_segment(
+        &self,
+        denorm: Option<&Denorm>,
+        mut offset: i32,
+        mut start_pt: TPoint,
+        mut end_pt: TPoint,
+    ) -> i32 {
         self.transform_to_pix_coords(denorm, &mut start_pt);
         self.transform_to_pix_coords(denorm, &mut end_pt);
         self.truncate_to_image_bounds(&mut start_pt);
@@ -421,7 +494,14 @@ impl TextlineProjection {
     }
 
     /// `ProjectBlobs(blobs, rotation, nontext_map_box, nontext_map)`
-    fn project_blobs(&mut self, h: &Heap, blobs: ListId, rotation: FCoord, nontext_map_box: &TBox, nontext_map: &PBits) {
+    fn project_blobs(
+        &mut self,
+        h: &Heap,
+        blobs: ListId,
+        rotation: FCoord,
+        nontext_map_box: &TBox,
+        nontext_map: &PBits,
+    ) {
         let rects = self.blob_rects(h, blobs, rotation, nontext_map_box, nontext_map);
         self.add_rectangles_8bit(&rects);
     }
@@ -429,7 +509,14 @@ impl TextlineProjection {
     /// The projection rectangles (scaled, inclusive: left, top, right, bottom) of `IncrementRectangle8Bit`
     /// for the blobs' spread boxes (`ProjectBlobs`). The boxes only read the blobs and the non-text map:
     /// computed in parallel.
-    fn blob_rects(&self, h: &Heap, blobs: ListId, rotation: FCoord, nontext_map_box: &TBox, nontext_map: &PBits) -> Vec<(i32, i32, i32, i32)> {
+    fn blob_rects(
+        &self,
+        h: &Heap,
+        blobs: ListId,
+        rotation: FCoord,
+        nontext_map_box: &TBox,
+        nontext_map: &PBits,
+    ) -> Vec<(i32, i32, i32, i32)> {
         let ids = h.bbl.ids(blobs);
         let this: &TextlineProjection = self;
         let boxes = super::par::map(&ids, 64, |&b| {
@@ -442,13 +529,26 @@ impl TextlineProjection {
                 spreading_horizontally = !spreading_horizontally;
             }
             bbox.intersect_with(nontext_map_box);
-            truncate_box_to_miss_non_text(middle.x, middle.y, spreading_horizontally, nontext_map, &mut bbox);
+            truncate_box_to_miss_non_text(
+                middle.x,
+                middle.y,
+                spreading_horizontally,
+                nontext_map,
+                &mut bbox,
+            );
             bbox
         });
         boxes
             .into_iter()
             .filter(|b| b.area() > 0)
-            .map(|b| (self.image_x_to_projection_x(b.l), self.image_y_to_projection_y(b.t), self.image_x_to_projection_x(b.r), self.image_y_to_projection_y(b.b)))
+            .map(|b| {
+                (
+                    self.image_x_to_projection_x(b.l),
+                    self.image_y_to_projection_y(b.t),
+                    self.image_x_to_projection_x(b.r),
+                    self.image_y_to_projection_y(b.b),
+                )
+            })
             .collect()
     }
 
@@ -497,19 +597,27 @@ impl TextlineProjection {
         if blob.uniquely_horizontal() {
             xpad = bbox.height() * K_ORIENTED_PAD_FACTOR;
             padding_horizontally = true;
-            if (nb(BND_ABOVE) == NIL || bbox.y_gap(&bb[nb(BND_ABOVE) as usize].bx) > pad_limit) && (nb(BND_BELOW) == NIL || bbox.y_gap(&bb[nb(BND_BELOW) as usize].bx) > pad_limit) {
+            if (nb(BND_ABOVE) == NIL || bbox.y_gap(&bb[nb(BND_ABOVE) as usize].bx) > pad_limit)
+                && (nb(BND_BELOW) == NIL || bbox.y_gap(&bb[nb(BND_BELOW) as usize].bx) > pad_limit)
+            {
                 ypad = self.scale_factor;
             }
         } else if blob.uniquely_vertical() {
             ypad = bbox.width() * K_ORIENTED_PAD_FACTOR;
-            if (nb(BND_LEFT) == NIL || bbox.x_gap(&bb[nb(BND_LEFT) as usize].bx) > pad_limit) && (nb(BND_RIGHT) == NIL || bbox.x_gap(&bb[nb(BND_RIGHT) as usize].bx) > pad_limit) {
+            if (nb(BND_LEFT) == NIL || bbox.x_gap(&bb[nb(BND_LEFT) as usize].bx) > pad_limit)
+                && (nb(BND_RIGHT) == NIL || bbox.x_gap(&bb[nb(BND_RIGHT) as usize].bx) > pad_limit)
+            {
                 xpad = self.scale_factor;
             }
         } else {
-            if (nb(BND_ABOVE) != NIL && bb[nb(BND_ABOVE) as usize].neighbours[BND_BELOW] == b) || (nb(BND_BELOW) != NIL && bb[nb(BND_BELOW) as usize].neighbours[BND_ABOVE] == b) {
+            if (nb(BND_ABOVE) != NIL && bb[nb(BND_ABOVE) as usize].neighbours[BND_BELOW] == b)
+                || (nb(BND_BELOW) != NIL && bb[nb(BND_BELOW) as usize].neighbours[BND_ABOVE] == b)
+            {
                 ypad = bbox.width() * K_DEFAULT_PAD_FACTOR;
             }
-            if (nb(BND_RIGHT) != NIL && bb[nb(BND_RIGHT) as usize].neighbours[BND_LEFT] == b) || (nb(BND_LEFT) != NIL && bb[nb(BND_LEFT) as usize].neighbours[BND_RIGHT] == b) {
+            if (nb(BND_RIGHT) != NIL && bb[nb(BND_RIGHT) as usize].neighbours[BND_LEFT] == b)
+                || (nb(BND_LEFT) != NIL && bb[nb(BND_LEFT) as usize].neighbours[BND_RIGHT] == b)
+            {
                 xpad = bbox.height() * K_DEFAULT_PAD_FACTOR;
                 padding_horizontally = true;
             }
@@ -538,8 +646,12 @@ impl TextlineProjection {
         pt.x = clip(pt.x, 0, self.pw() - 1) as i16 as i32;
         pt.y = clip(pt.y, 0, self.ph() - 1) as i16 as i32;
     }
-    fn image_x_to_projection_x(&self, x: i32) -> i32 { clip((x - self.x_origin) / self.scale_factor, 0, self.pw() - 1) }
-    fn image_y_to_projection_y(&self, y: i32) -> i32 { clip((self.y_origin - y) / self.scale_factor, 0, self.ph() - 1) }
+    fn image_x_to_projection_x(&self, x: i32) -> i32 {
+        clip((x - self.x_origin) / self.scale_factor, 0, self.pw() - 1)
+    }
+    fn image_y_to_projection_y(&self, y: i32) -> i32 {
+        clip((self.y_origin - y) / self.scale_factor, 0, self.ph() - 1)
+    }
 }
 
 /// `ClipToRange`
@@ -576,7 +688,8 @@ mod tests {
             (seed % n as u64) as i32
         };
         for &(w, h, n) in &[(1, 1, 5), (40, 30, 300), (97, 61, 2000), (10, 300, 700)] {
-            let rects: Vec<(i32, i32, i32, i32)> = (0..n).map(|_| (rnd(w), rnd(h), rnd(w), rnd(h))).collect();
+            let rects: Vec<(i32, i32, i32, i32)> =
+                (0..n).map(|_| (rnd(w), rnd(h), rnd(w), rnd(h))).collect();
             let mut a = TextlineProjection::new(300);
             a.pix = Some(Gray8::new(w, h));
             a.add_rectangles_8bit(&rects);

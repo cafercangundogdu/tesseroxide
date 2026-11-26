@@ -63,9 +63,13 @@ pub(super) mod model {
     use super::*;
 
     #[inline]
-    fn w16(v: i32) -> i32 { v as i16 as i32 }
+    fn w16(v: i32) -> i32 {
+        v as i16 as i32
+    }
     #[inline]
-    fn sat16(v: i32) -> i32 { v.clamp(i16::MIN as i32, i16::MAX as i32) }
+    fn sat16(v: i32) -> i32 {
+        v.clamp(i16::MIN as i32, i16::MAX as i32)
+    }
 
     /// One 1-D pass on 16-bit inputs; the eight 32-bit (wrapping) sums before descaling, outputs 0..8.
     /// The grouping of the products follows libjpeg-turbo (`vmull/vmlal`, `pmaddwd` pairs); in wrapping 32-bit
@@ -82,10 +86,18 @@ pub(super) mod model {
         let (z3s, z4s) = (w16(x[7] + x[3]), w16(x[5] + x[1]));
         let z3 = m(z3s, F_1_175 - F_1_961).wrapping_add(m(z4s, F_1_175));
         let z4 = m(z3s, F_1_175).wrapping_add(m(z4s, F_1_175 - F_0_390));
-        let t0 = m(x[7], F_0_298 - F_0_899).wrapping_sub(m(x[1], F_0_899)).wrapping_add(z3);
-        let t1 = m(x[5], F_2_053 - F_2_562).wrapping_sub(m(x[3], F_2_562)).wrapping_add(z4);
-        let t2 = m(x[3], F_3_072 - F_2_562).wrapping_sub(m(x[5], F_2_562)).wrapping_add(z3);
-        let t3 = m(x[1], F_1_501 - F_0_899).wrapping_sub(m(x[7], F_0_899)).wrapping_add(z4);
+        let t0 = m(x[7], F_0_298 - F_0_899)
+            .wrapping_sub(m(x[1], F_0_899))
+            .wrapping_add(z3);
+        let t1 = m(x[5], F_2_053 - F_2_562)
+            .wrapping_sub(m(x[3], F_2_562))
+            .wrapping_add(z4);
+        let t2 = m(x[3], F_3_072 - F_2_562)
+            .wrapping_sub(m(x[5], F_2_562))
+            .wrapping_add(z3);
+        let t3 = m(x[1], F_1_501 - F_0_899)
+            .wrapping_sub(m(x[7], F_0_899))
+            .wrapping_add(z4);
         [
             tmp10.wrapping_add(t3),
             tmp11.wrapping_add(t2),
@@ -102,7 +114,8 @@ pub(super) mod model {
         let mut ws = [[0i32; 8]; 8]; // ws[row][col]
         let dc_only = coef[8..].iter().all(|&c| c == 0);
         for c in 0..8 {
-            let d: [i32; 8] = std::array::from_fn(|k| coef[k * 8 + c].wrapping_mul(q[k * 8 + c]) as i32);
+            let d: [i32; 8] =
+                std::array::from_fn(|k| coef[k * 8 + c].wrapping_mul(q[k * 8 + c]) as i32);
             if sem == Sem::X86 && dc_only {
                 for row in ws.iter_mut() {
                     row[c] = w16(d[0] << 2);
@@ -154,7 +167,13 @@ pub(super) mod neon {
 
     #[inline(always)]
     unsafe fn consts() -> (int16x4_t, int16x4_t, int16x4_t) {
-        unsafe { (vld1_s16(CONSTS.as_ptr()), vld1_s16(CONSTS.as_ptr().add(4)), vld1_s16(CONSTS.as_ptr().add(8))) }
+        unsafe {
+            (
+                vld1_s16(CONSTS.as_ptr()),
+                vld1_s16(CONSTS.as_ptr().add(4)),
+                vld1_s16(CONSTS.as_ptr().add(8)),
+            )
+        }
     }
 
     /// Dequantization + IDCT of one block; `out` row `r` starts at `out + r * stride` (8 bytes each).
@@ -300,7 +319,12 @@ pub(super) mod neon {
             t1 = vmlsl_lane_s16::<2>(t1, t2s, c0);
             t2 = vmlsl_lane_s16::<2>(t2, t1s, c0);
             t3 = vmlsl_lane_s16::<0>(t3, t0s, c0);
-            (vaddq_s32(t0, z3), vaddq_s32(t1, z4), vaddq_s32(t2, z3), vaddq_s32(t3, z4))
+            (
+                vaddq_s32(t0, z3),
+                vaddq_s32(t1, z4),
+                vaddq_s32(t2, z3),
+                vaddq_s32(t3, z4),
+            )
         }
     }
 
@@ -324,7 +348,13 @@ pub(super) mod neon {
     }
 
     #[inline(always)]
-    unsafe fn odd_sparse(t2s: int16x4_t, t3s: int16x4_t, c0: int16x4_t, c1: int16x4_t, c2: int16x4_t) -> (int32x4_t, int32x4_t, int32x4_t, int32x4_t) {
+    unsafe fn odd_sparse(
+        t2s: int16x4_t,
+        t3s: int16x4_t,
+        c0: int16x4_t,
+        c1: int16x4_t,
+        c2: int16x4_t,
+    ) -> (int32x4_t, int32x4_t, int32x4_t, int32x4_t) {
         unsafe {
             let (z3s, z4s) = (t2s, t3s);
             let mut z3 = vmull_lane_s16::<3>(z3s, c2);
@@ -402,7 +432,9 @@ pub(super) mod sse2 {
     use std::arch::x86_64::*;
 
     #[inline(always)]
-    unsafe fn pair(a: i32, b: i32) -> __m128i { unsafe { _mm_set1_epi32(((b as u32) << 16 | (a as u16 as u32)) as i32) } }
+    unsafe fn pair(a: i32, b: i32) -> __m128i {
+        unsafe { _mm_set1_epi32(((b as u32) << 16 | (a as u16 as u32)) as i32) }
+    }
 
     /// One pass on 8 lanes; returns the eight `packssdw((x + round) >> SH)` results.
     #[inline(always)]
@@ -410,8 +442,14 @@ pub(super) mod sse2 {
         unsafe {
             let rnd = _mm_set1_epi32(1 << (SH - 1));
             let zero = _mm_setzero_si128();
-            let (l26, h26) = (_mm_unpacklo_epi16(x[2], x[6]), _mm_unpackhi_epi16(x[2], x[6]));
-            let (k3, k2) = (pair(F_0_541 + F_0_765, F_0_541), pair(F_0_541, F_0_541 - F_1_847));
+            let (l26, h26) = (
+                _mm_unpacklo_epi16(x[2], x[6]),
+                _mm_unpackhi_epi16(x[2], x[6]),
+            );
+            let (k3, k2) = (
+                pair(F_0_541 + F_0_765, F_0_541),
+                pair(F_0_541, F_0_541 - F_1_847),
+            );
             let (tmp3l, tmp3h) = (_mm_madd_epi16(l26, k3), _mm_madd_epi16(h26, k3));
             let (tmp2l, tmp2h) = (_mm_madd_epi16(l26, k2), _mm_madd_epi16(h26, k2));
             let s = _mm_add_epi16(x[0], x[4]);
@@ -428,22 +466,42 @@ pub(super) mod sse2 {
             let z3 = _mm_add_epi16(x[3], x[7]);
             let z4 = _mm_add_epi16(x[1], x[5]);
             let (l34, h34) = (_mm_unpacklo_epi16(z3, z4), _mm_unpackhi_epi16(z3, z4));
-            let (kz3, kz4) = (pair(F_1_175 - F_1_961, F_1_175), pair(F_1_175, F_1_175 - F_0_390));
+            let (kz3, kz4) = (
+                pair(F_1_175 - F_1_961, F_1_175),
+                pair(F_1_175, F_1_175 - F_0_390),
+            );
             let (z3l, z3h) = (_mm_madd_epi16(l34, kz3), _mm_madd_epi16(h34, kz3));
             let (z4l, z4h) = (_mm_madd_epi16(l34, kz4), _mm_madd_epi16(h34, kz4));
-            let (l71, h71) = (_mm_unpacklo_epi16(x[7], x[1]), _mm_unpackhi_epi16(x[7], x[1]));
-            let (k0, k3) = (pair(F_0_298 - F_0_899, -F_0_899), pair(-F_0_899, F_1_501 - F_0_899));
+            let (l71, h71) = (
+                _mm_unpacklo_epi16(x[7], x[1]),
+                _mm_unpackhi_epi16(x[7], x[1]),
+            );
+            let (k0, k3) = (
+                pair(F_0_298 - F_0_899, -F_0_899),
+                pair(-F_0_899, F_1_501 - F_0_899),
+            );
             let t0l = _mm_add_epi32(_mm_madd_epi16(l71, k0), z3l);
             let t0h = _mm_add_epi32(_mm_madd_epi16(h71, k0), z3h);
             let t3l = _mm_add_epi32(_mm_madd_epi16(l71, k3), z4l);
             let t3h = _mm_add_epi32(_mm_madd_epi16(h71, k3), z4h);
-            let (l53, h53) = (_mm_unpacklo_epi16(x[5], x[3]), _mm_unpackhi_epi16(x[5], x[3]));
-            let (k1, k2) = (pair(F_2_053 - F_2_562, -F_2_562), pair(-F_2_562, F_3_072 - F_2_562));
+            let (l53, h53) = (
+                _mm_unpacklo_epi16(x[5], x[3]),
+                _mm_unpackhi_epi16(x[5], x[3]),
+            );
+            let (k1, k2) = (
+                pair(F_2_053 - F_2_562, -F_2_562),
+                pair(-F_2_562, F_3_072 - F_2_562),
+            );
             let t1l = _mm_add_epi32(_mm_madd_epi16(l53, k1), z4l);
             let t1h = _mm_add_epi32(_mm_madd_epi16(h53, k1), z4h);
             let t2l = _mm_add_epi32(_mm_madd_epi16(l53, k2), z3l);
             let t2h = _mm_add_epi32(_mm_madd_epi16(h53, k2), z3h);
-            let o = |l: __m128i, h: __m128i| _mm_packs_epi32(_mm_srai_epi32::<SH>(_mm_add_epi32(l, rnd)), _mm_srai_epi32::<SH>(_mm_add_epi32(h, rnd)));
+            let o = |l: __m128i, h: __m128i| {
+                _mm_packs_epi32(
+                    _mm_srai_epi32::<SH>(_mm_add_epi32(l, rnd)),
+                    _mm_srai_epi32::<SH>(_mm_add_epi32(h, rnd)),
+                )
+            };
             [
                 o(_mm_add_epi32(t10l, t3l), _mm_add_epi32(t10h, t3h)),
                 o(_mm_add_epi32(t11l, t2l), _mm_add_epi32(t11h, t2h)),
@@ -526,7 +584,10 @@ pub(super) mod sse2 {
             for r in 0..4 {
                 let p = _mm_add_epi8(_mm_packs_epi16(o[2 * r], o[2 * r + 1]), center);
                 _mm_storel_epi64(out.add(2 * r * stride) as *mut __m128i, p);
-                _mm_storel_epi64(out.add((2 * r + 1) * stride) as *mut __m128i, _mm_unpackhi_epi64(p, p));
+                _mm_storel_epi64(
+                    out.add((2 * r + 1) * stride) as *mut __m128i,
+                    _mm_unpackhi_epi64(p, p),
+                );
             }
         }
     }
@@ -541,11 +602,15 @@ pub(super) mod avx2 {
     use std::arch::x86_64::*;
 
     #[inline(always)]
-    unsafe fn pair(a: i32, b: i32) -> __m256i { unsafe { _mm256_set1_epi32(((b as u32) << 16 | (a as u16 as u32)) as i32) } }
+    unsafe fn pair(a: i32, b: i32) -> __m256i {
+        unsafe { _mm256_set1_epi32(((b as u32) << 16 | (a as u16 as u32)) as i32) }
+    }
 
     /// Interleaved 16-bit pairs of `a`, `b` for all 8 lanes (low half: lanes 0-3, high half: 4-7)
     #[inline(always)]
-    unsafe fn w(a: __m128i, b: __m128i) -> __m256i { unsafe { _mm256_set_m128i(_mm_unpackhi_epi16(a, b), _mm_unpacklo_epi16(a, b)) } }
+    unsafe fn w(a: __m128i, b: __m128i) -> __m256i {
+        unsafe { _mm256_set_m128i(_mm_unpackhi_epi16(a, b), _mm_unpacklo_epi16(a, b)) }
+    }
 
     #[inline]
     #[target_feature(enable = "avx2")]
@@ -564,11 +629,23 @@ pub(super) mod avx2 {
             let z3 = _mm256_madd_epi16(p34, pair(F_1_175 - F_1_961, F_1_175));
             let z4 = _mm256_madd_epi16(p34, pair(F_1_175, F_1_175 - F_0_390));
             let p71 = w(x[7], x[1]);
-            let t0 = _mm256_add_epi32(_mm256_madd_epi16(p71, pair(F_0_298 - F_0_899, -F_0_899)), z3);
-            let t3 = _mm256_add_epi32(_mm256_madd_epi16(p71, pair(-F_0_899, F_1_501 - F_0_899)), z4);
+            let t0 = _mm256_add_epi32(
+                _mm256_madd_epi16(p71, pair(F_0_298 - F_0_899, -F_0_899)),
+                z3,
+            );
+            let t3 = _mm256_add_epi32(
+                _mm256_madd_epi16(p71, pair(-F_0_899, F_1_501 - F_0_899)),
+                z4,
+            );
             let p53 = w(x[5], x[3]);
-            let t1 = _mm256_add_epi32(_mm256_madd_epi16(p53, pair(F_2_053 - F_2_562, -F_2_562)), z4);
-            let t2 = _mm256_add_epi32(_mm256_madd_epi16(p53, pair(-F_2_562, F_3_072 - F_2_562)), z3);
+            let t1 = _mm256_add_epi32(
+                _mm256_madd_epi16(p53, pair(F_2_053 - F_2_562, -F_2_562)),
+                z4,
+            );
+            let t2 = _mm256_add_epi32(
+                _mm256_madd_epi16(p53, pair(-F_2_562, F_3_072 - F_2_562)),
+                z3,
+            );
             let o = |v: __m256i| {
                 let v = _mm256_srai_epi32::<SH>(_mm256_add_epi32(v, rnd));
                 _mm_packs_epi32(_mm256_castsi256_si128(v), _mm256_extracti128_si256::<1>(v))
@@ -620,7 +697,10 @@ pub(super) mod avx2 {
             for r in 0..4 {
                 let p = _mm_add_epi8(_mm_packs_epi16(o[2 * r], o[2 * r + 1]), center);
                 _mm_storel_epi64(out.add(2 * r * stride) as *mut __m128i, p);
-                _mm_storel_epi64(out.add((2 * r + 1) * stride) as *mut __m128i, _mm_unpackhi_epi64(p, p));
+                _mm_storel_epi64(
+                    out.add((2 * r + 1) * stride) as *mut __m128i,
+                    _mm_unpackhi_epi64(p, p),
+                );
             }
         }
     }
@@ -651,12 +731,42 @@ mod tests {
         let mut coef: [i16; 64] = std::array::from_fn(|k| {
             let r = rng.next();
             match kind % 9 {
-                0 | 1 => if k == 0 || r % 5 == 0 { ((r >> 8) % 256) as i16 - 128 } else { 0 },
-                2 => if k == 0 { (r >> 8) as i16 } else { 0 },
+                0 | 1 => {
+                    if k == 0 || r % 5 == 0 {
+                        ((r >> 8) % 256) as i16 - 128
+                    } else {
+                        0
+                    }
+                }
+                2 => {
+                    if k == 0 {
+                        (r >> 8) as i16
+                    } else {
+                        0
+                    }
+                }
                 3 => ((r >> 8) % 4096) as i16 - 2048,
-                4 => if k / 8 < 4 { ((r >> 8) % 600) as i16 - 300 } else { 0 },
-                5 => if k % 8 < 4 { ((r >> 8) % 600) as i16 - 300 } else { 0 },
-                6 => if k % 8 < 4 && k / 8 < 4 { (r >> 8) as i16 } else { 0 },
+                4 => {
+                    if k / 8 < 4 {
+                        ((r >> 8) % 600) as i16 - 300
+                    } else {
+                        0
+                    }
+                }
+                5 => {
+                    if k % 8 < 4 {
+                        ((r >> 8) % 600) as i16 - 300
+                    } else {
+                        0
+                    }
+                }
+                6 => {
+                    if k % 8 < 4 && k / 8 < 4 {
+                        (r >> 8) as i16
+                    } else {
+                        0
+                    }
+                }
                 7 => [i16::MIN, i16::MAX, -1, 1, 0][(r % 5) as usize],
                 _ => (r >> 8) as i16,
             }
@@ -688,7 +798,12 @@ mod tests {
         let mut ws = [[0i64; 8]; 8];
         for c in 0..8 {
             let d: [i64; 8] = std::array::from_fn(|k| coef[k * 8 + c] as i64 * q[k * 8 + c] as i64);
-            if !d.iter().all(|&v| fits(v)) || !fits(d[0] + d[4]) || !fits(d[0] - d[4]) || !fits(d[7] + d[3]) || !fits(d[5] + d[1]) {
+            if !d.iter().all(|&v| fits(v))
+                || !fits(d[0] + d[4])
+                || !fits(d[0] - d[4])
+                || !fits(d[7] + d[3])
+                || !fits(d[5] + d[1])
+            {
                 return false;
             }
             let v = model::pass(d.map(|v| v as i32));
@@ -701,11 +816,15 @@ mod tests {
         }
         for row in &ws {
             let x = *row;
-            if !fits(x[0] + x[4]) || !fits(x[0] - x[4]) || !fits(x[7] + x[3]) || !fits(x[5] + x[1]) {
+            if !fits(x[0] + x[4]) || !fits(x[0] - x[4]) || !fits(x[7] + x[3]) || !fits(x[5] + x[1])
+            {
                 return false;
             }
             let v = model::pass(x.map(|v| v as i32));
-            if !v.iter().all(|&s| (-512..=511).contains(&((s as i64 + (1 << 17)) >> 18))) {
+            if !v
+                .iter()
+                .all(|&s| (-512..=511).contains(&((s as i64 + (1 << 17)) >> 18)))
+            {
                 return false;
             }
         }
@@ -721,7 +840,11 @@ mod tests {
             let (coef, q) = block(&mut rng, it);
             let q = q.map(|v| (v as u16 % 256).max(1) as i16);
             // every other block scaled down towards the typical magnitude of real data
-            let coef = if it % 2 == 0 { coef.map(|v| v % 48) } else { coef };
+            let coef = if it % 2 == 0 {
+                coef.map(|v| v % 48)
+            } else {
+                coef
+            };
             if !c_in_range(&coef, &q) {
                 continue;
             }
@@ -741,7 +864,9 @@ mod tests {
     #[cfg(target_arch = "aarch64")]
     #[test]
     fn neon_matches_model() {
-        unsafe fn k(c: *const i16, q: *const i16, o: *mut u8, s: usize) { unsafe { neon::idct(c, q, o, s) } }
+        unsafe fn k(c: *const i16, q: *const i16, o: *mut u8, s: usize) {
+            unsafe { neon::idct(c, q, o, s) }
+        }
         check("neon", Sem::Neon, k);
     }
 
@@ -752,14 +877,18 @@ mod tests {
             eprintln!("no AVX2: skipped");
             return;
         }
-        unsafe fn k(c: *const i16, q: *const i16, o: *mut u8, s: usize) { unsafe { avx2::idct(c, q, o, s) } }
+        unsafe fn k(c: *const i16, q: *const i16, o: *mut u8, s: usize) {
+            unsafe { avx2::idct(c, q, o, s) }
+        }
         check("avx2", Sem::X86, k);
     }
 
     #[cfg(target_arch = "x86_64")]
     #[test]
     fn sse2_matches_model() {
-        unsafe fn k(c: *const i16, q: *const i16, o: *mut u8, s: usize) { unsafe { sse2::idct(c, q, o, s) } }
+        unsafe fn k(c: *const i16, q: *const i16, o: *mut u8, s: usize) {
+            unsafe { sse2::idct(c, q, o, s) }
+        }
         check("sse2", Sem::X86, k);
     }
 }

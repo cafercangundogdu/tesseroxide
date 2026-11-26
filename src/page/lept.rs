@@ -30,7 +30,9 @@ pub struct LBox {
 }
 
 impl LBox {
-    pub const fn new(x: i32, y: i32, w: i32, h: i32) -> LBox { LBox { x, y, w, h } }
+    pub const fn new(x: i32, y: i32, w: i32, h: i32) -> LBox {
+        LBox { x, y, w, h }
+    }
     /// `boxClipToRectangle`: intersection with the image (None if empty)
     pub fn clip_to(&self, w: i32, h: i32) -> Option<LBox> {
         if self.x >= w || self.y >= h || self.x + self.w <= 0 || self.y + self.h <= 0 {
@@ -50,10 +52,14 @@ impl LBox {
 // ------------------------------------------------------------------ basic helpers
 
 /// `pixZero`: are there no black pixels at all?
-pub fn is_zero(b: &Bitmap) -> bool { first_nz(&b.data).is_none() }
+pub fn is_zero(b: &Bitmap) -> bool {
+    first_nz(&b.data).is_none()
+}
 
 /// `pixCountPixels`
-pub fn count_pixels(b: &Bitmap) -> i32 { count_nz(&b.data) as i32 }
+pub fn count_pixels(b: &Bitmap) -> i32 {
+    count_nz(&b.data) as i32
+}
 
 /// `pixClipRectangle` (box is clipped to the image; None if no intersection)
 pub fn clip_rectangle(b: &Bitmap, bx: &LBox) -> Option<Bitmap> {
@@ -90,9 +96,13 @@ fn fill_rect(b: &mut Bitmap, bx: &LBox, v: u8) {
     }
 }
 /// `pixClearInRect`
-pub fn clear_in_rect(b: &mut Bitmap, bx: &LBox) { fill_rect(b, bx, 0); }
+pub fn clear_in_rect(b: &mut Bitmap, bx: &LBox) {
+    fill_rect(b, bx, 0);
+}
 /// `pixSetInRect`
-pub fn set_in_rect(b: &mut Bitmap, bx: &LBox) { fill_rect(b, bx, 1); }
+pub fn set_in_rect(b: &mut Bitmap, bx: &LBox) {
+    fill_rect(b, bx, 1);
+}
 
 /// `boxCreate(x, y, w, h)`: None if invalid (negative size; box extending outside the +quarter)
 pub fn box_create(mut x: i32, mut y: i32, mut w: i32, mut h: i32) -> Option<LBox> {
@@ -127,7 +137,10 @@ pub fn scan_bounds(b: &Bitmap, x0: i32, y0: i32, x1: i32, y1: i32) -> Option<LBo
     let (xa, xb) = (x0 as usize, x1 as usize + 1);
     let row = |y: i32| &b.data[y as usize * w + xa..y as usize * w + xb];
     let miny = (y0..=y1).find(|&y| first_nz(row(y)).is_some())?;
-    let maxy = (miny..=y1).rev().find(|&y| first_nz(row(y)).is_some()).unwrap_or(miny);
+    let maxy = (miny..=y1)
+        .rev()
+        .find(|&y| first_nz(row(y)).is_some())
+        .unwrap_or(miny);
     let (mut minx, mut maxx) = (usize::MAX, None::<usize>);
     for y in miny..=maxy {
         let r = row(y);
@@ -213,12 +226,16 @@ fn block32_zero(b: &[u8]) -> bool {
     // SAFETY: SSE2 is a baseline feature on x86_64; b is 32 bytes (unaligned load).
     unsafe {
         use std::arch::x86_64::*;
-        let v = _mm_or_si128(_mm_loadu_si128(b.as_ptr() as *const __m128i), _mm_loadu_si128(b.as_ptr().add(16) as *const __m128i));
+        let v = _mm_or_si128(
+            _mm_loadu_si128(b.as_ptr() as *const __m128i),
+            _mm_loadu_si128(b.as_ptr().add(16) as *const __m128i),
+        );
         _mm_movemask_epi8(_mm_cmpeq_epi8(v, _mm_setzero_si128())) == 0xffff
     }
     #[cfg(not(any(target_arch = "aarch64", target_arch = "x86_64")))]
     {
-        b.chunks_exact(8).all(|c| u64::from_le_bytes(c.try_into().unwrap()) == 0)
+        b.chunks_exact(8)
+            .all(|c| u64::from_le_bytes(c.try_into().unwrap()) == 0)
     }
 }
 
@@ -243,11 +260,20 @@ pub fn count_nz(s: &[u8]) -> usize {
 
 /// `pixClipBoxToForeground(pixs, boxs, NULL, &boxd)`: if `boxs` is None, the whole image
 /// (`pixClipToForeground`). None if there is no foreground or the box is invalid.
-pub fn clip_box_to_foreground(b: &Bitmap, boxs: Option<LBox>) -> Option<LBox> { clip_box_to_foreground_with(b.w, b.h, boxs, |x0, y0, x1, y1| scan_bounds(b, x0, y0, x1, y1)) }
+pub fn clip_box_to_foreground(b: &Bitmap, boxs: Option<LBox>) -> Option<LBox> {
+    clip_box_to_foreground_with(b.w, b.h, boxs, |x0, y0, x1, y1| {
+        scan_bounds(b, x0, y0, x1, y1)
+    })
+}
 
 /// [`clip_box_to_foreground`] for a `w` x `h` image whose foreground box in a closed region is given by
 /// `scan(x0, y0, x1, y1)` ([`scan_bounds`] semantics).
-pub fn clip_box_to_foreground_with(w: i32, h: i32, boxs: Option<LBox>, scan: impl Fn(i32, i32, i32, i32) -> Option<LBox>) -> Option<LBox> {
+pub fn clip_box_to_foreground_with(
+    w: i32,
+    h: i32,
+    boxs: Option<LBox>,
+    scan: impl Fn(i32, i32, i32, i32) -> Option<LBox>,
+) -> Option<LBox> {
     let Some(bs) = boxs else {
         if w <= 0 || h <= 0 {
             return None;
@@ -299,11 +325,21 @@ pub struct Gray8 {
 }
 
 impl Gray8 {
-    pub fn new(w: i32, h: i32) -> Gray8 { Gray8 { w, h, data: vec![0; (w.max(0) * h.max(0)) as usize] } }
+    pub fn new(w: i32, h: i32) -> Gray8 {
+        Gray8 {
+            w,
+            h,
+            data: vec![0; (w.max(0) * h.max(0)) as usize],
+        }
+    }
     #[inline]
-    pub fn get(&self, x: i32, y: i32) -> i32 { self.data[(y * self.w + x) as usize] as i32 }
+    pub fn get(&self, x: i32, y: i32) -> i32 {
+        self.data[(y * self.w + x) as usize] as i32
+    }
     #[inline]
-    pub fn set(&mut self, x: i32, y: i32, v: u8) { self.data[(y * self.w + x) as usize] = v; }
+    pub fn set(&mut self, x: i32, y: i32, v: u8) {
+        self.data[(y * self.w + x) as usize] = v;
+    }
 }
 
 /// `pixBlockconv(pix, wc, hc)` (8 bpp; `pixBlockconvGray` + `blockconvLow`, including border normalization)
@@ -346,12 +382,18 @@ pub fn blockconv(s: &Gray8, mut wc: i32, mut hc: i32) -> Gray8 {
             let i = (y0 + k) as i32;
             let imin = (i - 1 - hc).max(0) as usize;
             let imax = (i + hc).min(h - 1) as usize;
-            let (rmin, rmax) = (&acc[imin * wu..(imin + 1) * wu], &acc[imax * wu..(imax + 1) * wu]);
+            let (rmin, rmax) = (
+                &acc[imin * wu..(imin + 1) * wu],
+                &acc[imax * wu..(imax + 1) * wu],
+            );
             for (j, o) in out.iter_mut().enumerate() {
                 let jj = j as i32;
                 let jmin = (jj - 1 - wc).max(0) as usize;
                 let jmax = (jj + wc).min(w - 1) as usize;
-                let val = rmax[jmax].wrapping_sub(rmax[jmin]).wrapping_add(rmin[jmin]).wrapping_sub(rmin[jmax]);
+                let val = rmax[jmax]
+                    .wrapping_sub(rmax[jmin])
+                    .wrapping_add(rmin[jmin])
+                    .wrapping_sub(rmin[jmax]);
                 // (l_uint8)(norm * val + 0.5): product is float, addition is double (no fusion)
                 *o = ((norm * val as f32) as f64 + 0.5) as u8;
             }
@@ -426,14 +468,21 @@ fn rop(d: &mut Bitmap, s: &Bitmap, op: impl Fn(u8, u8) -> u8) {
     }
     let (dw, sw) = (d.w as usize, s.w as usize);
     // row slices (bounds checked once per row: the loop vectorizes)
-    for (drow, srow) in d.data.chunks_exact_mut(dw).zip(s.data.chunks_exact(sw)).take(h) {
+    for (drow, srow) in d
+        .data
+        .chunks_exact_mut(dw)
+        .zip(s.data.chunks_exact(sw))
+        .take(h)
+    {
         for (o, &v) in drow[..w].iter_mut().zip(&srow[..w]) {
             *o = op(v, *o);
         }
     }
 }
 /// `pixSubtract(a, a, b)`: a &= !b (in the intersection)
-pub fn subtract_in_place(a: &mut Bitmap, b: &Bitmap) { rop(a, b, |s, d| d & (s ^ 1)); }
+pub fn subtract_in_place(a: &mut Bitmap, b: &Bitmap) {
+    rop(a, b, |s, d| d & (s ^ 1));
+}
 /// `pixSubtract(NULL, a, b)`
 pub fn subtract(a: &Bitmap, b: &Bitmap) -> Bitmap {
     let mut d = a.clone();
@@ -441,7 +490,9 @@ pub fn subtract(a: &Bitmap, b: &Bitmap) -> Bitmap {
     d
 }
 /// `pixAnd(a, a, b)` (`a &= b`)
-pub fn and_in_place(a: &mut Bitmap, b: &Bitmap) { rop(a, b, |s, d| d & s); }
+pub fn and_in_place(a: &mut Bitmap, b: &Bitmap) {
+    rop(a, b, |s, d| d & s);
+}
 /// `pixAnd(NULL, a, b)` (`a & b`)
 pub fn and(a: &Bitmap, b: &Bitmap) -> Bitmap {
     let mut d = a.clone();
@@ -449,7 +500,9 @@ pub fn and(a: &Bitmap, b: &Bitmap) -> Bitmap {
     d
 }
 /// `pixOr(a, a, b)` (`a |= b`)
-pub fn or_in_place(a: &mut Bitmap, b: &Bitmap) { rop(a, b, |s, d| d | s); }
+pub fn or_in_place(a: &mut Bitmap, b: &Bitmap) {
+    rop(a, b, |s, d| d | s);
+}
 
 // ------------------------------------------------------------------ morphology (brick sels)
 
@@ -515,19 +568,29 @@ fn for_each_run_nz(row: &[u8], mut f: impl FnMut(usize, usize)) {
 /// A `w` x `h` image whose rows are produced by `f(first_row, rows)` on zeroed row blocks, in parallel
 /// like [`super::par::rows_mut`]. The buffer is not zeroed up front (`calloc` of a reused large block
 /// clears it serially): each row block is cleared by the thread that fills it.
-pub(crate) fn new_rows_par(w: i32, h: i32, min_rows: usize, f: impl Fn(usize, &mut [u8]) + Sync) -> Bitmap {
+pub(crate) fn new_rows_par(
+    w: i32,
+    h: i32,
+    min_rows: usize,
+    f: impl Fn(usize, &mut [u8]) + Sync,
+) -> Bitmap {
     let (wu, hu) = (w.max(0) as usize, h.max(0) as usize);
     let n = wu * hu;
     let mut data: Vec<u8> = Vec::with_capacity(n);
     if wu > 0 {
-        super::par::rows_mut(&mut data.spare_capacity_mut()[..n], wu, min_rows, |y0, blk| {
-            for v in blk.iter_mut() {
-                v.write(0);
-            }
-            // SAFETY: every element of `blk` was just initialized; MaybeUninit<u8> has u8's layout.
-            let blk = unsafe { &mut *(blk as *mut [std::mem::MaybeUninit<u8>] as *mut [u8]) };
-            f(y0, blk);
-        });
+        super::par::rows_mut(
+            &mut data.spare_capacity_mut()[..n],
+            wu,
+            min_rows,
+            |y0, blk| {
+                for v in blk.iter_mut() {
+                    v.write(0);
+                }
+                // SAFETY: every element of `blk` was just initialized; MaybeUninit<u8> has u8's layout.
+                let blk = unsafe { &mut *(blk as *mut [std::mem::MaybeUninit<u8>] as *mut [u8]) };
+                f(y0, blk);
+            },
+        );
     }
     // SAFETY: rows_mut hands out every row block of the first n elements exactly once (all initialized above).
     unsafe { data.set_len(n) };
@@ -544,7 +607,10 @@ fn dilate_h(s: &Bitmap, hs: i32) -> Bitmap {
     let (lo, hi) = (hs as usize - 1 - cx, cx);
     let w = s.w as usize;
     new_rows_par(s.w, s.h, PAR_MIN_ROWS, |y0, out| {
-        for (row, drow) in s.data[y0 * w..].chunks_exact(w).zip(out.chunks_exact_mut(w)) {
+        for (row, drow) in s.data[y0 * w..]
+            .chunks_exact(w)
+            .zip(out.chunks_exact_mut(w))
+        {
             for_each_run(row, |a, b| {
                 let (x0, x1) = (a.saturating_sub(hi), (b + lo).min(w));
                 drow[x0..x1].fill(1);
@@ -575,23 +641,39 @@ trait Counter: Copy + Default + Eq + Send + Sync {
 }
 impl Counter for u8 {
     #[inline(always)]
-    fn from_i32(v: i32) -> Self { v as u8 }
+    fn from_i32(v: i32) -> Self {
+        v as u8
+    }
     #[inline(always)]
-    fn from_u8(v: u8) -> Self { v }
+    fn from_u8(v: u8) -> Self {
+        v
+    }
     #[inline(always)]
-    fn add(self, o: Self) -> Self { self.wrapping_add(o) }
+    fn add(self, o: Self) -> Self {
+        self.wrapping_add(o)
+    }
     #[inline(always)]
-    fn sub(self, o: Self) -> Self { self.wrapping_sub(o) }
+    fn sub(self, o: Self) -> Self {
+        self.wrapping_sub(o)
+    }
 }
 impl Counter for u16 {
     #[inline(always)]
-    fn from_i32(v: i32) -> Self { v as u16 }
+    fn from_i32(v: i32) -> Self {
+        v as u16
+    }
     #[inline(always)]
-    fn from_u8(v: u8) -> Self { v as u16 }
+    fn from_u8(v: u8) -> Self {
+        v as u16
+    }
     #[inline(always)]
-    fn add(self, o: Self) -> Self { self.wrapping_add(o) }
+    fn add(self, o: Self) -> Self {
+        self.wrapping_add(o)
+    }
     #[inline(always)]
-    fn sub(self, o: Self) -> Self { self.wrapping_sub(o) }
+    fn sub(self, o: Self) -> Self {
+        self.wrapping_sub(o)
+    }
 }
 
 fn vwindow_t<C: Counter>(s: &Bitmap, lo: i32, hi: i32, erode: bool) -> Bitmap {
@@ -672,7 +754,10 @@ fn erode_h(s: &Bitmap, hs: i32) -> Bitmap {
     let (lo, hi) = (cx, hs as usize - 1 - cx);
     let w = s.w as usize;
     new_rows_par(s.w, s.h, PAR_MIN_ROWS, |y0, out| {
-        for (row, drow) in s.data[y0 * w..].chunks_exact(w).zip(out.chunks_exact_mut(w)) {
+        for (row, drow) in s.data[y0 * w..]
+            .chunks_exact(w)
+            .zip(out.chunks_exact_mut(w))
+        {
             for_each_run(row, |a, b| {
                 if b - a >= hs as usize {
                     drow[a + lo..b - hi].fill(1);
@@ -692,9 +777,13 @@ fn erode_v(s: &Bitmap, vs: i32) -> Bitmap {
 }
 
 /// `pixDilateBrick`
-pub fn dilate_brick(s: &Bitmap, hsize: i32, vsize: i32) -> Bitmap { dilate_v(&dilate_h(s, hsize), vsize) }
+pub fn dilate_brick(s: &Bitmap, hsize: i32, vsize: i32) -> Bitmap {
+    dilate_v(&dilate_h(s, hsize), vsize)
+}
 /// `pixErodeBrick`
-pub fn erode_brick(s: &Bitmap, hsize: i32, vsize: i32) -> Bitmap { erode_v(&erode_h(s, hsize), vsize) }
+pub fn erode_brick(s: &Bitmap, hsize: i32, vsize: i32) -> Bitmap {
+    erode_v(&erode_h(s, hsize), vsize)
+}
 /// `pixOpenBrick` (separable: erosion h, v; dilation h, v)
 pub fn open_brick(s: &Bitmap, hsize: i32, vsize: i32) -> Bitmap {
     let e = erode_brick(s, hsize, vsize);
@@ -802,8 +891,14 @@ fn pack32_sse2(ch: &[u8; 32]) -> u32 {
     // SAFETY: SSE2 is a baseline feature on x86_64; unaligned loads of the 32 bytes.
     unsafe {
         let z = _mm_setzero_si128();
-        let lo = _mm_movemask_epi8(_mm_cmpeq_epi8(_mm_loadu_si128(ch.as_ptr() as *const __m128i), z)) as u32;
-        let hi = _mm_movemask_epi8(_mm_cmpeq_epi8(_mm_loadu_si128(ch.as_ptr().add(16) as *const __m128i), z)) as u32;
+        let lo = _mm_movemask_epi8(_mm_cmpeq_epi8(
+            _mm_loadu_si128(ch.as_ptr() as *const __m128i),
+            z,
+        )) as u32;
+        let hi = _mm_movemask_epi8(_mm_cmpeq_epi8(
+            _mm_loadu_si128(ch.as_ptr().add(16) as *const __m128i),
+            z,
+        )) as u32;
         (!(lo | (hi << 16))).reverse_bits()
     }
 }
@@ -814,7 +909,12 @@ fn pack32_sse2(ch: &[u8; 32]) -> u32 {
 unsafe fn pack32_avx2_impl(ch: &[u8; 32]) -> u32 {
     use std::arch::x86_64::*;
     // SAFETY: the caller checked AVX2; unaligned load of the 32 bytes.
-    let m = unsafe { _mm256_movemask_epi8(_mm256_cmpeq_epi8(_mm256_loadu_si256(ch.as_ptr() as *const __m256i), _mm256_setzero_si256())) } as u32;
+    let m = unsafe {
+        _mm256_movemask_epi8(_mm256_cmpeq_epi8(
+            _mm256_loadu_si256(ch.as_ptr() as *const __m256i),
+            _mm256_setzero_si256(),
+        ))
+    } as u32;
     (!m).reverse_bits()
 }
 
@@ -832,7 +932,11 @@ fn pack32_fn() -> fn(&[u8; 32]) -> u32 {
     }
     #[cfg(target_arch = "x86_64")]
     {
-        if std::arch::is_x86_feature_detected!("avx2") { pack32_avx2 } else { pack32_sse2 }
+        if std::arch::is_x86_feature_detected!("avx2") {
+            pack32_avx2
+        } else {
+            pack32_sse2
+        }
     }
     #[cfg(not(any(target_arch = "aarch64", target_arch = "x86_64")))]
     {
@@ -872,7 +976,11 @@ fn unpack_or_into(d: &[u32], wpl: usize, out: &mut Bitmap) {
     if w <= 0 {
         return;
     }
-    for (row, words) in out.data.chunks_exact_mut(w as usize).zip(d.chunks_exact(wpl)) {
+    for (row, words) in out
+        .data
+        .chunks_exact_mut(w as usize)
+        .zip(d.chunks_exact(wpl))
+    {
         for (ch, &word) in row.chunks_mut(32).zip(words) {
             if word == 0 {
                 continue;
@@ -936,7 +1044,9 @@ struct FillGeom {
 impl FillGeom {
     /// Is a change `diff` of word `j` visible to `pixEqual` (inside the image width)?
     #[inline(always)]
-    fn visible(&self, j: usize, diff: u32) -> bool { j < self.full || (j == self.full && diff & self.endmask != 0) }
+    fn visible(&self, j: usize, diff: u32) -> bool {
+        j < self.full || (j == self.full && diff & self.endmask != 0)
+    }
 }
 
 /// Non-zero word range [lo, hi) of a row (lo == hi: all zero).
@@ -945,7 +1055,10 @@ type Span = (usize, usize);
 fn span_of(row: &[u32]) -> Span {
     match row.iter().position(|&v| v != 0) {
         None => (0, 0),
-        Some(lo) => (lo, row.len() - row.iter().rev().position(|&v| v != 0).unwrap()),
+        Some(lo) => (
+            lo,
+            row.len() - row.iter().rev().position(|&v| v != 0).unwrap(),
+        ),
     }
 }
 
@@ -1049,7 +1162,15 @@ fn fill_row_fwd(d: &mut [u32], m: &[u32], g: &FillGeom, i: usize, ws: Span, old:
         return (false, false, old);
     }
     let sp = span_of(&d[i * g.wpls + ws.0..i * g.wpls + j]);
-    (true, vis, if sp.0 < sp.1 { (sp.0 + ws.0, sp.1 + ws.0) } else { (0, 0) })
+    (
+        true,
+        vis,
+        if sp.0 < sp.1 {
+            (sp.0 + ws.0, sp.1 + ws.0)
+        } else {
+            (0, 0)
+        },
+    )
 }
 
 /// Row `i` of the LR->UL pass restricted to the work span `ws` (and the carry run continuing to its left).
@@ -1081,13 +1202,37 @@ fn fill_row_bwd(d: &mut [u32], m: &[u32], g: &FillGeom, i: usize, ws: Span, old:
         return (false, false, old);
     }
     let sp = span_of(&d[i * g.wpls + lo..i * g.wpls + ws.1]);
-    (true, vis, if sp.0 < sp.1 { (sp.0 + lo, sp.1 + lo) } else { (0, 0) })
+    (
+        true,
+        vis,
+        if sp.0 < sp.1 {
+            (sp.0 + lo, sp.1 + lo)
+        } else {
+            (0, 0)
+        },
+    )
 }
 
 /// `seedfillBinaryLow`: one UL->LR and one LR->UL pass over all words (reference for [`seedfill_iter`]).
 #[cfg(test)]
-fn seedfill_low(d: &mut [u32], hs: usize, wpls: usize, m: &[u32], hm: usize, wplm: usize, conn: i32) {
-    let g = FillGeom { h: hs.min(hm), wpl: wpls.min(wplm), wpls, wplm, conn, full: 0, endmask: 0 };
+fn seedfill_low(
+    d: &mut [u32],
+    hs: usize,
+    wpls: usize,
+    m: &[u32],
+    hm: usize,
+    wplm: usize,
+    conn: i32,
+) {
+    let g = FillGeom {
+        h: hs.min(hm),
+        wpl: wpls.min(wplm),
+        wpls,
+        wplm,
+        conn,
+        full: 0,
+        endmask: 0,
+    };
     if g.h == 0 || g.wpl == 0 {
         return;
     }
@@ -1194,29 +1339,75 @@ pub fn seedfill_from_rows(mask: &Bitmap, rows: &[usize], conn: i32) -> (Vec<u32>
     for &r in rows {
         d[r * wpl..(r + 1) * wpl].copy_from_slice(&m[r * wpl..(r + 1) * wpl]);
     }
-    seedfill_packed_iter(d, wpl, mask.w, mask.h as usize, &m, wpl, mask.h as usize, conn)
+    seedfill_packed_iter(
+        d,
+        wpl,
+        mask.w,
+        mask.h as usize,
+        &m,
+        wpl,
+        mask.h as usize,
+        conn,
+    )
 }
 
 /// The packed result of `pixSeedfillBinary` (seed's size, `wpl` words per row).
 fn seedfill_packed(seed: &Bitmap, mask: &Bitmap, conn: i32) -> (Vec<u32>, usize) {
     let (d, wpld) = pack(seed);
     let (m, wplm) = pack(mask);
-    seedfill_packed_iter(d, wpld, seed.w, seed.h as usize, &m, wplm, mask.h as usize, conn)
+    seedfill_packed_iter(
+        d,
+        wpld,
+        seed.w,
+        seed.h as usize,
+        &m,
+        wplm,
+        mask.h as usize,
+        conn,
+    )
 }
 
 /// The iterations of `pixSeedfillBinary` on a packed seed `d` (`seed_w` pixels / `wpld` words per row, `hd`
 /// rows) and packed mask `m`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn seedfill_packed_iter(mut d: Vec<u32>, wpld: usize, seed_w: i32, hd: usize, m: &[u32], wplm: usize, hm: usize, conn: i32) -> (Vec<u32>, usize) {
+pub(crate) fn seedfill_packed_iter(
+    mut d: Vec<u32>,
+    wpld: usize,
+    seed_w: i32,
+    hd: usize,
+    m: &[u32],
+    wplm: usize,
+    hm: usize,
+    conn: i32,
+) -> (Vec<u32>, usize) {
     // pixEqual: only bits within the image width are compared
     let full = (seed_w.max(0) / 32) as usize;
     let endbits = seed_w.max(0) % 32;
-    let endmask: u32 = if endbits == 0 { 0 } else { !(u32::MAX >> endbits) };
-    let g = FillGeom { h: hd.min(hm), wpl: wpld.min(wplm), wpls: wpld, wplm, conn, full, endmask };
+    let endmask: u32 = if endbits == 0 {
+        0
+    } else {
+        !(u32::MAX >> endbits)
+    };
+    let g = FillGeom {
+        h: hd.min(hm),
+        wpl: wpld.min(wplm),
+        wpls: wpld,
+        wplm,
+        conn,
+        full,
+        endmask,
+    };
     // rows outside the processed region never change: the pixEqual test of the iteration reduces to the
     // processed rows (seedfill_iter's return value)
-    let span = (0..g.h).map(|i| span_of(&d[i * wpld..i * wpld + g.wpl])).collect();
-    let mut st = FillRows { span, bwd_grew: vec![false; g.h], fwd_grew: vec![false; g.h], first: true };
+    let span = (0..g.h)
+        .map(|i| span_of(&d[i * wpld..i * wpld + g.wpl]))
+        .collect();
+    let mut st = FillRows {
+        span,
+        bwd_grew: vec![false; g.h],
+        fwd_grew: vec![false; g.h],
+        first: true,
+    };
     for _ in 0..40 {
         if !seedfill_iter(&mut d, m, &g, &mut st) {
             break;
@@ -1245,12 +1436,19 @@ pub fn conn_comp(b: &Bitmap, conn: i32, with_pix: bool) -> Vec<Comp> {
     if w == 0 || h == 0 {
         return vec![];
     }
-    conn_comp_runs(h, conn, with_pix, |y, f| for_each_run_nz(&b.data[y * w..(y + 1) * w], f))
+    conn_comp_runs(h, conn, with_pix, |y, f| {
+        for_each_run_nz(&b.data[y * w..(y + 1) * w], f)
+    })
 }
 
 /// [`conn_comp`] over an image given by its rows' 1-runs: `row_runs(y, f)` calls `f(a, b)` for each
 /// half-open run [a, b) of row `y` in increasing order (`h` rows).
-pub(crate) fn conn_comp_runs(h: usize, conn: i32, with_pix: bool, mut row_runs: impl FnMut(usize, &mut dyn FnMut(usize, usize))) -> Vec<Comp> {
+pub(crate) fn conn_comp_runs(
+    h: usize,
+    conn: i32,
+    with_pix: bool,
+    mut row_runs: impl FnMut(usize, &mut dyn FnMut(usize, usize)),
+) -> Vec<Comp> {
     // runs: (x0, x1) half-open; row_start[y]..row_start[y+1]
     let mut runs: Vec<(u32, u32)> = Vec::new();
     let mut run_y: Vec<u32> = Vec::new();
@@ -1321,8 +1519,16 @@ pub(crate) fn conn_comp_runs(h: usize, conn: i32, with_pix: bool, mut row_runs: 
     let mut out: Vec<Comp> = boxes
         .iter()
         .map(|&(x0, y0, x1, y1)| {
-            let bx = LBox::new(x0 as i32, y0 as i32, (x1 - x0 + 1) as i32, (y1 - y0 + 1) as i32);
-            Comp { bx, pix: with_pix.then(|| Bitmap::new(bx.w, bx.h)) }
+            let bx = LBox::new(
+                x0 as i32,
+                y0 as i32,
+                (x1 - x0 + 1) as i32,
+                (y1 - y0 + 1) as i32,
+            );
+            Comp {
+                bx,
+                pix: with_pix.then(|| Bitmap::new(bx.w, bx.h)),
+            }
         })
         .collect();
     if with_pix {
@@ -1351,7 +1557,11 @@ pub fn reduce_rank_binary2(s: &Bitmap, level: i32) -> Bitmap {
     for (y, drow) in d.data.chunks_exact_mut(wd).enumerate() {
         let r0 = &s.data[2 * y * w..2 * y * w + 2 * wd];
         let r1 = &s.data[(2 * y + 1) * w..(2 * y + 1) * w + 2 * wd];
-        for ((o, a), b) in drow.iter_mut().zip(r0.chunks_exact(2)).zip(r1.chunks_exact(2)) {
+        for ((o, a), b) in drow
+            .iter_mut()
+            .zip(r0.chunks_exact(2))
+            .zip(r1.chunks_exact(2))
+        {
             let c = a[0] as i32 + a[1] as i32 + b[0] as i32 + b[1] as i32;
             *o = (c >= level) as u8;
         }
@@ -1427,113 +1637,122 @@ mod tests {
 
     /// The previous (direct) port of pixBlockconv: reference for [`blockconv`].
     fn blockconv_ref(s: &Gray8, mut wc: i32, mut hc: i32) -> Gray8 {
-    let (w, h) = (s.w, s.h);
-    if wc <= 0 || hc <= 0 {
-        return s.clone();
-    }
-    if w < 2 * wc + 1 || h < 2 * hc + 1 {
-        wc = wc.min((w - 1) / 2);
-        hc = hc.min((h - 1) / 2);
-    }
-    if wc == 0 || hc == 0 {
-        return s.clone();
-    }
-    // pixBlockconvAccum
-    let mut acc = vec![0u32; (w * h) as usize];
-    for i in 0..h {
-        for j in 0..w {
-            let v = s.data[(i * w + j) as usize] as u32;
-            let idx = (i * w + j) as usize;
-            acc[idx] = if i == 0 {
-                if j == 0 { v } else { acc[idx - 1].wrapping_add(v) }
-            } else if j == 0 {
-                v.wrapping_add(acc[idx - w as usize])
-            } else {
-                v.wrapping_add(acc[idx - 1]).wrapping_add(acc[idx - w as usize]).wrapping_sub(acc[idx - w as usize - 1])
-            };
+        let (w, h) = (s.w, s.h);
+        if wc <= 0 || hc <= 0 {
+            return s.clone();
         }
-    }
-    let mut d = Gray8::new(w, h);
-    let wmwc = w - wc;
-    let hmhc = h - hc;
-    if wmwc <= 0 || hmhc <= 0 {
-        return d;
-    }
-    let fwc = 2 * wc + 1;
-    let fhc = 2 * hc + 1;
-    let norm: f32 = (1.0f64 / (fwc as f32 * fhc as f32) as f64) as f32;
-    let a = |r: i32, c: i32| acc[(r * w + c) as usize];
-    for i in 0..h {
-        let imin = (i - 1 - hc).max(0);
-        let imax = (i + hc).min(h - 1);
-        for j in 0..w {
-            let jmin = (j - 1 - wc).max(0);
-            let jmax = (j + wc).min(w - 1);
-            let val = a(imax, jmax).wrapping_sub(a(imax, jmin)).wrapping_add(a(imin, jmin)).wrapping_sub(a(imin, jmax));
-            // (l_uint8)(norm * val + 0.5): product is float, addition is double (no fusion)
-            let v = ((norm * val as f32) as f64 + 0.5) as u8;
-            d.set(j, i, v);
+        if w < 2 * wc + 1 || h < 2 * hc + 1 {
+            wc = wc.min((w - 1) / 2);
+            hc = hc.min((h - 1) / 2);
         }
-    }
-    let fix = |d: &mut Gray8, i: i32, j: i32, f: f32| {
-        let val = d.get(j, i) as u32;
-        let r = (val as f32 * f).min(255.0);
-        d.set(j, i, r as u8);
-    };
-    for i in 0..=hc {
-        let hn = 1.max(hc + i);
-        let normh = fhc as f32 / hn as f32;
-        for j in 0..=wc {
-            let wn = 1.max(wc + j);
-            let normw = fwc as f32 / wn as f32;
+        if wc == 0 || hc == 0 {
+            return s.clone();
+        }
+        // pixBlockconvAccum
+        let mut acc = vec![0u32; (w * h) as usize];
+        for i in 0..h {
+            for j in 0..w {
+                let v = s.data[(i * w + j) as usize] as u32;
+                let idx = (i * w + j) as usize;
+                acc[idx] = if i == 0 {
+                    if j == 0 {
+                        v
+                    } else {
+                        acc[idx - 1].wrapping_add(v)
+                    }
+                } else if j == 0 {
+                    v.wrapping_add(acc[idx - w as usize])
+                } else {
+                    v.wrapping_add(acc[idx - 1])
+                        .wrapping_add(acc[idx - w as usize])
+                        .wrapping_sub(acc[idx - w as usize - 1])
+                };
+            }
+        }
+        let mut d = Gray8::new(w, h);
+        let wmwc = w - wc;
+        let hmhc = h - hc;
+        if wmwc <= 0 || hmhc <= 0 {
+            return d;
+        }
+        let fwc = 2 * wc + 1;
+        let fhc = 2 * hc + 1;
+        let norm: f32 = (1.0f64 / (fwc as f32 * fhc as f32) as f64) as f32;
+        let a = |r: i32, c: i32| acc[(r * w + c) as usize];
+        for i in 0..h {
+            let imin = (i - 1 - hc).max(0);
+            let imax = (i + hc).min(h - 1);
+            for j in 0..w {
+                let jmin = (j - 1 - wc).max(0);
+                let jmax = (j + wc).min(w - 1);
+                let val = a(imax, jmax)
+                    .wrapping_sub(a(imax, jmin))
+                    .wrapping_add(a(imin, jmin))
+                    .wrapping_sub(a(imin, jmax));
+                // (l_uint8)(norm * val + 0.5): product is float, addition is double (no fusion)
+                let v = ((norm * val as f32) as f64 + 0.5) as u8;
+                d.set(j, i, v);
+            }
+        }
+        let fix = |d: &mut Gray8, i: i32, j: i32, f: f32| {
             let val = d.get(j, i) as u32;
-            let r = (val as f32 * normh * normw).min(255.0);
+            let r = (val as f32 * f).min(255.0);
             d.set(j, i, r as u8);
+        };
+        for i in 0..=hc {
+            let hn = 1.max(hc + i);
+            let normh = fhc as f32 / hn as f32;
+            for j in 0..=wc {
+                let wn = 1.max(wc + j);
+                let normw = fwc as f32 / wn as f32;
+                let val = d.get(j, i) as u32;
+                let r = (val as f32 * normh * normw).min(255.0);
+                d.set(j, i, r as u8);
+            }
+            for j in wc + 1..wmwc {
+                fix(&mut d, i, j, normh);
+            }
+            for j in wmwc..w {
+                let wn = wc + w - j;
+                let normw = fwc as f32 / wn as f32;
+                let val = d.get(j, i) as u32;
+                let r = (val as f32 * normh * normw).min(255.0);
+                d.set(j, i, r as u8);
+            }
         }
-        for j in wc + 1..wmwc {
-            fix(&mut d, i, j, normh);
+        for i in hmhc..h {
+            let hn = hc + h - i;
+            let normh = fhc as f32 / hn as f32;
+            for j in 0..=wc {
+                let wn = wc + j;
+                let normw = fwc as f32 / wn as f32;
+                let val = d.get(j, i) as u32;
+                let r = (val as f32 * normh * normw).min(255.0);
+                d.set(j, i, r as u8);
+            }
+            for j in wc + 1..wmwc {
+                fix(&mut d, i, j, normh);
+            }
+            for j in wmwc..w {
+                let wn = wc + w - j;
+                let normw = fwc as f32 / wn as f32;
+                let val = d.get(j, i) as u32;
+                let r = (val as f32 * normh * normw).min(255.0);
+                d.set(j, i, r as u8);
+            }
         }
-        for j in wmwc..w {
-            let wn = wc + w - j;
-            let normw = fwc as f32 / wn as f32;
-            let val = d.get(j, i) as u32;
-            let r = (val as f32 * normh * normw).min(255.0);
-            d.set(j, i, r as u8);
+        for i in hc + 1..hmhc {
+            for j in 0..=wc {
+                let wn = wc + j;
+                fix(&mut d, i, j, fwc as f32 / wn as f32);
+            }
+            for j in wmwc..w {
+                let wn = wc + w - j;
+                fix(&mut d, i, j, fwc as f32 / wn as f32);
+            }
         }
+        d
     }
-    for i in hmhc..h {
-        let hn = hc + h - i;
-        let normh = fhc as f32 / hn as f32;
-        for j in 0..=wc {
-            let wn = wc + j;
-            let normw = fwc as f32 / wn as f32;
-            let val = d.get(j, i) as u32;
-            let r = (val as f32 * normh * normw).min(255.0);
-            d.set(j, i, r as u8);
-        }
-        for j in wc + 1..wmwc {
-            fix(&mut d, i, j, normh);
-        }
-        for j in wmwc..w {
-            let wn = wc + w - j;
-            let normw = fwc as f32 / wn as f32;
-            let val = d.get(j, i) as u32;
-            let r = (val as f32 * normh * normw).min(255.0);
-            d.set(j, i, r as u8);
-        }
-    }
-    for i in hc + 1..hmhc {
-        for j in 0..=wc {
-            let wn = wc + j;
-            fix(&mut d, i, j, fwc as f32 / wn as f32);
-        }
-        for j in wmwc..w {
-            let wn = wc + w - j;
-            fix(&mut d, i, j, fwc as f32 / wn as f32);
-        }
-    }
-    d
-}
 
     #[test]
     fn pack32_simd_matches_scalar() {
@@ -1580,7 +1799,11 @@ mod tests {
             }
             for (wc, hc) in [(1, 1), (2, 3), (5, 1), (0, 1)] {
                 for n in [1, 3] {
-                    assert_eq!(super::super::par::with_threads(n, || blockconv(&g, wc, hc)), blockconv_ref(&g, wc, hc), "{w}x{h} ({wc},{hc})");
+                    assert_eq!(
+                        super::super::par::with_threads(n, || blockconv(&g, wc, hc)),
+                        blockconv_ref(&g, wc, hc),
+                        "{w}x{h} ({wc},{hc})"
+                    );
                 }
             }
         }
@@ -1588,7 +1811,14 @@ mod tests {
 
     fn bm(rows: &[&str]) -> Bitmap {
         let (h, w) = (rows.len() as i32, rows[0].len() as i32);
-        Bitmap { w, h, data: rows.iter().flat_map(|r| r.bytes().map(|b| (b == b'#') as u8)).collect() }
+        Bitmap {
+            w,
+            h,
+            data: rows
+                .iter()
+                .flat_map(|r| r.bytes().map(|b| (b == b'#') as u8))
+                .collect(),
+        }
     }
 
     // ---- old (prefix-sum) morphology: bit-exactness reference for the fast versions
@@ -1697,7 +1927,6 @@ mod tests {
         ref_vwindow(s, cy, vs - 1 - cy, true)
     }
 
-
     fn rnd_bitmap(seed: &mut u64, w: i32, h: i32, density: u32) -> Bitmap {
         let mut b = Bitmap::new(w, h);
         // to create runs: the state flips randomly along the row
@@ -1717,24 +1946,64 @@ mod tests {
     #[test]
     fn morphology_matches_reference() {
         let mut seed = 0x9e37_79b9_7f4a_7c15u64;
-        for &(w, h) in &[(1, 1), (7, 3), (8, 8), (9, 17), (33, 5), (64, 40), (131, 67), (300, 20)] {
+        for &(w, h) in &[
+            (1, 1),
+            (7, 3),
+            (8, 8),
+            (9, 17),
+            (33, 5),
+            (64, 40),
+            (131, 67),
+            (300, 20),
+        ] {
             for density in [2u32, 10, 40, 90] {
                 let b = rnd_bitmap(&mut seed, w, h, density);
                 for sz in [1, 2, 3, 4, 5, 8, 15, 16, 31, 70, 255, 256, 300] {
-                    assert_eq!(dilate_h(&b, sz), ref_dilate_h(&b, sz), "dilate_h {w}x{h} d{density} s{sz}");
-                    assert_eq!(erode_h(&b, sz), ref_erode_h(&b, sz), "erode_h {w}x{h} d{density} s{sz}");
-                    assert_eq!(dilate_v(&b, sz), ref_dilate_v(&b, sz), "dilate_v {w}x{h} d{density} s{sz}");
-                    assert_eq!(erode_v(&b, sz), ref_erode_v(&b, sz), "erode_v {w}x{h} d{density} s{sz}");
+                    assert_eq!(
+                        dilate_h(&b, sz),
+                        ref_dilate_h(&b, sz),
+                        "dilate_h {w}x{h} d{density} s{sz}"
+                    );
+                    assert_eq!(
+                        erode_h(&b, sz),
+                        ref_erode_h(&b, sz),
+                        "erode_h {w}x{h} d{density} s{sz}"
+                    );
+                    assert_eq!(
+                        dilate_v(&b, sz),
+                        ref_dilate_v(&b, sz),
+                        "dilate_v {w}x{h} d{density} s{sz}"
+                    );
+                    assert_eq!(
+                        erode_v(&b, sz),
+                        ref_erode_v(&b, sz),
+                        "erode_v {w}x{h} d{density} s{sz}"
+                    );
                 }
             }
         }
         // parallel path split into row blocks (heights exceeding PAR_MIN_ROWS, 1/2/3/8 threads)
-        for &(w, h) in &[(37, 2 * PAR_MIN_ROWS as i32 + 5), (70, 4 * PAR_MIN_ROWS as i32 + 11)] {
+        for &(w, h) in &[
+            (37, 2 * PAR_MIN_ROWS as i32 + 5),
+            (70, 4 * PAR_MIN_ROWS as i32 + 11),
+        ] {
             let b = rnd_bitmap(&mut seed, w, h, 20);
             for sz in [1, 2, 5, 16, 70, 300] {
-                let want = (ref_dilate_h(&b, sz), ref_erode_h(&b, sz), ref_dilate_v(&b, sz), ref_erode_v(&b, sz));
+                let want = (
+                    ref_dilate_h(&b, sz),
+                    ref_erode_h(&b, sz),
+                    ref_dilate_v(&b, sz),
+                    ref_erode_v(&b, sz),
+                );
                 for n in [1, 2, 3, 8] {
-                    let got = super::super::par::with_threads(n, || (dilate_h(&b, sz), erode_h(&b, sz), dilate_v(&b, sz), erode_v(&b, sz)));
+                    let got = super::super::par::with_threads(n, || {
+                        (
+                            dilate_h(&b, sz),
+                            erode_h(&b, sz),
+                            dilate_v(&b, sz),
+                            erode_v(&b, sz),
+                        )
+                    });
                     assert!(got == want, "parallel morphology {w}x{h} s{sz} n{n}");
                 }
             }
@@ -1754,11 +2023,16 @@ mod tests {
                 }
                 for x0 in 0..w.min(4) {
                     for y0 in 0..h.min(3) {
-                        for (x1, y1) in [(w - 1, h - 1), ((w - 1) / 2 + x0 / 2, h - 1), (w - 1, (h - 1) / 2 + y0 / 2)] {
+                        for (x1, y1) in [
+                            (w - 1, h - 1),
+                            ((w - 1) / 2 + x0 / 2, h - 1),
+                            (w - 1, (h - 1) / 2 + y0 / 2),
+                        ] {
                             if x1 < x0 || y1 < y0 {
                                 continue;
                             }
-                            let (mut minx, mut maxx, mut miny, mut maxy) = (i32::MAX, -1, i32::MAX, -1);
+                            let (mut minx, mut maxx, mut miny, mut maxy) =
+                                (i32::MAX, -1, i32::MAX, -1);
                             for y in y0..=y1 {
                                 for x in x0..=x1 {
                                     if b.get(x, y) {
@@ -1769,8 +2043,13 @@ mod tests {
                                     }
                                 }
                             }
-                            let want = (maxx >= 0).then(|| LBox::new(minx, miny, maxx - minx + 1, maxy - miny + 1));
-                            assert_eq!(scan_bounds(&b, x0, y0, x1, y1), want, "{w}x{h} ({x0},{y0})-({x1},{y1})");
+                            let want = (maxx >= 0)
+                                .then(|| LBox::new(minx, miny, maxx - minx + 1, maxy - miny + 1));
+                            assert_eq!(
+                                scan_bounds(&b, x0, y0, x1, y1),
+                                want,
+                                "{w}x{h} ({x0},{y0})-({x1},{y1})"
+                            );
                         }
                     }
                 }
@@ -1786,7 +2065,11 @@ mod tests {
         assert_eq!(count_nz(&big), big.len());
         // SIMD 32-byte skips: a single non-zero byte at each position, various lengths
         for len in [0usize, 1, 31, 32, 33, 63, 64, 65, 100, 257] {
-            for pos in (0..len).step_by(3).chain([len.wrapping_sub(1)]).filter(|&p| p < len) {
+            for pos in (0..len)
+                .step_by(3)
+                .chain([len.wrapping_sub(1)])
+                .filter(|&p| p < len)
+            {
                 let mut v = vec![0u8; len];
                 v[pos] = 1 + (pos % 250) as u8;
                 assert_eq!(first_nz(&v), Some(pos));
@@ -1859,7 +2142,6 @@ mod tests {
         out
     }
 
-
     #[test]
     fn connected_component_matches_reference() {
         let mut seed = 0x5555_1234_abcd_0001u64;
@@ -1909,10 +2191,24 @@ mod tests {
                 assert_eq!(hfill(w & m, m), hfill_ref(w & m, m), "{w:#x} {m:#x}");
             }
         }
-        for &(w, h) in &[(1, 1), (7, 3), (31, 2), (32, 2), (33, 4), (100, 5), (257, 3)] {
+        for &(w, h) in &[
+            (1, 1),
+            (7, 3),
+            (31, 2),
+            (32, 2),
+            (33, 4),
+            (100, 5),
+            (257, 3),
+        ] {
             let mut b = Bitmap::new(w, h);
             for v in b.data.iter_mut() {
-                *v = match rnd() % 5 { 0 => 0, 1 => 1, 2 => 255, 3 => 0, _ => (rnd() % 256) as u8 };
+                *v = match rnd() % 5 {
+                    0 => 0,
+                    1 => 1,
+                    2 => 255,
+                    3 => 0,
+                    _ => (rnd() % 256) as u8,
+                };
             }
             let (p, wpl) = pack(&b);
             for y in 0..h as usize {
@@ -1941,7 +2237,10 @@ mod tests {
                 let d = reduce_rank_binary2(&b, level);
                 for y in 0..h / 2 {
                     for x in 0..w / 2 {
-                        let c = b.get(2 * x, 2 * y) as i32 + b.get(2 * x + 1, 2 * y) as i32 + b.get(2 * x, 2 * y + 1) as i32 + b.get(2 * x + 1, 2 * y + 1) as i32;
+                        let c = b.get(2 * x, 2 * y) as i32
+                            + b.get(2 * x + 1, 2 * y) as i32
+                            + b.get(2 * x, 2 * y + 1) as i32
+                            + b.get(2 * x + 1, 2 * y + 1) as i32;
                         assert_eq!(d.get(x, y), c >= level);
                     }
                 }
@@ -1956,7 +2255,10 @@ mod tests {
         assert_eq!(seedfill_binary(&seed, &mask, 8), mask);
         assert_eq!(seedfill_binary(&seed, &mask, 4), mask);
         let mask2 = bm(&["##..##", "..#.#.", ".#.#.."]);
-        assert_eq!(seedfill_binary(&seed, &mask2, 4), bm(&["##....", "......", "......"]));
+        assert_eq!(
+            seedfill_binary(&seed, &mask2, 4),
+            bm(&["##....", "......", "......"])
+        );
     }
 
     /// Reference `pixSeedfillBinary`: full passes until `pixEqual` (at most 40 iterations).
@@ -1966,7 +2268,11 @@ mod tests {
         let (hd, hm) = (seed.h as usize, mask.h as usize);
         let full = (seed.w / 32) as usize;
         let endbits = seed.w % 32;
-        let endmask: u32 = if endbits == 0 { 0 } else { !(u32::MAX >> endbits) };
+        let endmask: u32 = if endbits == 0 {
+            0
+        } else {
+            !(u32::MAX >> endbits)
+        };
         let equal = |a: &[u32], b: &[u32]| {
             (0..hd).all(|y| {
                 let (ra, rb) = (&a[y * wpld..(y + 1) * wpld], &b[y * wpld..(y + 1) * wpld]);
@@ -2019,12 +2325,23 @@ mod tests {
     #[test]
     fn seed_fill_row_skipping_matches_full_passes() {
         let mut seed = 0x5eedu64;
-        for &(w, h, mw, mh) in &[(1, 1, 1, 1), (31, 7, 31, 7), (33, 9, 40, 12), (70, 50, 64, 45), (100, 80, 100, 80), (257, 130, 250, 140)] {
+        for &(w, h, mw, mh) in &[
+            (1, 1, 1, 1),
+            (31, 7, 31, 7),
+            (33, 9, 40, 12),
+            (70, 50, 64, 45),
+            (100, 80, 100, 80),
+            (257, 130, 250, 140),
+        ] {
             for density in [3u32, 10, 30, 60] {
                 let s = rnd_bitmap(&mut seed, w, h, 1);
                 let m = rnd_bitmap(&mut seed, mw, mh, density);
                 for conn in [4, 8] {
-                    assert_eq!(seedfill_binary(&s, &m, conn), ref_seedfill(&s, &m, conn), "{w}x{h} mask {mw}x{mh} d{density} c{conn}");
+                    assert_eq!(
+                        seedfill_binary(&s, &m, conn),
+                        ref_seedfill(&s, &m, conn),
+                        "{w}x{h} mask {mw}x{mh} d{density} c{conn}"
+                    );
                     let mut o = s.clone();
                     seedfill_binary_or(&mut o, &m, conn);
                     let mut r = s.clone();
@@ -2051,7 +2368,11 @@ mod tests {
                 let mut s = Bitmap::new(w, h);
                 s.data[(sy * w + sx) as usize] = 1;
                 for conn in [4, 8] {
-                    assert_eq!(seedfill_binary(&s, &m, conn), ref_seedfill(&s, &m, conn), "runs {w}x{h} seed ({sx},{sy}) c{conn}");
+                    assert_eq!(
+                        seedfill_binary(&s, &m, conn),
+                        ref_seedfill(&s, &m, conn),
+                        "runs {w}x{h} seed ({sx},{sy}) c{conn}"
+                    );
                 }
             }
         }
@@ -2063,8 +2384,16 @@ mod tests {
             let mut s2 = Bitmap::new(n, n);
             s2.data[((n / 2) * n + n / 2) as usize] = 1;
             for conn in [4, 8] {
-                assert_eq!(seedfill_binary(&s, &m, conn), ref_seedfill(&s, &m, conn), "spiral {n} c{conn}");
-                assert_eq!(seedfill_binary(&s2, &m, conn), ref_seedfill(&s2, &m, conn), "spiral {n} center c{conn}");
+                assert_eq!(
+                    seedfill_binary(&s, &m, conn),
+                    ref_seedfill(&s, &m, conn),
+                    "spiral {n} c{conn}"
+                );
+                assert_eq!(
+                    seedfill_binary(&s2, &m, conn),
+                    ref_seedfill(&s2, &m, conn),
+                    "spiral {n} center c{conn}"
+                );
             }
             // the corridor is connected: a converged fill covers the whole mask; the largest spiral stops at the cap
             assert_eq!(ref_seedfill(&s, &m, 4) == m, n < 400, "spiral {n}");
@@ -2074,7 +2403,13 @@ mod tests {
     #[test]
     fn and_with_expanded_matches_expand_and() {
         let mut seed = 0xa11du64;
-        for &(dw, dh, sw, sh, f) in &[(64, 48, 4, 3, 16), (70, 50, 4, 3, 16), (60, 40, 5, 4, 16), (17, 9, 9, 5, 2), (8, 8, 8, 8, 1)] {
+        for &(dw, dh, sw, sh, f) in &[
+            (64, 48, 4, 3, 16),
+            (70, 50, 4, 3, 16),
+            (60, 40, 5, 4, 16),
+            (17, 9, 9, 5, 2),
+            (8, 8, 8, 8, 1),
+        ] {
             let d = rnd_bitmap(&mut seed, dw, dh, 20);
             let s = rnd_bitmap(&mut seed, sw, sh, 40);
             let mut a = d.clone();

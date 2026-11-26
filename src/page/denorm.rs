@@ -27,9 +27,23 @@ pub struct Denorm {
 
 impl Denorm {
     /// Single layer: `SetupNormalization(nullptr, &rotation, nullptr, 0, 0, 1, 1, 0, 0)`
-    pub fn new(rotation: Option<FCoord>) -> Denorm { Denorm { layers: vec![DenormLayer { rotation, x_scale: 1.0, y_scale: 1.0 }] } }
+    pub fn new(rotation: Option<FCoord>) -> Denorm {
+        Denorm {
+            layers: vec![DenormLayer {
+                rotation,
+                x_scale: 1.0,
+                y_scale: 1.0,
+            }],
+        }
+    }
     /// New layer (its predecessor is `self`)
-    pub fn push(&mut self, rotation: Option<FCoord>, x_scale: f32, y_scale: f32) { self.layers.push(DenormLayer { rotation, x_scale, y_scale }); }
+    pub fn push(&mut self, rotation: Option<FCoord>, x_scale: f32, y_scale: f32) {
+        self.layers.push(DenormLayer {
+            rotation,
+            x_scale,
+            y_scale,
+        });
+    }
 
     /// `LocalDenormTransform(FCOORD)`: layer `i`
     fn local_denorm(&self, i: usize, pt: FCoord) -> FCoord {
@@ -52,7 +66,10 @@ impl Denorm {
     /// `DenormTransform(nullptr, TPOINT)`: with IntCastRounded
     pub fn denorm_transform(&self, pt: ICoord) -> ICoord {
         let f = self.denorm_transform_f(FCoord::new(pt.x as f32, pt.y as f32));
-        ICoord::new(super::geom::int_cast_rounded_f(f.x), super::geom::int_cast_rounded_f(f.y))
+        ICoord::new(
+            super::geom::int_cast_rounded_f(f.x),
+            super::geom::int_cast_rounded_f(f.y),
+        )
     }
     /// `LocalNormTransform(FCOORD)`: layer `i`
     fn local_norm(&self, i: usize, pt: FCoord) -> FCoord {

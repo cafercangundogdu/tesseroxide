@@ -5,7 +5,9 @@ use libfuzzer_sys::fuzz_target;
 
 fuzz_target!(|data: &[u8]| {
     let _ = tesseroxide::model::Unicharset::parse(&String::from_utf8_lossy(data));
-    let Ok(us) = tesseroxide::unichar::UnicharsetExt::parse(data) else { return };
+    let Ok(us) = tesseroxide::unichar::UnicharsetExt::parse(data) else {
+        return;
+    };
     // Encode the last line of the same data as a word
     let tail = data.rsplit(|&b| b == b'\n').next().unwrap_or(&[]);
     let _ = us.encode_word(tail);

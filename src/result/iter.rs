@@ -23,7 +23,11 @@
 //! the start of a short run and immediately overwrites it; `CalculateTextlineOrder` in an RTL
 //! paragraph pulls neutral words at the end of the line into the LTR run).
 // The structure of the C/C++ source (indexed loops, do-while conditions) is deliberately preserved.
-#![allow(clippy::needless_range_loop, clippy::nonminimal_bool, clippy::type_complexity)]
+#![allow(
+    clippy::needless_range_loop,
+    clippy::nonminimal_bool,
+    clippy::type_complexity
+)]
 use super::*;
 use std::sync::Arc;
 
@@ -102,23 +106,69 @@ const U_RTL_ARABIC: u8 = 13;
 /// Approximate ICU bidi class of a code point (fallback when the unicharset direction is absent).
 /// In training Tesseract records `u_charDirection(first code point)`; this table covers common scripts.
 pub fn unicode_direction(s: &str) -> u8 {
-    let Some(c) = s.chars().next() else { return U_OTHER_NEUTRAL };
+    let Some(c) = s.chars().next() else {
+        return U_OTHER_NEUTRAL;
+    };
     let u = c as u32;
     match u {
-        0x30..=0x39 | 0xB2 | 0xB3 | 0xB9 | 0x6F0..=0x6F9 | 0x2070..=0x2079 | 0x2080..=0x2089 | 0xFF10..=0xFF19 => U_EURO_NUM,
-        0x2B | 0x2D | 0x207A | 0x207B | 0x208A | 0x208B | 0x2212 | 0xFB29 | 0xFE62 | 0xFE63 | 0xFF0B | 0xFF0D => U_EURO_NUM_SEP,
-        0x23..=0x25 | 0xA2..=0xA5 | 0xB0 | 0xB1 | 0x2030..=0x2034 | 0x20A0..=0x20CF | 0x2103 | 0x2109 | 0x212E | 0x2213
-        | 0xFE5F | 0xFE69 | 0xFE6A | 0xFF03..=0xFF05 | 0xFFE0 | 0xFFE1 | 0xFFE5 | 0xFFE6 => U_EURO_NUM_TERM,
+        0x30..=0x39
+        | 0xB2
+        | 0xB3
+        | 0xB9
+        | 0x6F0..=0x6F9
+        | 0x2070..=0x2079
+        | 0x2080..=0x2089
+        | 0xFF10..=0xFF19 => U_EURO_NUM,
+        0x2B | 0x2D | 0x207A | 0x207B | 0x208A | 0x208B | 0x2212 | 0xFB29 | 0xFE62 | 0xFE63
+        | 0xFF0B | 0xFF0D => U_EURO_NUM_SEP,
+        0x23..=0x25
+        | 0xA2..=0xA5
+        | 0xB0
+        | 0xB1
+        | 0x2030..=0x2034
+        | 0x20A0..=0x20CF
+        | 0x2103
+        | 0x2109
+        | 0x212E
+        | 0x2213
+        | 0xFE5F
+        | 0xFE69
+        | 0xFE6A
+        | 0xFF03..=0xFF05
+        | 0xFFE0
+        | 0xFFE1
+        | 0xFFE5
+        | 0xFFE6 => U_EURO_NUM_TERM,
         0x660..=0x669 | 0x66B | 0x66C | 0x600..=0x605 | 0x6DD => U_ARABIC_NUM,
-        0x2C | 0x2E | 0x2F | 0x3A | 0xA0 | 0x60C | 0x202F | 0x2044 | 0xFE50 | 0xFE52 | 0xFE55 | 0xFF0C | 0xFF0E | 0xFF0F | 0xFF1A => {
-            U_COMMON_NUM_SEP
-        }
+        0x2C | 0x2E | 0x2F | 0x3A | 0xA0 | 0x60C | 0x202F | 0x2044 | 0xFE50 | 0xFE52 | 0xFE55
+        | 0xFF0C | 0xFF0E | 0xFF0F | 0xFF1A => U_COMMON_NUM_SEP,
         0x9 | 0xB | 0x1F => 8,
         0xA | 0xD | 0x1C..=0x1E | 0x85 | 0x2029 => 7,
         0x20 | 0xC | 0x1680 | 0x2000..=0x200A | 0x2028 | 0x205F | 0x3000 => 9,
-        0x300..=0x36F | 0x483..=0x489 | 0x591..=0x5BD | 0x5BF | 0x5C1 | 0x5C2 | 0x5C4 | 0x5C5 | 0x5C7 | 0x610..=0x61A
-        | 0x64B..=0x65F | 0x670 | 0x6D6..=0x6DC | 0x6DF..=0x6E4 | 0x6E7 | 0x6E8 | 0x6EA..=0x6ED | 0x200B | 0x200C
-        | 0x200D | 0x711 | 0x730..=0x74A | 0x7A6..=0x7B0 | 0x7EB..=0x7F3 => 17,
+        0x300..=0x36F
+        | 0x483..=0x489
+        | 0x591..=0x5BD
+        | 0x5BF
+        | 0x5C1
+        | 0x5C2
+        | 0x5C4
+        | 0x5C5
+        | 0x5C7
+        | 0x610..=0x61A
+        | 0x64B..=0x65F
+        | 0x670
+        | 0x6D6..=0x6DC
+        | 0x6DF..=0x6E4
+        | 0x6E7
+        | 0x6E8
+        | 0x6EA..=0x6ED
+        | 0x200B
+        | 0x200C
+        | 0x200D
+        | 0x711
+        | 0x730..=0x74A
+        | 0x7A6..=0x7B0
+        | 0x7EB..=0x7F3 => 17,
         // direction formatting characters: LRE, LRO, RLE, RLO, PDF, FSI, LRI, RLI, PDI
         0x202A => 11,
         0x202D => 12,
@@ -129,16 +179,66 @@ pub fn unicode_direction(s: &str) -> u8 {
         0x2066 => 20,
         0x2067 => 21,
         0x2069 => 22,
-        0x5BE | 0x5C0 | 0x5C3 | 0x5C6 | 0x5D0..=0x5FF | 0x7C0..=0x7FF | 0x800..=0x85F | 0xFB1D..=0xFB4F | 0x10800..=0x10FFF
-        | 0x1E800..=0x1EDFF | 0x200F => U_RTL,
-        0x608 | 0x60B | 0x60D | 0x61B..=0x64A | 0x66D..=0x66F | 0x671..=0x6D5 | 0x6E5 | 0x6E6 | 0x6EE | 0x6EF | 0x6FA..=0x6FF
-        | 0x700..=0x7BF | 0x860..=0x8FF | 0xFB50..=0xFDFF | 0xFE70..=0xFEFF | 0x1EE00..=0x1EEFF => U_RTL_ARABIC,
-        0x21 | 0x22 | 0x26..=0x2A | 0x3B..=0x40 | 0x5B..=0x60 | 0x7B..=0x7E | 0xA1 | 0xA6..=0xA9 | 0xAB | 0xAC | 0xAE | 0xAF
-        | 0xB4 | 0xB6..=0xB8 | 0xBB..=0xBF | 0xD7 | 0xF7 | 0x2010..=0x2027 | 0x2035..=0x2043 | 0x2045..=0x205E
-        | 0x2190..=0x2211 | 0x2214..=0x2335 | 0x2500..=0x27FF | 0x3001..=0x3004 | 0x3008..=0x3020 | 0xFE10..=0xFE19
-        | 0xFE30..=0xFE4F | 0xFF01 | 0xFF02 | 0xFF06..=0xFF0A | 0xFF1B..=0xFF20 | 0xFF3B..=0xFF40 | 0xFF5B..=0xFF65 => {
-            U_OTHER_NEUTRAL
-        }
+        0x5BE
+        | 0x5C0
+        | 0x5C3
+        | 0x5C6
+        | 0x5D0..=0x5FF
+        | 0x7C0..=0x7FF
+        | 0x800..=0x85F
+        | 0xFB1D..=0xFB4F
+        | 0x10800..=0x10FFF
+        | 0x1E800..=0x1EDFF
+        | 0x200F => U_RTL,
+        0x608
+        | 0x60B
+        | 0x60D
+        | 0x61B..=0x64A
+        | 0x66D..=0x66F
+        | 0x671..=0x6D5
+        | 0x6E5
+        | 0x6E6
+        | 0x6EE
+        | 0x6EF
+        | 0x6FA..=0x6FF
+        | 0x700..=0x7BF
+        | 0x860..=0x8FF
+        | 0xFB50..=0xFDFF
+        | 0xFE70..=0xFEFF
+        | 0x1EE00..=0x1EEFF => U_RTL_ARABIC,
+        0x21
+        | 0x22
+        | 0x26..=0x2A
+        | 0x3B..=0x40
+        | 0x5B..=0x60
+        | 0x7B..=0x7E
+        | 0xA1
+        | 0xA6..=0xA9
+        | 0xAB
+        | 0xAC
+        | 0xAE
+        | 0xAF
+        | 0xB4
+        | 0xB6..=0xB8
+        | 0xBB..=0xBF
+        | 0xD7
+        | 0xF7
+        | 0x2010..=0x2027
+        | 0x2035..=0x2043
+        | 0x2045..=0x205E
+        | 0x2190..=0x2211
+        | 0x2214..=0x2335
+        | 0x2500..=0x27FF
+        | 0x3001..=0x3004
+        | 0x3008..=0x3020
+        | 0xFE10..=0xFE19
+        | 0xFE30..=0xFE4F
+        | 0xFF01
+        | 0xFF02
+        | 0xFF06..=0xFF0A
+        | 0xFF1B..=0xFF20
+        | 0xFF3B..=0xFF40
+        | 0xFF5B..=0xFF65 => U_OTHER_NEUTRAL,
         0x200E => U_LTR,
         _ => U_LTR,
     }
@@ -149,7 +249,13 @@ pub fn unicode_direction(s: &str) -> u8 {
 /// `U_LEFT_TO_RIGHT`, not ICU's WS class. Therefore a space inside a word (e.g. at the end of an RTL line
 /// the word "ونسى ") makes the word DIR_MIX and Tesseract appends RLM.
 fn sym_dir(s: &SymbolResult) -> u8 {
-    s.direction.unwrap_or_else(|| if s.text == " " { U_LTR } else { unicode_direction(&s.text) })
+    s.direction.unwrap_or_else(|| {
+        if s.text == " " {
+            U_LTR
+        } else {
+            unicode_direction(&s.text)
+        }
+    })
 }
 
 /// `LTRResultIterator::WordDirection` (WERD_RES::AnyRtlCharsInWord / AnyLtrCharsInWord).
@@ -171,8 +277,13 @@ pub fn word_direction(w: &WordResult) -> StrongDirection {
 
 /// `ResultIterator::CurrentParagraphIsLtr` (for a single paragraph).
 pub fn paragraph_is_ltr(p: &Paragraph) -> bool {
-    let mut words = p.lines.iter().flat_map(|l| l.words.iter().map(move |w| (l as *const TextLine, w)));
-    let Some((first_line, first)) = words.next() else { return true };
+    let mut words = p
+        .lines
+        .iter()
+        .flat_map(|l| l.words.iter().map(move |w| (l as *const TextLine, w)));
+    let Some((first_line, first)) = words.next() else {
+        return true;
+    };
     let d0 = word_direction(first);
     let leftmost_rtl = d0 == StrongDirection::RightToLeft;
     let mut rightmost_ltr = d0 == StrongDirection::LeftToRight;
@@ -299,13 +410,23 @@ fn positions(page: &Page) -> Vec<Pos> {
     let mut v = Vec::new();
     for (b, blk) in page.blocks.iter().enumerate() {
         if blk.paragraphs.iter().all(|p| p.lines.is_empty()) {
-            v.push(Pos { b, p: 0, l: 0, w: None });
+            v.push(Pos {
+                b,
+                p: 0,
+                l: 0,
+                w: None,
+            });
             continue;
         }
         for (p, para) in blk.paragraphs.iter().enumerate() {
             for (l, line) in para.lines.iter().enumerate() {
                 for w in 0..line.words.len() {
-                    v.push(Pos { b, p, l, w: Some(w) });
+                    v.push(Pos {
+                        b,
+                        p,
+                        l,
+                        w: Some(w),
+                    });
                 }
             }
         }
@@ -340,7 +461,9 @@ impl<'a> ResultIter<'a> {
         r
     }
     /// `GetLTRIterator()` equivalent: strictly left-to-right iterator.
-    pub fn new_ltr(page: &'a Page) -> Self { Self::raw(page, false) }
+    pub fn new_ltr(page: &'a Page) -> Self {
+        Self::raw(page, false)
+    }
 
     fn raw(page: &'a Page, bidi: bool) -> Self {
         let mut r = ResultIter {
@@ -362,27 +485,75 @@ impl<'a> ResultIter<'a> {
     }
 
     /// `preserve_interword_spaces` parameter (inter-word spaces in the line text come from `WERD::space()`).
-    pub fn set_preserve_interword_spaces(&mut self, v: bool) { self.preserve_interword_spaces = v; }
+    pub fn set_preserve_interword_spaces(&mut self, v: bool) {
+        self.preserve_interword_spaces = v;
+    }
     /// `SetLineSeparator`
-    pub fn set_line_separator(&mut self, s: &str) { self.line_separator = s.into(); }
+    pub fn set_line_separator(&mut self, s: &str) {
+        self.line_separator = s.into();
+    }
     /// `SetParagraphSeparator`
-    pub fn set_paragraph_separator(&mut self, s: &str) { self.paragraph_separator = s.into(); }
+    pub fn set_paragraph_separator(&mut self, s: &str) {
+        self.paragraph_separator = s.into();
+    }
     /// The page the iterator walks.
-    pub fn page(&self) -> &'a Page { self.page }
+    pub fn page(&self) -> &'a Page {
+        self.page
+    }
 
     // ------------------------------------------------------------ PAGE_RES_IT equivalent
-    fn n(&self) -> usize { self.pos.len() }
-    fn at(&self, i: usize) -> Option<Pos> { self.pos.get(i).copied() }
-    fn block_i(&self, i: usize) -> Option<usize> { self.at(i).map(|p| p.b) }
-    fn row_i(&self, i: usize) -> Option<(usize, usize, usize)> { self.at(i).filter(|p| p.w.is_some()).map(|p| (p.b, p.p, p.l)) }
-    fn para_i(&self, i: usize) -> Option<(usize, usize)> { self.row_i(i).map(|(b, p, _)| (b, p)) }
-    fn cur_block(&self) -> Option<usize> { self.block_i(self.it) }
-    fn prev_block(&self) -> Option<usize> { if self.it == 0 { None } else { self.block_i(self.it - 1) } }
-    fn cur_row(&self) -> Option<(usize, usize, usize)> { self.row_i(self.it) }
-    fn prev_row(&self) -> Option<(usize, usize, usize)> { if self.it == 0 { None } else { self.row_i(self.it - 1) } }
-    fn cur_para(&self) -> Option<(usize, usize)> { self.para_i(self.it) }
-    fn prev_para(&self) -> Option<(usize, usize)> { if self.it == 0 { None } else { self.para_i(self.it - 1) } }
-    fn first_word_index(&self) -> usize { (0..self.n()).find(|&i| self.pos[i].w.is_some()).unwrap_or(self.n()) }
+    fn n(&self) -> usize {
+        self.pos.len()
+    }
+    fn at(&self, i: usize) -> Option<Pos> {
+        self.pos.get(i).copied()
+    }
+    fn block_i(&self, i: usize) -> Option<usize> {
+        self.at(i).map(|p| p.b)
+    }
+    fn row_i(&self, i: usize) -> Option<(usize, usize, usize)> {
+        self.at(i)
+            .filter(|p| p.w.is_some())
+            .map(|p| (p.b, p.p, p.l))
+    }
+    fn para_i(&self, i: usize) -> Option<(usize, usize)> {
+        self.row_i(i).map(|(b, p, _)| (b, p))
+    }
+    fn cur_block(&self) -> Option<usize> {
+        self.block_i(self.it)
+    }
+    fn prev_block(&self) -> Option<usize> {
+        if self.it == 0 {
+            None
+        } else {
+            self.block_i(self.it - 1)
+        }
+    }
+    fn cur_row(&self) -> Option<(usize, usize, usize)> {
+        self.row_i(self.it)
+    }
+    fn prev_row(&self) -> Option<(usize, usize, usize)> {
+        if self.it == 0 {
+            None
+        } else {
+            self.row_i(self.it - 1)
+        }
+    }
+    fn cur_para(&self) -> Option<(usize, usize)> {
+        self.para_i(self.it)
+    }
+    fn prev_para(&self) -> Option<(usize, usize)> {
+        if self.it == 0 {
+            None
+        } else {
+            self.para_i(self.it - 1)
+        }
+    }
+    fn first_word_index(&self) -> usize {
+        (0..self.n())
+            .find(|&i| self.pos[i].w.is_some())
+            .unwrap_or(self.n())
+    }
     fn forward_with_empties(&mut self) {
         if self.it < self.n() {
             self.it += 1;
@@ -420,16 +591,28 @@ impl<'a> ResultIter<'a> {
     }
 
     /// Index of the current symbol within the word (left to right).
-    pub fn symbol_index(&self) -> usize { self.blob_index }
+    pub fn symbol_index(&self) -> usize {
+        self.blob_index
+    }
     /// Current block / paragraph / line / word / symbol data (if any).
-    pub fn block(&self) -> Option<&'a Block> { self.cur_block().map(|b| &self.page.blocks[b]) }
-    pub fn paragraph(&self) -> Option<&'a Paragraph> { self.cur_para().map(|(b, p)| &self.page.blocks[b].paragraphs[p]) }
-    pub fn line(&self) -> Option<&'a TextLine> { self.cur_row().map(|(b, p, l)| &self.page.blocks[b].paragraphs[p].lines[l]) }
+    pub fn block(&self) -> Option<&'a Block> {
+        self.cur_block().map(|b| &self.page.blocks[b])
+    }
+    pub fn paragraph(&self) -> Option<&'a Paragraph> {
+        self.cur_para()
+            .map(|(b, p)| &self.page.blocks[b].paragraphs[p])
+    }
+    pub fn line(&self) -> Option<&'a TextLine> {
+        self.cur_row()
+            .map(|(b, p, l)| &self.page.blocks[b].paragraphs[p].lines[l])
+    }
     pub fn word(&self) -> Option<&'a WordResult> {
         let p = self.at(self.it)?;
         Some(&self.page.blocks[p.b].paragraphs[p.p].lines[p.l].words[p.w?])
     }
-    pub fn symbol(&self) -> Option<&'a SymbolResult> { self.word().and_then(|w| w.symbols.get(self.blob_index)) }
+    pub fn symbol(&self) -> Option<&'a SymbolResult> {
+        self.word().and_then(|w| w.symbols.get(self.blob_index))
+    }
 
     // ------------------------------------------------------------ PageIterator
     fn begin_word(&mut self, offset: usize) {
@@ -458,12 +641,15 @@ impl<'a> ResultIter<'a> {
     /// row belongs to the current paragraph (5.5.3 took the last paragraph start not after the current
     /// position via `cmp()`; same result, but quadratic).
     pub fn restart_paragraph(&mut self) {
-        let Some(target_block) = self.cur_block() else { return };
+        let Some(target_block) = self.cur_block() else {
+            return;
+        };
         let target_para = self.cur_para();
         let mut para = self.clone();
         para.it = self.first_word_index();
         while para.cur_block().is_some()
-            && (para.cur_block() != Some(target_block) || (para.cur_row().is_some() && para.cur_para() != target_para))
+            && (para.cur_block() != Some(target_block)
+                || (para.cur_row().is_some() && para.cur_para() != target_para))
         {
             para.forward_paragraph();
         }
@@ -510,7 +696,11 @@ impl<'a> ResultIter<'a> {
         }
         match level {
             Level::Block => self.blob_index == 0 && self.cur_block() != self.prev_block(),
-            Level::Para => self.blob_index == 0 && (self.cur_block() != self.prev_block() || self.cur_para() != self.prev_para()),
+            Level::Para => {
+                self.blob_index == 0
+                    && (self.cur_block() != self.prev_block()
+                        || self.cur_para() != self.prev_para())
+            }
             Level::TextLine => self.blob_index == 0 && self.cur_row() != self.prev_row(),
             Level::Word => self.blob_index == 0,
             Level::Symbol => true,
@@ -565,13 +755,25 @@ impl<'a> ResultIter<'a> {
     }
 
     /// `BlockType()` (Unknown at the end of the page).
-    pub fn block_kind(&self) -> BlockKind { self.block().map(|b| b.kind).unwrap_or(BlockKind::Unknown) }
+    pub fn block_kind(&self) -> BlockKind {
+        self.block().map(|b| b.kind).unwrap_or(BlockKind::Unknown)
+    }
 
     /// `Orientation()`: (orientation, writing direction, line order, skew angle).
     pub fn orientation(&self) -> (Orientation, WritingDirection, TextlineOrder, f32) {
         match self.block() {
-            None => (Orientation::PageUp, WritingDirection::LeftToRight, TextlineOrder::TopToBottom, 0.0),
-            Some(b) => (b.orientation, b.writing_direction, b.textline_order, b.deskew_angle),
+            None => (
+                Orientation::PageUp,
+                WritingDirection::LeftToRight,
+                TextlineOrder::TopToBottom,
+                0.0,
+            ),
+            Some(b) => (
+                b.orientation,
+                b.writing_direction,
+                b.textline_order,
+                b.deskew_angle,
+            ),
         }
     }
 
@@ -591,7 +793,11 @@ impl<'a> ResultIter<'a> {
     /// `RowAttributes()`: (line height = x_height + ascenders - descenders, descenders, ascenders).
     pub fn row_attributes(&self) -> Option<(f32, f32, f32)> {
         let l = self.line()?;
-        Some((l.x_height + l.ascender - l.descender, l.descender, l.ascender))
+        Some((
+            l.x_height + l.ascender - l.descender,
+            l.descender,
+            l.ascender,
+        ))
     }
 
     /// `IsAtBeginningOf(level)`
@@ -758,10 +964,19 @@ impl<'a> ResultIter<'a> {
 
     /// `WordFontAttributes()`
     pub fn word_font_attributes(&self) -> WordFont<'a> {
-        let (Some(w), Some(l)) = (self.word(), self.line()) else { return WordFont { font_id: -1, ..Default::default() } };
+        let (Some(w), Some(l)) = (self.word(), self.line()) else {
+            return WordFont {
+                font_id: -1,
+                ..Default::default()
+            };
+        };
         let row_height = l.x_height + l.ascender - l.descender;
         let yres = self.page.scaled_yres();
-        let pointsize = if yres > 0 { ((row_height * 72.0f32 / yres as f32) as f64 + 0.5) as i32 } else { 0 };
+        let pointsize = if yres > 0 {
+            ((row_height * 72.0f32 / yres as f32) as f64 + 0.5) as i32
+        } else {
+            0
+        };
         match &w.font {
             Some(f) => WordFont {
                 name: Some(f.name.as_str()),
@@ -774,30 +989,59 @@ impl<'a> ResultIter<'a> {
                 pointsize,
                 font_id: f.font_id,
             },
-            None => WordFont { pointsize, font_id: -1, ..Default::default() },
+            None => WordFont {
+                pointsize,
+                font_id: -1,
+                ..Default::default()
+            },
         }
     }
 
     /// `WordRecognitionLanguage()`
-    pub fn word_recognition_language(&self) -> Option<&'a str> { self.word().map(|w| w.lang.as_str()) }
+    pub fn word_recognition_language(&self) -> Option<&'a str> {
+        self.word().map(|w| w.lang.as_str())
+    }
     /// `WordDirection()`
-    pub fn word_direction(&self) -> StrongDirection { self.word().map(word_direction).unwrap_or(StrongDirection::Neutral) }
+    pub fn word_direction(&self) -> StrongDirection {
+        self.word()
+            .map(word_direction)
+            .unwrap_or(StrongDirection::Neutral)
+    }
     /// `WordIsFromDictionary()` (SYSTEM_DAWG_PERM, FREQ_DAWG_PERM, USER_DAWG_PERM)
-    pub fn word_is_from_dictionary(&self) -> bool { self.word().is_some_and(|w| matches!(w.permuter, 5..=7)) }
+    pub fn word_is_from_dictionary(&self) -> bool {
+        self.word().is_some_and(|w| matches!(w.permuter, 5..=7))
+    }
     /// `WordIsNumeric()` (NUMBER_PERM)
-    pub fn word_is_numeric(&self) -> bool { self.word().is_some_and(|w| w.permuter == 3) }
+    pub fn word_is_numeric(&self) -> bool {
+        self.word().is_some_and(|w| w.permuter == 3)
+    }
     /// `SymbolIsSuperscript()`
-    pub fn symbol_is_superscript(&self) -> bool { self.symbol().is_some_and(|s| s.script_pos == ScriptPos::Superscript) }
+    pub fn symbol_is_superscript(&self) -> bool {
+        self.symbol()
+            .is_some_and(|s| s.script_pos == ScriptPos::Superscript)
+    }
     /// `SymbolIsSubscript()`
-    pub fn symbol_is_subscript(&self) -> bool { self.symbol().is_some_and(|s| s.script_pos == ScriptPos::Subscript) }
+    pub fn symbol_is_subscript(&self) -> bool {
+        self.symbol()
+            .is_some_and(|s| s.script_pos == ScriptPos::Subscript)
+    }
     /// `SymbolIsDropcap()`
-    pub fn symbol_is_dropcap(&self) -> bool { self.symbol().is_some_and(|s| s.script_pos == ScriptPos::Dropcap) }
+    pub fn symbol_is_dropcap(&self) -> bool {
+        self.symbol()
+            .is_some_and(|s| s.script_pos == ScriptPos::Dropcap)
+    }
     /// `ChoiceIterator` alternatives of the current symbol (text, confidence).
-    pub fn choices(&self) -> &'a [(String, f32)] { self.symbol().map(|s| s.choices.as_slice()).unwrap_or(&[]) }
+    pub fn choices(&self) -> &'a [(String, f32)] {
+        self.symbol().map(|s| s.choices.as_slice()).unwrap_or(&[])
+    }
     /// `GetBestLSTMSymbolChoices()` (the word's CTC choices; raw)
-    pub fn lstm_symbol_choices(&self) -> Option<&'a [Vec<(String, f32)>]> { self.word().map(|w| w.lstm_choices.as_slice()) }
+    pub fn lstm_symbol_choices(&self) -> Option<&'a [Vec<(String, f32)>]> {
+        self.word().map(|w| w.lstm_choices.as_slice())
+    }
     /// `GetRawLSTMTimesteps()`
-    pub fn lstm_timesteps(&self) -> Option<&'a [Vec<Vec<(String, f32)>>]> { self.word().map(|w| w.lstm_timesteps.as_slice()) }
+    pub fn lstm_timesteps(&self) -> Option<&'a [Vec<Vec<(String, f32)>>]> {
+        self.word().map(|w| w.lstm_timesteps.as_slice())
+    }
 
     /// `BlanksBeforeWord()`
     pub fn blanks_before_word(&self) -> i32 {
@@ -805,11 +1049,17 @@ impl<'a> ResultIter<'a> {
             if self.current_paragraph_is_ltr() {
                 return self.ltr_blanks_before_word();
             }
-            return if self.is_at_beginning_of(Level::TextLine) { 0 } else { 1 };
+            return if self.is_at_beginning_of(Level::TextLine) {
+                0
+            } else {
+                1
+            };
         }
         self.ltr_blanks_before_word()
     }
-    fn ltr_blanks_before_word(&self) -> i32 { self.word().map(|w| w.blanks_before).unwrap_or(1) }
+    fn ltr_blanks_before_word(&self) -> i32 {
+        self.word().map(|w| w.blanks_before).unwrap_or(1)
+    }
 
     /// `GetUTF8Text(level)`: the text of the level (bidi-ordered with LRM/RLM marks in the reading-order iterator).
     pub fn utf8_text(&self, level: Level) -> Option<String> {
@@ -845,7 +1095,10 @@ impl<'a> ResultIter<'a> {
                     if eop {
                         text.push_str(&self.paragraph_separator);
                     }
-                    if !(level == Level::Block && r.cur_block().is_some() && r.cur_block() == r.prev_block()) {
+                    if !(level == Level::Block
+                        && r.cur_block().is_some()
+                        && r.cur_block() == r.prev_block())
+                    {
                         break;
                     }
                 }
@@ -856,7 +1109,13 @@ impl<'a> ResultIter<'a> {
 
     // ------------------------------------------------------------ ResultIterator (bidi)
     /// `ParagraphIsLtr()` (computed in the reading-order iterator; always true in the LTR iterator).
-    pub fn paragraph_is_ltr(&self) -> bool { if self.bidi { self.current_paragraph_is_ltr } else { true } }
+    pub fn paragraph_is_ltr(&self) -> bool {
+        if self.bidi {
+            self.current_paragraph_is_ltr
+        } else {
+            true
+        }
+    }
 
     fn current_paragraph_is_ltr(&self) -> bool {
         if self.word().is_none() {
@@ -909,10 +1168,15 @@ impl<'a> ResultIter<'a> {
             return (0..n).collect();
         }
         let w = self.word().unwrap();
-        let mut t: Vec<u8> = (0..n).map(|i| w.symbols.get(i).map(sym_dir).unwrap_or(U_OTHER_NEUTRAL)).collect();
+        let mut t: Vec<u8> = (0..n)
+            .map(|i| w.symbols.get(i).map(sym_dir).unwrap_or(U_OTHER_NEUTRAL))
+            .collect();
         // Step 1: European number sequences
         for i in 0..n.saturating_sub(2) {
-            if t[i] == U_EURO_NUM && t[i + 2] == U_EURO_NUM && (t[i + 1] == U_EURO_NUM_SEP || t[i + 1] == U_COMMON_NUM_SEP) {
+            if t[i] == U_EURO_NUM
+                && t[i + 2] == U_EURO_NUM
+                && (t[i + 1] == U_EURO_NUM_SEP || t[i + 1] == U_COMMON_NUM_SEP)
+            {
                 t[i + 1] = U_EURO_NUM;
             }
         }
@@ -1051,7 +1315,9 @@ impl<'a> ResultIter<'a> {
         let reading_ltr = self.current_paragraph_is_ltr ^ self.in_minor_direction;
         let order = self.calculate_textline_order_for(self.current_paragraph_is_ltr);
         let this_word_index = self.ltr_word_index();
-        let Some(mut i) = order.iter().position(|&x| x == this_word_index) else { return };
+        let Some(mut i) = order.iter().position(|&x| x == this_word_index) else {
+            return;
+        };
         let mut last_non_word_mark = 0;
         i += 1;
         while i < order.len() && order[i] < 0 {
@@ -1061,7 +1327,11 @@ impl<'a> ResultIter<'a> {
         if last_non_word_mark == K_COMPLEX_WORD {
             text.push_str(if reading_ltr { LRM } else { RLM });
         } else if last_non_word_mark == K_MINOR_RUN_END {
-            text.push_str(if self.current_paragraph_is_ltr { LRM } else { RLM });
+            text.push_str(if self.current_paragraph_is_ltr {
+                LRM
+            } else {
+                RLM
+            });
         }
     }
 
@@ -1182,7 +1452,9 @@ impl<'a> ResultIter<'a> {
 /// If baseline ends are not given, derives them from the line's slope/offset (like Tesseract's
 /// `row->base_line(x) + 0.5` truncation).
 fn derive_baseline(l: &TextLine, b: BBox) -> [i32; 4] {
-    let y = |x: i32| (l.baseline_slope as f64 * x as f64 + l.baseline_offset as f64 + 0.5).floor() as i32;
+    let y = |x: i32| {
+        (l.baseline_slope as f64 * x as f64 + l.baseline_offset as f64 + 0.5).floor() as i32
+    };
     if l.baseline_slope == 0.0 && l.baseline_offset == 0.0 {
         return [b.left, b.bottom, b.right, b.bottom];
     }
@@ -1196,8 +1468,14 @@ mod tests {
 
     #[test]
     fn textline_order_basic() {
-        assert_eq!(calculate_textline_order(true, &[LeftToRight, LeftToRight]), vec![0, 1]);
-        assert_eq!(calculate_textline_order(false, &[RightToLeft, RightToLeft, RightToLeft]), vec![2, 1, 0]);
+        assert_eq!(
+            calculate_textline_order(true, &[LeftToRight, LeftToRight]),
+            vec![0, 1]
+        );
+        assert_eq!(
+            calculate_textline_order(false, &[RightToLeft, RightToLeft, RightToLeft]),
+            vec![2, 1, 0]
+        );
         // In an LTR paragraph an RTL run is in reverse order, with marks
         assert_eq!(
             calculate_textline_order(true, &[LeftToRight, RightToLeft, RightToLeft, LeftToRight]),
@@ -1209,7 +1487,10 @@ mod tests {
             vec![3, -1, 1, 2, -2, 0]
         );
         // RTL paragraph, neutral at the right end + LTR
-        assert_eq!(calculate_textline_order(false, &[RightToLeft, LeftToRight, Neutral]), vec![-1, 1, 2, -2, 0]);
+        assert_eq!(
+            calculate_textline_order(false, &[RightToLeft, LeftToRight, Neutral]),
+            vec![-1, 1, 2, -2, 0]
+        );
         assert_eq!(calculate_textline_order(true, &[Mix]), vec![0, -3]);
     }
 
@@ -1230,7 +1511,9 @@ mod tests {
     /// in terms of `word_direction` (RTL / LTR / neutral); skipped if `TESSEROXIDE_QA` is absent.
     #[test]
     fn fallback_direction_vs_real_unicharsets() {
-        let Ok(qa) = std::env::var("TESSEROXIDE_QA") else { return };
+        let Ok(qa) = std::env::var("TESSEROXIDE_QA") else {
+            return;
+        };
         let class = |d: u8| match d {
             U_RTL | U_RTL_ARABIC => 1,
             U_LTR | U_ARABIC_NUM => 2,
@@ -1239,25 +1522,44 @@ mod tests {
         let (mut total, mut bad) = (0usize, std::collections::BTreeMap::<String, usize>::new());
         for kind in ["fast", "best"] {
             for sub in ["", "script"] {
-                let dir = std::path::Path::new(&qa).join("tessdata").join(kind).join(sub);
-                let Ok(rd) = std::fs::read_dir(&dir) else { continue };
+                let dir = std::path::Path::new(&qa)
+                    .join("tessdata")
+                    .join(kind)
+                    .join(sub);
+                let Ok(rd) = std::fs::read_dir(&dir) else {
+                    continue;
+                };
                 for f in rd.filter_map(|e| e.ok()).map(|e| e.path()) {
-                    let Ok(bytes) = std::fs::read(&f) else { continue };
-                    let Ok(comps) = crate::model::split_traineddata(&bytes) else { continue };
-                    let Some(Some(u)) = comps.get(crate::model::TESSDATA_LSTM_UNICHARSET) else { continue };
+                    let Ok(bytes) = std::fs::read(&f) else {
+                        continue;
+                    };
+                    let Ok(comps) = crate::model::split_traineddata(&bytes) else {
+                        continue;
+                    };
+                    let Some(Some(u)) = comps.get(crate::model::TESSDATA_LSTM_UNICHARSET) else {
+                        continue;
+                    };
                     let us = crate::unichar::UnicharsetExt::parse(u).unwrap();
                     for id in 0..us.len() as i32 {
                         let text = us.id_to_unichar_ext(id).to_string();
-                        let s = SymbolResult { text: text.clone(), ..Default::default() };
+                        let s = SymbolResult {
+                            text: text.clone(),
+                            ..Default::default()
+                        };
                         total += 1;
                         if class(sym_dir(&s)) != class(us.direction(id) as u8) {
-                            *bad.entry(format!("{text:?}={}", us.direction(id))).or_default() += 1;
+                            *bad.entry(format!("{text:?}={}", us.direction(id)))
+                                .or_default() += 1;
                         }
                     }
                 }
             }
         }
-        eprintln!("{total} unichar, {} different representations in wrong class: {:?}", bad.len(), bad.iter().take(40).collect::<Vec<_>>());
+        eprintln!(
+            "{total} unichar, {} different representations in wrong class: {:?}",
+            bad.len(),
+            bad.iter().take(40).collect::<Vec<_>>()
+        );
     }
 
     fn word(t: &str, x: i32, dirs: &[u8]) -> WordResult {
@@ -1272,20 +1574,35 @@ mod tests {
                 ..Default::default()
             })
             .collect();
-        WordResult { bbox: BBox::new(x, 0, x + 10 * syms.len() as i32, 10), text: t.into(), symbols: syms, ..Default::default() }
+        WordResult {
+            bbox: BBox::new(x, 0, x + 10 * syms.len() as i32, 10),
+            text: t.into(),
+            symbols: syms,
+            ..Default::default()
+        }
     }
 
     #[test]
     fn rtl_line_reading_order() {
         // In LTR (visual) order: "CBA" (RTL word, visual), "12" (number), "FED"
         let line = TextLine {
-            words: vec![word("CBA", 0, &[1, 1, 1]), word("12", 50, &[2, 2]), word("FED", 100, &[1, 1, 1])],
+            words: vec![
+                word("CBA", 0, &[1, 1, 1]),
+                word("12", 50, &[2, 2]),
+                word("FED", 100, &[1, 1, 1]),
+            ],
             ..Default::default()
         };
         let page = Page {
             width: 200,
             height: 20,
-            blocks: vec![Block { paragraphs: vec![Paragraph { lines: vec![line], ..Default::default() }], ..Default::default() }],
+            blocks: vec![Block {
+                paragraphs: vec![Paragraph {
+                    lines: vec![line],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
             ..Default::default()
         };
         let it = page.iter();

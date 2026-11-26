@@ -5,14 +5,16 @@
 
 //! hOCR: `TessBaseAPI::GetHOCRText` + `TessHOcrRenderer` (hocrrenderer.cpp).
 use super::fmt::{fma64, g};
-use super::{hocr_escape, Doc, PageInput, RenderOptions, Renderer, TESSERACT_VERSION};
+use super::{Doc, PageInput, RenderOptions, Renderer, TESSERACT_VERSION, hocr_escape};
 use crate::result::iter::{Level, ResultIter, StrongDirection};
 use crate::result::{BlockKind, Orientation, Page};
 use std::fmt::Write as _;
 use std::io::Write;
 
 /// `<< double` (precision 8)
-fn d8(x: f64) -> String { g(x, 8) }
+fn d8(x: f64) -> String {
+    g(x, 8)
+}
 
 /// `AddBaselineCoordsTohOCR`
 fn add_baseline(it: &ResultIter, level: Level, s: &mut String) {
@@ -22,7 +24,9 @@ fn add_baseline(it: &ResultIter, level: Level, s: &mut String) {
         return;
     }
     let b = it.bounding_box(level).unwrap_or_default();
-    let Some([mut x1, mut y1, mut x2, mut y2]) = it.baseline(level) else { return };
+    let Some([mut x1, mut y1, mut x2, mut y2]) = it.baseline(level) else {
+        return;
+    };
     x1 -= b.left;
     x2 -= b.left;
     y1 -= b.bottom;
@@ -32,27 +36,51 @@ fn add_baseline(it: &ResultIter, level: Level, s: &mut String) {
     }
     let p1 = (y2 - y1) as f64 / (x2 - x1) as f64;
     let p0 = fma64(-p1, x1 as f64, y1 as f64);
-    let _ = write!(s, "; baseline {} {}", d8((p1 * 1000.0).round() / 1000.0), d8((p0 * 1000.0).round() / 1000.0));
+    let _ = write!(
+        s,
+        "; baseline {} {}",
+        d8((p1 * 1000.0).round() / 1000.0),
+        d8((p0 * 1000.0).round() / 1000.0)
+    );
 }
 
 /// `AddBoxTohOCR`
 fn add_box(it: &ResultIter, level: Level, s: &mut String) {
     let b = it.bounding_box(level).unwrap_or_default();
-    let _ = write!(s, " title=\"bbox {} {} {} {}", b.left, b.top, b.right, b.bottom);
+    let _ = write!(
+        s,
+        " title=\"bbox {} {} {} {}",
+        b.left, b.top, b.right, b.bottom
+    );
     if level == Level::TextLine {
         add_baseline(it, level, s);
         let (rh, de, asc) = it.row_attributes().unwrap_or_default();
-        let _ = write!(s, "; x_size {}; x_descenders {}; x_ascenders {}", d8(rh as f64), d8(-de as f64), d8(asc as f64));
+        let _ = write!(
+            s,
+            "; x_size {}; x_descenders {}; x_ascenders {}",
+            d8(rh as f64),
+            d8(-de as f64),
+            d8(asc as f64)
+        );
     }
     s.push_str("\">");
 }
 
 /// `100 - lstm_rating_coefficient * score` (computed in double and assigned to float), clamped to [0, 100].
-fn choice_conf(opts: &RenderOptions, v: f32) -> f32 { (fma64(-opts.lstm_rating_coefficient, v as f64, 100.0) as f32).clamp(0.0, 100.0) }
+fn choice_conf(opts: &RenderOptions, v: f32) -> f32 {
+    (fma64(-opts.lstm_rating_coefficient, v as f64, 100.0) as f32).clamp(0.0, 100.0)
+}
 
 /// `ChoiceIterator` (LSTM branch): (choices, timesteps) — with `filterSpaces` applied.
-fn choice_iterator<'a>(it: &ResultIter<'a>) -> (Option<Vec<(&'a str, f32)>>, Option<&'a [Vec<(String, f32)>]>) {
-    let Some(w) = it.word() else { return (None, None) };
+fn choice_iterator<'a>(
+    it: &ResultIter<'a>,
+) -> (
+    Option<Vec<(&'a str, f32)>>,
+    Option<&'a [Vec<(String, f32)>]>,
+) {
+    let Some(w) = it.word() else {
+        return (None, None);
+    };
     let bi = it.symbol_index();
     let mut blanks = it.blanks_before_word();
     let mut choices = None;
@@ -62,17 +90,33 @@ fn choice_iterator<'a>(it: &ResultIter<'a>) -> (Option<Vec<(&'a str, f32)>>, Opt
         }
         let index = bi as i64 + blanks as i64;
         if index >= 0 && (index as usize) < w.lstm_choices.len() {
-            choices = Some(w.lstm_choices[index as usize].iter().filter(|c| c.0 != " ").map(|c| (c.0.as_str(), c.1)).collect());
+            choices = Some(
+                w.lstm_choices[index as usize]
+                    .iter()
+                    .filter(|c| c.0 != " ")
+                    .map(|c| (c.0.as_str(), c.1))
+                    .collect(),
+            );
         }
     }
     let off = bi as i64 + blanks as i64;
-    let ts = if off >= 0 && (off as usize) < w.lstm_timesteps.len() { Some(w.lstm_timesteps[off as usize].as_slice()) } else { None };
+    let ts = if off >= 0 && (off as usize) < w.lstm_timesteps.len() {
+        Some(w.lstm_timesteps[off as usize].as_slice())
+    } else {
+        None
+    };
     (choices, ts)
 }
 
 /// `GetHOCRText(page_number)`: `page_number` is 0-based (1-based in the ids).
-pub fn hocr_text(page: &Page, page_number: i32, input_name: Option<&str>, opts: &RenderOptions) -> String {
-    let (mut lcnt, mut bcnt, mut pcnt, mut wcnt, mut scnt, mut tcnt, mut ccnt) = (1, 1, 1, 1, 1, 1, 1);
+pub fn hocr_text(
+    page: &Page,
+    page_number: i32,
+    input_name: Option<&str>,
+    opts: &RenderOptions,
+) -> String {
+    let (mut lcnt, mut bcnt, mut pcnt, mut wcnt, mut scnt, mut tcnt, mut ccnt) =
+        (1, 1, 1, 1, 1, 1, 1);
     let page_id = page_number + 1;
     let mut para_is_ltr = true;
     let mut paragraph_lang: Option<&str> = None;
@@ -80,7 +124,10 @@ pub fn hocr_text(page: &Page, page_number: i32, input_name: Option<&str>, opts: 
     let hocr_boxes = opts.hocr_char_boxes;
     let mut s = String::new();
     let r = page.rect();
-    let _ = write!(s, "  <div class='ocr_page' id='page_{page_id}' title='image \"");
+    let _ = write!(
+        s,
+        "  <div class='ocr_page' id='page_{page_id}' title='image \""
+    );
     match input_name {
         Some(n) if !n.is_empty() => s.push_str(&hocr_escape(n)),
         _ => s.push_str("unknown"),
@@ -104,8 +151,15 @@ pub fn hocr_text(page: &Page, page_number: i32, input_name: Option<&str>, opts: 
             if let Some(b) = it.bounding_box(Level::TextLine) {
                 (left, top, right, bottom) = (b.left, b.top, b.right, b.bottom);
             }
-            let cls = if kind.is_image() { "ocr_photo" } else { "ocr_separator" };
-            let _ = writeln!(s, "   <div class='{cls}' id='block_{page_id}_{bcnt}' title=\"bbox {left} {top} {right} {bottom}\"></div>");
+            let cls = if kind.is_image() {
+                "ocr_photo"
+            } else {
+                "ocr_separator"
+            };
+            let _ = writeln!(
+                s,
+                "   <div class='{cls}' id='block_{page_id}_{bcnt}' title=\"bbox {left} {top} {right} {bottom}\"></div>"
+            );
             bcnt += 1;
             it.next(Level::Block);
             continue;
@@ -144,13 +198,24 @@ pub fn hocr_text(page: &Page, page_number: i32, input_name: Option<&str>, opts: 
             add_box(&it, Level::TextLine, &mut s);
         }
         let lstm_choice_mode = opts.lstm_choice_mode;
-        let (ctc_map, raw_timesteps) = if lstm_choice_mode != 0 { (it.lstm_symbol_choices(), it.lstm_timesteps()) } else { (None, None) };
-        let _ = write!(s, "\n      <span class='ocrx_word' id='word_{page_id}_{wcnt}'");
+        let (ctc_map, raw_timesteps) = if lstm_choice_mode != 0 {
+            (it.lstm_symbol_choices(), it.lstm_timesteps())
+        } else {
+            (None, None)
+        };
+        let _ = write!(
+            s,
+            "\n      <span class='ocrx_word' id='word_{page_id}_{wcnt}'"
+        );
         if let Some(b) = it.bounding_box(Level::Word) {
             (left, top, right, bottom) = (b.left, b.top, b.right, b.bottom);
         }
         let font = it.word_font_attributes();
-        let _ = write!(s, " title='bbox {left} {top} {right} {bottom}; x_wconf {}", it.confidence(Level::Word) as i32);
+        let _ = write!(
+            s,
+            " title='bbox {left} {top} {right} {bottom}; x_wconf {}",
+            it.confidence(Level::Word) as i32
+        );
         if font_info {
             if let Some(n) = font.name {
                 let _ = write!(s, "; x_font {}", hocr_escape(n));
@@ -160,9 +225,10 @@ pub fn hocr_text(page: &Page, page_number: i32, input_name: Option<&str>, opts: 
         s.push('\'');
         let lang = it.word_recognition_language();
         if let Some(l) = lang
-            && paragraph_lang != Some(l) {
-                let _ = write!(s, " lang='{l}'");
-            }
+            && paragraph_lang != Some(l)
+        {
+            let _ = write!(s, " lang='{l}'");
+        }
         match it.word_direction() {
             StrongDirection::LeftToRight if !para_is_ltr => s.push_str(" dir='ltr'"),
             StrongDirection::RightToLeft if para_is_ltr => s.push_str(" dir='rtl'"),
@@ -196,9 +262,15 @@ pub fn hocr_text(page: &Page, page_number: i32, input_name: Option<&str>, opts: 
                     s.push_str("</span>");
                     let (choices, ts) = choice_iterator(&it);
                     if let (1, Some(ts)) = (lstm_choice_mode, ts) {
-                        let _ = write!(s, "\n        <span class='ocr_symbol' id='symbol_{page_id}_{wcnt}_{scnt}'>");
+                        let _ = write!(
+                            s,
+                            "\n        <span class='ocr_symbol' id='symbol_{page_id}_{wcnt}_{scnt}'>"
+                        );
                         for timestep in ts {
-                            let _ = write!(s, "\n         <span class='ocrx_cinfo' id='timestep{page_id}_{wcnt}_{tcnt}'>");
+                            let _ = write!(
+                                s,
+                                "\n         <span class='ocrx_cinfo' id='timestep{page_id}_{wcnt}_{tcnt}'>"
+                            );
                             for (t, v) in timestep {
                                 let _ = write!(
                                     s,
@@ -214,7 +286,10 @@ pub fn hocr_text(page: &Page, page_number: i32, input_name: Option<&str>, opts: 
                         s.push_str("\n        </span>");
                         scnt += 1;
                     } else if lstm_choice_mode == 2 {
-                        let _ = write!(s, "\n        <span class='ocrx_cinfo' id='lstm_choices_{page_id}_{wcnt}_{tcnt}'>");
+                        let _ = write!(
+                            s,
+                            "\n        <span class='ocrx_cinfo' id='lstm_choices_{page_id}_{wcnt}_{tcnt}'>"
+                        );
                         if let Some(ch) = choices.filter(|c| !c.is_empty()) {
                             for (t, v) in ch {
                                 let conf = choice_conf(opts, v);
@@ -246,9 +321,15 @@ pub fn hocr_text(page: &Page, page_number: i32, input_name: Option<&str>, opts: 
         if lstm_choice_mode == 1 && !hocr_boxes {
             if let Some(raw) = raw_timesteps {
                 for symbol in raw {
-                    let _ = write!(s, "\n       <span class='ocr_symbol' id='symbol_{page_id}_{wcnt}_{scnt}'>");
+                    let _ = write!(
+                        s,
+                        "\n       <span class='ocr_symbol' id='symbol_{page_id}_{wcnt}_{scnt}'>"
+                    );
                     for timestep in symbol {
-                        let _ = write!(s, "\n        <span class='ocrx_cinfo' id='timestep{page_id}_{wcnt}_{tcnt}'>");
+                        let _ = write!(
+                            s,
+                            "\n        <span class='ocrx_cinfo' id='timestep{page_id}_{wcnt}_{tcnt}'>"
+                        );
                         for (t, v) in timestep {
                             let _ = write!(
                                 s,
@@ -265,26 +346,31 @@ pub fn hocr_text(page: &Page, page_number: i32, input_name: Option<&str>, opts: 
                     scnt += 1;
                 }
             }
-        } else if lstm_choice_mode == 2 && !hocr_boxes
-            && let Some(ctc) = ctc_map {
-                for timestep in ctc {
-                    if !timestep.is_empty() {
-                        let _ = write!(s, "\n       <span class='ocrx_cinfo' id='lstm_choices_{page_id}_{wcnt}_{tcnt}'>");
-                        for (t, v) in timestep {
-                            let conf = choice_conf(opts, *v);
-                            let _ = write!(
-                                s,
-                                "\n        <span class='ocrx_cinfo' id='choice_{page_id}_{wcnt}_{ccnt}' title='x_confs {}'>{}</span>",
-                                d8(conf as f64),
-                                hocr_escape(t)
-                            );
-                            ccnt += 1;
-                        }
-                        s.push_str("</span>");
-                        tcnt += 1;
+        } else if lstm_choice_mode == 2
+            && !hocr_boxes
+            && let Some(ctc) = ctc_map
+        {
+            for timestep in ctc {
+                if !timestep.is_empty() {
+                    let _ = write!(
+                        s,
+                        "\n       <span class='ocrx_cinfo' id='lstm_choices_{page_id}_{wcnt}_{tcnt}'>"
+                    );
+                    for (t, v) in timestep {
+                        let conf = choice_conf(opts, *v);
+                        let _ = write!(
+                            s,
+                            "\n        <span class='ocrx_cinfo' id='choice_{page_id}_{wcnt}_{ccnt}' title='x_confs {}'>{}</span>",
+                            d8(conf as f64),
+                            hocr_escape(t)
+                        );
+                        ccnt += 1;
                     }
+                    s.push_str("</span>");
+                    tcnt += 1;
                 }
             }
+        }
         if hocr_boxes || lstm_choice_mode > 0 {
             s.push_str("\n      ");
         }
@@ -319,8 +405,15 @@ pub struct HocrRenderer<W: Write> {
 
 impl<W: Write> HocrRenderer<W> {
     /// `font_info` = `opts.hocr_font_info` (the Tesseract CLI reads from the same variable).
-    pub fn new(out: W, opts: RenderOptions) -> Self { HocrRenderer { doc: Doc::new(out), opts } }
-    pub fn into_inner(self) -> W { self.doc.out }
+    pub fn new(out: W, opts: RenderOptions) -> Self {
+        HocrRenderer {
+            doc: Doc::new(out),
+            opts,
+        }
+    }
+    pub fn into_inner(self) -> W {
+        self.doc.out
+    }
 }
 
 impl<W: Write> Renderer for HocrRenderer<W> {

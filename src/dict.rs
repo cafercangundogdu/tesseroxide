@@ -16,7 +16,12 @@ pub const NO_EDGE: i64 = -1;
 pub const PATTERN_UNICHAR_ID: i32 = 0;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum DawgType { Punctuation = 0, Word = 1, Number = 2, Pattern = 3 }
+pub enum DawgType {
+    Punctuation = 0,
+    Word = 1,
+    Number = 2,
+    Pattern = 3,
+}
 
 // Permuter (ratngs.h)
 pub const NO_PERM: u8 = 0;
@@ -32,8 +37,15 @@ pub const COMPOUND_PERM: u8 = 12;
 
 /// Dict::valid_word_permuter
 pub fn valid_word_permuter(perm: u8, numbers_ok: bool) -> bool {
-    matches!(perm, SYSTEM_DAWG_PERM | FREQ_DAWG_PERM | DOC_DAWG_PERM | USER_DAWG_PERM | USER_PATTERN_PERM | COMPOUND_PERM)
-        || (numbers_ok && perm == NUMBER_PERM)
+    matches!(
+        perm,
+        SYSTEM_DAWG_PERM
+            | FREQ_DAWG_PERM
+            | DOC_DAWG_PERM
+            | USER_DAWG_PERM
+            | USER_PATTERN_PERM
+            | COMPOUND_PERM
+    ) || (numbers_ok && perm == NUMBER_PERM)
 }
 
 /// Which system dawgs to load in Dict::LoadLSTM (`load_punc_dawg`, `load_system_dawg`,
@@ -45,7 +57,13 @@ pub struct DawgSelection {
     pub number: bool,
 }
 impl Default for DawgSelection {
-    fn default() -> Self { DawgSelection { punc: true, system: true, number: true } }
+    fn default() -> Self {
+        DawgSelection {
+            punc: true,
+            system: true,
+            number: true,
+        }
+    }
 }
 
 /// kDawgSuccessors (dawg.h)
@@ -76,8 +94,12 @@ pub struct DawgLoadError {
     pub logged: bool,
 }
 impl DawgLoadError {
-    fn logged(msg: String) -> Self { DawgLoadError { msg, logged: true } }
-    fn silent(msg: String) -> Self { DawgLoadError { msg, logged: false } }
+    fn logged(msg: String) -> Self {
+        DawgLoadError { msg, logged: true }
+    }
+    fn silent(msg: String) -> Self {
+        DawgLoadError { msg, logged: false }
+    }
 }
 
 /// The coarse upper bound in Tesseract `read_squished_dawg` (against resource exhaustion).
@@ -95,31 +117,52 @@ impl SquishedDawg {
         let silent = DawgLoadError::silent;
         let magic = i16::from_le_bytes(r.take(2).map_err(silent)?.try_into().unwrap());
         if magic != 42 {
-            return Err(DawgLoadError::logged(format!("Bad magic number on dawg: {magic} vs 42")));
+            return Err(DawgLoadError::logged(format!(
+                "Bad magic number on dawg: {magic} vs 42"
+            )));
         }
         let us = r.u32().map_err(silent)?;
         if us == 0 || us > i32::MAX as u32 {
-            return Err(DawgLoadError::logged(format!("Bad dawg unicharset_size {us}")));
+            return Err(DawgLoadError::logged(format!(
+                "Bad dawg unicharset_size {us}"
+            )));
         }
         let n = r.u32().map_err(silent)?;
         if n == 0 {
             return Err(DawgLoadError::logged("Empty dawg: num_edges is 0".into()));
         }
         if n > MAX_DAWG_EDGES {
-            return Err(DawgLoadError::logged(format!("Dawg num_edges {n} exceeds hard limit")));
+            return Err(DawgLoadError::logged(format!(
+                "Dawg num_edges {n} exceeds hard limit"
+            )));
         }
         // The edge count in the header is checked against the remaining bytes (before allocating).
         if n as usize > (data.len() - r.pos) / 8 {
-            return Err(DawgLoadError::logged(format!("Dawg num_edges {n} exceeds remaining data")));
+            return Err(DawgLoadError::logged(format!(
+                "Dawg num_edges {n} exceeds remaining data"
+            )));
         }
-        let edges: Vec<u64> = r.take(n as usize * 8).map_err(silent)?
-            .chunks_exact(8).map(|c| u64::from_le_bytes(c.try_into().unwrap())).collect();
+        let edges: Vec<u64> = r
+            .take(n as usize * 8)
+            .map_err(silent)?
+            .chunks_exact(8)
+            .map(|c| u64::from_le_bytes(c.try_into().unwrap()))
+            .collect();
         // Dawg::init (CeilLog2 = bit length)
         let flag_start_bit = 32 - us.leading_zeros();
         let next_node_start_bit = flag_start_bit + 3;
         let letter_mask = !(!0u64 << flag_start_bit);
         let next_node_mask = !0u64 << (flag_start_bit + 3);
-        let mut d = SquishedDawg { ty, perm, edges, flag_start_bit, next_node_start_bit, letter_mask, next_node_mask, num_forward_edges_in_node0: 0 };
+        let mut d = SquishedDawg {
+            ty,
+            perm,
+            edges,
+            flag_start_bit,
+            next_node_start_bit,
+            letter_mask,
+            next_node_mask,
+            num_forward_edges_in_node0: 0,
+        };
         d.validate_edges()?;
         d.num_forward_edges_in_node0 = d.num_forward_edges(0);
         Ok(d)
@@ -142,7 +185,9 @@ impl SquishedDawg {
                 let mut terminated = false;
                 loop {
                     if bad(self.next_rec(self.edges[j])) {
-                        return Err(DawgLoadError::logged(format!("Dawg edge {j} has out-of-bounds next_node")));
+                        return Err(DawgLoadError::logged(format!(
+                            "Dawg edge {j} has out-of-bounds next_node"
+                        )));
                     }
                     if self.last_edge(j as i64) {
                         terminated = true;
@@ -150,13 +195,19 @@ impl SquishedDawg {
                         break;
                     }
                     j += 1;
-                    if j >= n { break; }
+                    if j >= n {
+                        break;
+                    }
                 }
                 if !terminated {
-                    return Err(DawgLoadError::logged(format!("Dawg forward edge run starting at {i} is not terminated")));
+                    return Err(DawgLoadError::logged(format!(
+                        "Dawg forward edge run starting at {i} is not terminated"
+                    )));
                 }
             } else if bad(self.next_rec(self.edges[i])) {
-                return Err(DawgLoadError::logged(format!("Dawg edge {i} has out-of-bounds next_node")));
+                return Err(DawgLoadError::logged(format!(
+                    "Dawg edge {i} has out-of-bounds next_node"
+                )));
             }
             i += 1;
         }
@@ -164,15 +215,43 @@ impl SquishedDawg {
     }
     /// An out-of-bounds edge is read like an empty slot. After the load-time check it only happens in cases that
     /// are undefined behavior in Tesseract (e.g. next_node from an empty slot in the backward edge array); instead of a panic.
-    #[inline] fn rec(&self, e: i64) -> u64 { self.edges.get(e as usize).copied().unwrap_or(self.next_node_mask) }
-    #[inline] fn occupied(&self, e: i64) -> bool { self.rec(e) != self.next_node_mask }
-    #[inline] fn last_edge(&self, e: i64) -> bool { self.rec(e) & (1 << self.flag_start_bit) != 0 }
-    #[inline] fn forward_edge(&self, e: i64) -> bool { self.occupied(e) && self.rec(e) & (2 << self.flag_start_bit) == 0 }
-    #[inline] fn eow_rec(&self, r: u64) -> bool { r & (4 << self.flag_start_bit) != 0 }
-    #[inline] fn uid_rec(&self, r: u64) -> i32 { (r & self.letter_mask) as i32 }
-    #[inline] fn next_rec(&self, r: u64) -> i64 { ((r & self.next_node_mask) >> self.next_node_start_bit) as i64 }
-    pub fn next_node(&self, e: i64) -> i64 { self.next_rec(self.rec(e)) }
-    pub fn end_of_word(&self, e: i64) -> bool { e >= 0 && self.eow_rec(self.rec(e)) }
+    #[inline]
+    fn rec(&self, e: i64) -> u64 {
+        self.edges
+            .get(e as usize)
+            .copied()
+            .unwrap_or(self.next_node_mask)
+    }
+    #[inline]
+    fn occupied(&self, e: i64) -> bool {
+        self.rec(e) != self.next_node_mask
+    }
+    #[inline]
+    fn last_edge(&self, e: i64) -> bool {
+        self.rec(e) & (1 << self.flag_start_bit) != 0
+    }
+    #[inline]
+    fn forward_edge(&self, e: i64) -> bool {
+        self.occupied(e) && self.rec(e) & (2 << self.flag_start_bit) == 0
+    }
+    #[inline]
+    fn eow_rec(&self, r: u64) -> bool {
+        r & (4 << self.flag_start_bit) != 0
+    }
+    #[inline]
+    fn uid_rec(&self, r: u64) -> i32 {
+        (r & self.letter_mask) as i32
+    }
+    #[inline]
+    fn next_rec(&self, r: u64) -> i64 {
+        ((r & self.next_node_mask) >> self.next_node_start_bit) as i64
+    }
+    pub fn next_node(&self, e: i64) -> i64 {
+        self.next_rec(self.rec(e))
+    }
+    pub fn end_of_word(&self, e: i64) -> bool {
+        e >= 0 && self.eow_rec(self.rec(e))
+    }
 
     fn num_forward_edges(&self, node: i64) -> i64 {
         let mut e = node;
@@ -180,9 +259,13 @@ impl SquishedDawg {
         if self.forward_edge(e) {
             loop {
                 n += 1;
-                if self.last_edge(e) { break; }
+                if self.last_edge(e) {
+                    break;
+                }
                 e += 1;
-                if e as usize >= self.edges.len() { break; }
+                if e as usize >= self.edges.len() {
+                    break;
+                }
             }
         }
         n
@@ -204,7 +287,13 @@ impl SquishedDawg {
                     // when uid == cu: next_node = NO_EDGE (-1) is never > curr_next_node; equality neither
                     -1
                 };
-                if cmp == 0 { return edge; } else if cmp == 1 { start = edge + 1; } else { end = edge - 1; }
+                if cmp == 0 {
+                    return edge;
+                } else if cmp == 1 {
+                    start = edge + 1;
+                } else {
+                    end = edge - 1;
+                }
             }
         } else {
             let mut e = node;
@@ -214,9 +303,13 @@ impl SquishedDawg {
                     if self.uid_rec(r) == uid && (!word_end || self.eow_rec(r)) {
                         return e;
                     }
-                    if self.last_edge(e) { break; }
+                    if self.last_edge(e) {
+                        break;
+                    }
                     e += 1;
-                    if e as usize >= self.edges.len() { break; }
+                    if e as usize >= self.edges.len() {
+                        break;
+                    }
                 }
             }
         }
@@ -231,14 +324,44 @@ pub enum Dawg {
     Trie(Trie),
 }
 impl Dawg {
-    #[inline] pub fn ty(&self) -> DawgType { match self { Dawg::Squished(d) => d.ty, Dawg::Trie(t) => t.ty } }
-    #[inline] pub fn perm(&self) -> u8 { match self { Dawg::Squished(d) => d.perm, Dawg::Trie(t) => t.perm } }
-    #[inline] pub fn edge_char_of(&self, node: i64, uid: i32, word_end: bool) -> i64 {
-        match self { Dawg::Squished(d) => d.edge_char_of(node, uid, word_end), Dawg::Trie(t) => t.edge_char_of(node, uid, word_end) }
+    #[inline]
+    pub fn ty(&self) -> DawgType {
+        match self {
+            Dawg::Squished(d) => d.ty,
+            Dawg::Trie(t) => t.ty,
+        }
     }
-    #[inline] pub fn next_node(&self, e: i64) -> i64 { match self { Dawg::Squished(d) => d.next_node(e), Dawg::Trie(t) => t.next_node(e) } }
-    #[inline] pub fn end_of_word(&self, e: i64) -> bool { match self { Dawg::Squished(d) => d.end_of_word(e), Dawg::Trie(t) => t.end_of_word(e) } }
-    fn is_user(&self) -> bool { matches!(self, Dawg::Trie(_)) }
+    #[inline]
+    pub fn perm(&self) -> u8 {
+        match self {
+            Dawg::Squished(d) => d.perm,
+            Dawg::Trie(t) => t.perm,
+        }
+    }
+    #[inline]
+    pub fn edge_char_of(&self, node: i64, uid: i32, word_end: bool) -> i64 {
+        match self {
+            Dawg::Squished(d) => d.edge_char_of(node, uid, word_end),
+            Dawg::Trie(t) => t.edge_char_of(node, uid, word_end),
+        }
+    }
+    #[inline]
+    pub fn next_node(&self, e: i64) -> i64 {
+        match self {
+            Dawg::Squished(d) => d.next_node(e),
+            Dawg::Trie(t) => t.next_node(e),
+        }
+    }
+    #[inline]
+    pub fn end_of_word(&self, e: i64) -> bool {
+        match self {
+            Dawg::Squished(d) => d.end_of_word(e),
+            Dawg::Trie(t) => t.end_of_word(e),
+        }
+    }
+    fn is_user(&self) -> bool {
+        matches!(self, Dawg::Trie(_))
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -251,7 +374,13 @@ pub struct DawgPosition {
 }
 impl DawgPosition {
     fn new(dawg_index: i32, dawg_ref: i64, punc_index: i32, punc_ref: i64, back: bool) -> Self {
-        Self { dawg_ref, punc_ref, dawg_index: dawg_index as i8, punc_index: punc_index as i8, back_to_punc: back }
+        Self {
+            dawg_ref,
+            punc_ref,
+            dawg_index: dawg_index as i8,
+            punc_index: punc_index as i8,
+            back_to_punc: back,
+        }
     }
 }
 /// DawgPositionVector::add_unique; only `v[start..]` (the output of this call) is searched.
@@ -272,20 +401,42 @@ pub struct UserDicts {
 }
 impl UserDicts {
     /// Reads from files (like the Tesseract `user_words_file` / `user_patterns_file` parameters).
-    pub fn from_files(words: Option<&std::path::Path>, patterns: Option<&std::path::Path>) -> Result<UserDicts, String> {
+    pub fn from_files(
+        words: Option<&std::path::Path>,
+        patterns: Option<&std::path::Path>,
+    ) -> Result<UserDicts, String> {
         let rd = |p: Option<&std::path::Path>| -> Result<Option<Vec<u8>>, String> {
-            p.map(|p| std::fs::read(p).map_err(|e| format!("{}: {e}", p.display()))).transpose()
+            p.map(|p| std::fs::read(p).map_err(|e| format!("{}: {e}", p.display())))
+                .transpose()
         };
-        Ok(UserDicts { words: rd(words)?, patterns: rd(patterns)? })
+        Ok(UserDicts {
+            words: rd(words)?,
+            patterns: rd(patterns)?,
+        })
     }
     /// From the in-memory lists (lines joined with '\n').
     pub fn from_lists<S: AsRef<str>>(words: &[S], patterns: &[S]) -> UserDicts {
         let join = |v: &[S]| -> Option<Vec<u8>> {
-            if v.is_empty() { None } else { Some(v.iter().map(|s| s.as_ref()).collect::<Vec<_>>().join("\n").into_bytes()) }
+            if v.is_empty() {
+                None
+            } else {
+                Some(
+                    v.iter()
+                        .map(|s| s.as_ref())
+                        .collect::<Vec<_>>()
+                        .join("\n")
+                        .into_bytes(),
+                )
+            }
         };
-        UserDicts { words: join(words), patterns: join(patterns) }
+        UserDicts {
+            words: join(words),
+            patterns: join(patterns),
+        }
     }
-    pub fn is_empty(&self) -> bool { self.words.is_none() && self.patterns.is_none() }
+    pub fn is_empty(&self) -> bool {
+        self.words.is_none() && self.patterns.is_none()
+    }
 }
 
 pub struct Dict {
@@ -313,41 +464,79 @@ impl Dict {
 
     /// `load` + the messages Tesseract prints with `tprintf` while loading dawgs (e.g. when a corrupt dawg is skipped
     /// "Dawg edge 0 has out-of-bounds next_node"); that dawg is skipped and the rest continue.
-    pub fn load_logged(comps: &[Option<&[u8]>], unicharset: &Unicharset) -> (Option<Dict>, Vec<String>) {
+    pub fn load_logged(
+        comps: &[Option<&[u8]>],
+        unicharset: &Unicharset,
+    ) -> (Option<Dict>, Vec<String>) {
         let mut warn = vec![];
-        let d = Self::load_inner(comps, unicharset, &UserDicts::default(), DawgSelection::default(), &mut warn);
+        let d = Self::load_inner(
+            comps,
+            unicharset,
+            &UserDicts::default(),
+            DawgSelection::default(),
+            &mut warn,
+        );
         (d.ok().flatten(), warn)
     }
 
     /// Dict::LoadLSTM + FinishLoad; if `user` is non-empty the user_words / user_patterns Tries are added too.
     /// `Ok(None)` if there is no dawg at all (Tesseract: "Failed to load any lstm-specific dictionaries").
     /// `Err` if the user file is content Tesseract rejects (Tesseract skips that dawg and continues).
-    pub fn load_with_user(comps: &[Option<&[u8]>], unicharset: &Unicharset, user: &UserDicts) -> Result<Option<Dict>, String> {
+    pub fn load_with_user(
+        comps: &[Option<&[u8]>],
+        unicharset: &Unicharset,
+        user: &UserDicts,
+    ) -> Result<Option<Dict>, String> {
         Self::load_selected(comps, unicharset, user, DawgSelection::default())
     }
 
     /// `load_with_user` + `load_*_dawg` selection (the parameterized form of Dict::LoadLSTM).
-    pub fn load_selected(comps: &[Option<&[u8]>], unicharset: &Unicharset, user: &UserDicts, sel: DawgSelection) -> Result<Option<Dict>, String> {
+    pub fn load_selected(
+        comps: &[Option<&[u8]>],
+        unicharset: &Unicharset,
+        user: &UserDicts,
+        sel: DawgSelection,
+    ) -> Result<Option<Dict>, String> {
         Self::load_inner(comps, unicharset, user, sel, &mut vec![])
     }
 
-    fn load_inner(comps: &[Option<&[u8]>], unicharset: &Unicharset, user: &UserDicts, sel: DawgSelection, warn: &mut Vec<String>) -> Result<Option<Dict>, String> {
+    fn load_inner(
+        comps: &[Option<&[u8]>],
+        unicharset: &Unicharset,
+        user: &UserDicts,
+        sel: DawgSelection,
+        warn: &mut Vec<String>,
+    ) -> Result<Option<Dict>, String> {
         let mut dawgs = vec![];
-        for (ci, ty, perm, on) in [(18usize, DawgType::Punctuation, PUNC_PERM, sel.punc), (19, DawgType::Word, SYSTEM_DAWG_PERM, sel.system), (20, DawgType::Number, NUMBER_PERM, sel.number)] {
-            if !on { continue; }
+        for (ci, ty, perm, on) in [
+            (18usize, DawgType::Punctuation, PUNC_PERM, sel.punc),
+            (19, DawgType::Word, SYSTEM_DAWG_PERM, sel.system),
+            (20, DawgType::Number, NUMBER_PERM, sel.number),
+        ] {
+            if !on {
+                continue;
+            }
             if let Some(Some(data)) = comps.get(ci) {
                 // DawgLoader::Load: a dawg that fails to load is skipped (Tesseract prints its message and continues)
                 match SquishedDawg::load_checked(data, ty, perm) {
                     Ok(d) => dawgs.push(Dawg::Squished(d)),
-                    Err(e) => if e.logged { warn.push(e.msg) },
+                    Err(e) => {
+                        if e.logged {
+                            warn.push(e.msg)
+                        }
+                    }
                 }
             }
         }
-        let us_data = comps.get(crate::model::TESSDATA_LSTM_UNICHARSET).and_then(|c| c.as_deref());
+        let us_data = comps
+            .get(crate::model::TESSDATA_LSTM_UNICHARSET)
+            .and_then(|c| c.as_deref());
         let base = match us_data {
             Some(d) => UnicharsetExt::parse(d)?,
             None => {
-                if !user.is_empty() { return Err("LSTM unicharset missing".into()); }
+                if !user.is_empty() {
+                    return Err("LSTM unicharset missing".into());
+                }
                 UnicharsetExt::parse(b"0\n")?
             }
         };
@@ -360,17 +549,26 @@ impl Dict {
             base_unicharset: base,
         };
         let r = d.set_user_dicts(user);
-        if d.dawgs.is_empty() { return r.map(|_| None); }
+        if d.dawgs.is_empty() {
+            return r.map(|_| None);
+        }
         r.map(|_| Some(d))
     }
 
     /// `load_selected`, but a user-dictionary error does not drop the dictionary (Tesseract prints "Error: failed to load"
     /// and skips that Trie, continuing with the other dawgs). Returns: (dictionary, error message).
-    pub fn load_selected_lenient(comps: &[Option<&[u8]>], unicharset: &Unicharset, user: &UserDicts, sel: DawgSelection) -> (Option<Dict>, Option<String>) {
+    pub fn load_selected_lenient(
+        comps: &[Option<&[u8]>],
+        unicharset: &Unicharset,
+        user: &UserDicts,
+        sel: DawgSelection,
+    ) -> (Option<Dict>, Option<String>) {
         match Self::load_selected(comps, unicharset, &UserDicts::default(), sel) {
             Err(e) => (None, Some(e)),
             Ok(d) => {
-                if user.is_empty() { return (d, None); }
+                if user.is_empty() {
+                    return (d, None);
+                }
                 // If there is no base dictionary (all system dawgs off), rebuild with the user Tries.
                 let mut d = match d {
                     Some(d) => d,
@@ -380,22 +578,39 @@ impl Dict {
                     },
                 };
                 let err = d.set_user_dicts(user).err();
-                if d.dawgs.is_empty() { (None, err) } else { (Some(d), err) }
+                if d.dawgs.is_empty() {
+                    (None, err)
+                } else {
+                    (Some(d), err)
+                }
             }
         }
     }
 
     /// Dictionary skeleton without dawgs (only if user Tries are to be added).
     fn empty(comps: &[Option<&[u8]>], unicharset: &Unicharset) -> Result<Dict, String> {
-        let us_data = comps.get(crate::model::TESSDATA_LSTM_UNICHARSET).and_then(|c| c.as_deref()).ok_or("LSTM unicharset missing")?;
+        let us_data = comps
+            .get(crate::model::TESSDATA_LSTM_UNICHARSET)
+            .and_then(|c| c.as_deref())
+            .ok_or("LSTM unicharset missing")?;
         let base = UnicharsetExt::parse(us_data)?;
-        Ok(Dict { dawgs: vec![], successors: vec![], punc_index: None, space_delimited_lang: unicharset.space_delimited_lang(), unicharset: base.clone(), base_unicharset: base })
+        Ok(Dict {
+            dawgs: vec![],
+            successors: vec![],
+            punc_index: None,
+            space_delimited_lang: unicharset.space_delimited_lang(),
+            unicharset: base.clone(),
+            base_unicharset: base,
+        })
     }
 
     /// Directly from .traineddata bytes (for Engine integration).
     pub fn from_traineddata(data: &[u8], user: &UserDicts) -> Result<Option<Dict>, String> {
         let comps = crate::model::split_traineddata(data)?;
-        let us = comps.get(crate::model::TESSDATA_LSTM_UNICHARSET).and_then(|c| c.as_deref()).ok_or("LSTM unicharset missing")?;
+        let us = comps
+            .get(crate::model::TESSDATA_LSTM_UNICHARSET)
+            .and_then(|c| c.as_deref())
+            .ok_or("LSTM unicharset missing")?;
         let unicharset = Unicharset::parse(&String::from_utf8_lossy(us))?;
         Self::load_with_user(&comps, &unicharset, user)
     }
@@ -429,20 +644,33 @@ impl Dict {
 
     /// Dict::FinishLoad (successors) + punc_dawg_ detection
     fn finish_load(&mut self) {
-        self.punc_index = self.dawgs.iter().position(|d| d.ty() == DawgType::Punctuation && !d.is_user());
+        self.punc_index = self
+            .dawgs
+            .iter()
+            .position(|d| d.ty() == DawgType::Punctuation && !d.is_user());
         let n = self.dawgs.len();
         self.successors = (0..n)
-            .map(|i| (0..n).filter(|&j| SUCCESSORS[self.dawgs[i].ty() as usize][self.dawgs[j].ty() as usize]).collect())
+            .map(|i| {
+                (0..n)
+                    .filter(|&j| {
+                        SUCCESSORS[self.dawgs[i].ty() as usize][self.dawgs[j].ty() as usize]
+                    })
+                    .collect()
+            })
             .collect();
     }
 
     /// whether a user dictionary/pattern is loaded
-    pub fn has_user_dawgs(&self) -> bool { self.dawgs.iter().any(|d| d.is_user()) }
+    pub fn has_user_dawgs(&self) -> bool {
+        self.dawgs.iter().any(|d| d.is_user())
+    }
 
     /// Dict::default_dawgs(suppress_patterns=false)
     pub fn default_dawgs(&self) -> Vec<DawgPosition> {
         let mut v = vec![];
-        let punc_avail = self.punc_index.is_some_and(|p| self.dawgs[p].edge_char_of(0, PATTERN_UNICHAR_ID, true) != NO_EDGE);
+        let punc_avail = self
+            .punc_index
+            .is_some_and(|p| self.dawgs[p].edge_char_of(0, PATTERN_UNICHAR_ID, true) != NO_EDGE);
         for (i, d) in self.dawgs.iter().enumerate() {
             let subsumed = SUCCESSORS[DawgType::Punctuation as usize][d.ty() as usize];
             if d.ty() == DawgType::Punctuation {
@@ -456,32 +684,60 @@ impl Dict {
 
     #[inline]
     fn starting_node(d: &Dawg, edge_ref: i64) -> i64 {
-        if edge_ref == NO_EDGE { return 0; }
+        if edge_ref == NO_EDGE {
+            return 0;
+        }
         let n = d.next_node(edge_ref);
         if n == 0 { NO_EDGE } else { n }
     }
 
     #[inline]
     fn char_for_dawg(us: &Unicharset, ch: i32, d: &Dawg) -> i32 {
-        if d.ty() == DawgType::Number && us.is_digit(ch) { PATTERN_UNICHAR_ID } else { ch }
+        if d.ty() == DawgType::Number && us.is_digit(ch) {
+            PATTERN_UNICHAR_ID
+        } else {
+            ch
+        }
     }
 
     /// Dict::def_letter_is_okay (word_end=false). `permuter` starts at NO_PERM.
-    pub fn letter_is_okay(&self, active: &[DawgPosition], us: &Unicharset, uid: i32) -> LetterResult {
+    pub fn letter_is_okay(
+        &self,
+        active: &[DawgPosition],
+        us: &Unicharset,
+        uid: i32,
+    ) -> LetterResult {
         let mut pool: Vec<DawgPosition> = active.to_vec();
-        let (permuter, valid_end, r) = self.letter_is_okay_pool(&mut pool, 0..active.len(), us, uid);
-        LetterResult { permuter, updated: pool[r].to_vec(), valid_end }
+        let (permuter, valid_end, r) =
+            self.letter_is_okay_pool(&mut pool, 0..active.len(), us, uid);
+        LetterResult {
+            permuter,
+            updated: pool[r].to_vec(),
+            valid_end,
+        }
     }
 
     /// Pool version: active positions are `pool[active]`, updated positions are appended to the end of the pool and the range
     /// is returned (if there is no permission the pool is truncated back to its old length). Returns: (permuter, valid_end, current range).
     #[inline]
-    pub fn letter_is_okay_pool(&self, pool: &mut Vec<DawgPosition>, active: Range<usize>, us: &Unicharset, uid: i32) -> (u8, bool, Range<usize>) {
+    pub fn letter_is_okay_pool(
+        &self,
+        pool: &mut Vec<DawgPosition>,
+        active: Range<usize>,
+        us: &Unicharset,
+        uid: i32,
+    ) -> (u8, bool, Range<usize>) {
         self.letter_is_okay_impl::<false>(pool, active, us, uid)
     }
 
     /// def_letter_is_okay; `WORD_END` = the last letter of the word (may be true in Dict::valid_word).
-    fn letter_is_okay_impl<const WORD_END: bool>(&self, pool: &mut Vec<DawgPosition>, active: Range<usize>, us: &Unicharset, uid: i32) -> (u8, bool, Range<usize>) {
+    fn letter_is_okay_impl<const WORD_END: bool>(
+        &self,
+        pool: &mut Vec<DawgPosition>,
+        active: Range<usize>,
+        us: &Unicharset,
+        uid: i32,
+    ) -> (u8, bool, Range<usize>) {
         let out = pool.len();
         if uid == PATTERN_UNICHAR_ID || uid < 0 {
             return (NO_PERM, false, out..out);
@@ -491,8 +747,16 @@ impl Dict {
         let mut valid_end = false;
         for a in active {
             let pos = pool[a];
-            let punc = if pos.punc_index >= 0 { Some(&self.dawgs[pos.punc_index as usize]) } else { None };
-            let dawg = if pos.dawg_index >= 0 { Some(&self.dawgs[pos.dawg_index as usize]) } else { None };
+            let punc = if pos.punc_index >= 0 {
+                Some(&self.dawgs[pos.punc_index as usize])
+            } else {
+                None
+            };
+            let dawg = if pos.dawg_index >= 0 {
+                Some(&self.dawgs[pos.dawg_index as usize])
+            } else {
+                None
+            };
             let Some(dawg) = dawg else {
                 let Some(punc) = punc else { continue };
                 let punc_node = Self::starting_node(punc, pos.punc_ref);
@@ -503,62 +767,134 @@ impl Dict {
                         let ch = Self::char_for_dawg(us, uid, sd);
                         let de = sd.edge_char_of(0, ch, word_end);
                         if de != NO_EDGE {
-                            add_unique(pool, out, DawgPosition::new(si as i32, de, pos.punc_index as i32, pte, false));
-                            if sd.perm() > curr { curr = sd.perm(); }
-                            if sd.end_of_word(de) && punc.end_of_word(pte) { valid_end = true; }
+                            add_unique(
+                                pool,
+                                out,
+                                DawgPosition::new(si as i32, de, pos.punc_index as i32, pte, false),
+                            );
+                            if sd.perm() > curr {
+                                curr = sd.perm();
+                            }
+                            if sd.end_of_word(de) && punc.end_of_word(pte) {
+                                valid_end = true;
+                            }
                         }
                     }
                 }
                 let pe = punc.edge_char_of(punc_node, uid, word_end);
                 if pe != NO_EDGE {
-                    add_unique(pool, out, DawgPosition::new(-1, NO_EDGE, pos.punc_index as i32, pe, false));
-                    if PUNC_PERM > curr { curr = PUNC_PERM; }
-                    if punc.end_of_word(pe) { valid_end = true; }
+                    add_unique(
+                        pool,
+                        out,
+                        DawgPosition::new(-1, NO_EDGE, pos.punc_index as i32, pe, false),
+                    );
+                    if PUNC_PERM > curr {
+                        curr = PUNC_PERM;
+                    }
+                    if punc.end_of_word(pe) {
+                        valid_end = true;
+                    }
                 }
                 continue;
             };
             if let Some(punc) = punc
-                && dawg.end_of_word(pos.dawg_ref) {
-                    let punc_node = Self::starting_node(punc, pos.punc_ref);
-                    let pe = if punc_node == NO_EDGE { NO_EDGE } else { punc.edge_char_of(punc_node, uid, word_end) };
-                    if pe != NO_EDGE {
-                        add_unique(pool, out, DawgPosition::new(pos.dawg_index as i32, pos.dawg_ref, pos.punc_index as i32, pe, true));
-                        if dawg.perm() > curr { curr = dawg.perm(); }
-                        if punc.end_of_word(pe) { valid_end = true; }
+                && dawg.end_of_word(pos.dawg_ref)
+            {
+                let punc_node = Self::starting_node(punc, pos.punc_ref);
+                let pe = if punc_node == NO_EDGE {
+                    NO_EDGE
+                } else {
+                    punc.edge_char_of(punc_node, uid, word_end)
+                };
+                if pe != NO_EDGE {
+                    add_unique(
+                        pool,
+                        out,
+                        DawgPosition::new(
+                            pos.dawg_index as i32,
+                            pos.dawg_ref,
+                            pos.punc_index as i32,
+                            pe,
+                            true,
+                        ),
+                    );
+                    if dawg.perm() > curr {
+                        curr = dawg.perm();
+                    }
+                    if punc.end_of_word(pe) {
+                        valid_end = true;
                     }
                 }
+            }
             if pos.back_to_punc {
                 continue;
             }
             if let Dawg::Trie(t) = dawg
-                && t.ty == DawgType::Pattern {
-                    // Dict::ProcessPatternEdges
-                    let node = Self::starting_node(dawg, pos.dawg_ref);
-                    let mut pats: Vec<i32> = Vec::with_capacity(8);
-                    pats.push(uid);
-                    t.unichar_id_to_patterns(uid, &self.unicharset, &mut pats);
-                    for &up in &pats {
-                        for k in 0..2 {
-                            let edge = if k == 0 { t.edge_char_of(node, up, word_end) } else { t.pattern_loop_edge(pos.dawg_ref, up, word_end) };
-                            if edge == NO_EDGE { continue; }
-                            if t.perm > curr { curr = t.perm; }
-                            if t.end_of_word(edge) { valid_end = true; }
-                            add_unique(pool, out, DawgPosition::new(pos.dawg_index as i32, edge, pos.punc_index as i32, pos.punc_ref, pos.back_to_punc));
+                && t.ty == DawgType::Pattern
+            {
+                // Dict::ProcessPatternEdges
+                let node = Self::starting_node(dawg, pos.dawg_ref);
+                let mut pats: Vec<i32> = Vec::with_capacity(8);
+                pats.push(uid);
+                t.unichar_id_to_patterns(uid, &self.unicharset, &mut pats);
+                for &up in &pats {
+                    for k in 0..2 {
+                        let edge = if k == 0 {
+                            t.edge_char_of(node, up, word_end)
+                        } else {
+                            t.pattern_loop_edge(pos.dawg_ref, up, word_end)
+                        };
+                        if edge == NO_EDGE {
+                            continue;
                         }
+                        if t.perm > curr {
+                            curr = t.perm;
+                        }
+                        if t.end_of_word(edge) {
+                            valid_end = true;
+                        }
+                        add_unique(
+                            pool,
+                            out,
+                            DawgPosition::new(
+                                pos.dawg_index as i32,
+                                edge,
+                                pos.punc_index as i32,
+                                pos.punc_ref,
+                                pos.back_to_punc,
+                            ),
+                        );
                     }
-                    continue;
                 }
+                continue;
+            }
             let node = Self::starting_node(dawg, pos.dawg_ref);
-            let edge = if node == NO_EDGE { NO_EDGE } else { dawg.edge_char_of(node, Self::char_for_dawg(us, uid, dawg), word_end) };
+            let edge = if node == NO_EDGE {
+                NO_EDGE
+            } else {
+                dawg.edge_char_of(node, Self::char_for_dawg(us, uid, dawg), word_end)
+            };
             if edge != NO_EDGE {
                 if WORD_END && punc.is_some_and(|p| !p.end_of_word(pos.punc_ref)) {
                     continue; // punctuation constraint not satisfied at the end of the word
                 }
-                if dawg.perm() > curr { curr = dawg.perm(); }
+                if dawg.perm() > curr {
+                    curr = dawg.perm();
+                }
                 if dawg.end_of_word(edge) && punc.is_none_or(|p| p.end_of_word(pos.punc_ref)) {
                     valid_end = true;
                 }
-                add_unique(pool, out, DawgPosition::new(pos.dawg_index as i32, edge, pos.punc_index as i32, pos.punc_ref, false));
+                add_unique(
+                    pool,
+                    out,
+                    DawgPosition::new(
+                        pos.dawg_index as i32,
+                        edge,
+                        pos.punc_index as i32,
+                        pos.punc_ref,
+                        false,
+                    ),
+                );
             }
         }
         // since dawg_args->permuter starts at NO_PERM the result is always curr_perm.
@@ -571,7 +907,9 @@ impl Dict {
     /// Dict::valid_word(word, numbers_ok) (no hyphen joining: hyphen_word_ is never built in the LSTM dictionary).
     /// Returns: the word's permuter if valid, otherwise NO_PERM.
     pub fn valid_word(&self, us: &Unicharset, ids: &[i32], numbers_ok: bool) -> u8 {
-        if ids.is_empty() { return NO_PERM; }
+        if ids.is_empty() {
+            return NO_PERM;
+        }
         let mut pool = self.default_dawgs();
         let mut active = 0..pool.len();
         let mut perm = NO_PERM;
@@ -586,23 +924,46 @@ impl Dict {
             if perm == NO_PERM || curr == NO_PERM || (curr != PUNC_PERM && perm != COMPOUND_PERM) {
                 perm = curr;
             }
-            if perm == NO_PERM { break; }
+            if perm == NO_PERM {
+                break;
+            }
             active = upd;
         }
-        if valid_word_permuter(perm, numbers_ok) { perm } else { NO_PERM }
+        if valid_word_permuter(perm, numbers_ok) {
+            perm
+        } else {
+            NO_PERM
+        }
     }
 }
 
 /// context.cpp case_state_table
-const CASE_STATE: [[i8; 4]; 6] = [[0, 1, 5, 4], [0, 3, 2, 4], [0, -1, 2, -1], [0, 3, -1, 4], [0, -1, -1, 4], [5, -1, 2, -1]];
+const CASE_STATE: [[i8; 4]; 6] = [
+    [0, 1, 5, 4],
+    [0, 3, 2, 4],
+    [0, -1, 2, -1],
+    [0, 3, -1, 4],
+    [0, -1, -1, 4],
+    [5, -1, 2, -1],
+];
 
 /// Dict::case_ok
 pub fn case_ok(us: &UnicharsetExt, ids: &[i32]) -> bool {
     let mut state = 0i8;
     for &id in ids {
-        let col = if us.is_upper(id) { 1 } else if us.is_lower(id) { 2 } else if us.is_digit(id) { 3 } else { 0 };
+        let col = if us.is_upper(id) {
+            1
+        } else if us.is_lower(id) {
+            2
+        } else if us.is_digit(id) {
+            3
+        } else {
+            0
+        };
         state = CASE_STATE[state as usize][col];
-        if state == -1 { return false; }
+        if state == -1 {
+            return false;
+        }
     }
     state != 5
 }
@@ -615,7 +976,9 @@ pub fn length_of_shortest_alpha_run(us: &UnicharsetExt, ids: &[i32]) -> i32 {
         if us.is_alpha(id) {
             curr += 1;
         } else if curr > 0 {
-            if curr < shortest { shortest = curr; }
+            if curr < shortest {
+                shortest = curr;
+            }
             curr = 0;
         }
     }
@@ -638,14 +1001,30 @@ pub struct StopperParams {
     pub no_acceptable_choices: bool,
 }
 impl Default for StopperParams {
-    fn default() -> Self { StopperParams { nondict_certainty_base: -2.50, smallword_size: 2, certainty_per_char: -0.50, no_acceptable_choices: false } }
+    fn default() -> Self {
+        StopperParams {
+            nondict_certainty_base: -2.50,
+            smallword_size: 2,
+            certainty_per_char: -0.50,
+            no_acceptable_choices: false,
+        }
+    }
 }
 
 /// Dict::AcceptableResult (reject_offset_ = 0; in an LSTM word best_choices is a single choice).
 /// `dict`: the stopper dictionary (if absent, dictionary-less: valid_word is always NO_PERM). `certainty`: the scaled
 /// word certainty after SearchWords.
-pub fn acceptable_result(dict: Option<&Dict>, us: &Unicharset, ext: &UnicharsetExt, ids: &[i32], certainty: f32, p: &StopperParams) -> bool {
-    if ids.is_empty() { return false; }
+pub fn acceptable_result(
+    dict: Option<&Dict>,
+    us: &Unicharset,
+    ext: &UnicharsetExt,
+    ids: &[i32],
+    certainty: f32,
+    p: &StopperParams,
+) -> bool {
+    if ids.is_empty() {
+        return false;
+    }
     let mut threshold = (p.nondict_certainty_base - 0.0) as f32;
     let valid = dict.is_some_and(|d| d.valid_word(us, ids, false) != NO_PERM);
     if valid && case_ok(ext, ids) {
@@ -662,14 +1041,20 @@ mod tests {
     /// 0=" ", a..z (alpha|lower), 0..9 (digit), '-' (punct), '\\' (punct)
     fn unicharset_text() -> String {
         let mut t = String::from("39\nNULL 0 Common 0\n");
-        for c in 'a'..='z' { t.push_str(&format!("{c} 3 0,255,0,255,0,0,0,0,0,0 Latin 0 0 0 {c}\n")); }
-        for c in '0'..='9' { t.push_str(&format!("{c} 8 0,255,0,255,0,0,0,0,0,0 Common 0 0 0 {c}\n")); }
+        for c in 'a'..='z' {
+            t.push_str(&format!("{c} 3 0,255,0,255,0,0,0,0,0,0 Latin 0 0 0 {c}\n"));
+        }
+        for c in '0'..='9' {
+            t.push_str(&format!("{c} 8 0,255,0,255,0,0,0,0,0,0 Common 0 0 0 {c}\n"));
+        }
         t.push_str("- 10 0,255,0,255,0,0,0,0,0,0 Common 37 10 37 -\n");
         t.push_str("\\ 10 0,255,0,255,0,0,0,0,0,0 Common 38 10 38 \\\n");
         t
     }
 
-    fn refs(c: &[Option<Vec<u8>>]) -> Vec<Option<&[u8]>> { c.iter().map(|o| o.as_deref()).collect() }
+    fn refs(c: &[Option<Vec<u8>>]) -> Vec<Option<&[u8]>> {
+        c.iter().map(|o| o.as_deref()).collect()
+    }
 
     fn comps_and_us() -> (Vec<Option<Vec<u8>>>, Unicharset) {
         let text = unicharset_text();
@@ -686,7 +1071,9 @@ mod tests {
             let uid = d.unicharset.unichar_to_id(ch.to_string().as_bytes());
             let r = d.letter_is_okay(&active, us, uid);
             out.push((r.permuter, r.valid_end));
-            if r.permuter == NO_PERM { break; }
+            if r.permuter == NO_PERM {
+                break;
+            }
             active = r.updated;
         }
         out
@@ -696,29 +1083,52 @@ mod tests {
     #[test]
     fn fuzz_dawg_headers_rejected() {
         // dawg-1: num_edges 0x2a040000, 1 byte remaining -> rejected before allocating (old: OOM)
-        let d1 = [0x2a, 0x00, 0x04, 0x2a, 0x00, 0x70, 0x3d, 0x00, 0x00, 0x04, 0x2a, 0x00, 0xa1];
+        let d1 = [
+            0x2a, 0x00, 0x04, 0x2a, 0x00, 0x70, 0x3d, 0x00, 0x00, 0x04, 0x2a, 0x00, 0xa1,
+        ];
         let e = SquishedDawg::load_checked(&d1[..], DawgType::Word, SYSTEM_DAWG_PERM).unwrap_err();
         assert!(e.logged, "{e:?}");
         // dawg-2: num_edges 0 (old: rec(0) panic)
-        let d2 = [0x2a, 0x00, 0x04, 0x2a, 0x00, 0x70, 0x3d, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00];
+        let d2 = [
+            0x2a, 0x00, 0x04, 0x2a, 0x00, 0x70, 0x3d, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        ];
         let e = SquishedDawg::load_checked(&d2[..], DawgType::Word, SYSTEM_DAWG_PERM).unwrap_err();
         assert!(e.logged, "{e:?}");
         let mut d = vec![0x2a, 0x00];
         d.extend(112u32.to_le_bytes());
         d.extend(0u32.to_le_bytes());
-        assert_eq!(SquishedDawg::load(&d, DawgType::Word, 8).unwrap_err(), "Empty dawg: num_edges is 0");
+        assert_eq!(
+            SquishedDawg::load(&d, DawgType::Word, 8).unwrap_err(),
+            "Empty dawg: num_edges is 0"
+        );
         d.truncate(6);
         d.extend(5u32.to_le_bytes());
         d.extend([0u8; 16]);
-        assert_eq!(SquishedDawg::load(&d, DawgType::Word, 8).unwrap_err(), "Dawg num_edges 5 exceeds remaining data");
+        assert_eq!(
+            SquishedDawg::load(&d, DawgType::Word, 8).unwrap_err(),
+            "Dawg num_edges 5 exceeds remaining data"
+        );
         d.truncate(6);
         d.extend(60_000_000u32.to_le_bytes());
-        assert_eq!(SquishedDawg::load(&d, DawgType::Word, 8).unwrap_err(), "Dawg num_edges 60000000 exceeds hard limit");
+        assert_eq!(
+            SquishedDawg::load(&d, DawgType::Word, 8).unwrap_err(),
+            "Dawg num_edges 60000000 exceeds hard limit"
+        );
         let mut z = d.clone();
         z[2..6].copy_from_slice(&0u32.to_le_bytes());
-        assert_eq!(SquishedDawg::load(&z, DawgType::Word, 8).unwrap_err(), "Bad dawg unicharset_size 0");
-        assert_eq!(SquishedDawg::load(&[0x2b, 0], DawgType::Word, 8).unwrap_err(), "Bad magic number on dawg: 43 vs 42");
-        assert!(!SquishedDawg::load_checked(&[0x2a], DawgType::Word, 8).unwrap_err().logged);
+        assert_eq!(
+            SquishedDawg::load(&z, DawgType::Word, 8).unwrap_err(),
+            "Bad dawg unicharset_size 0"
+        );
+        assert_eq!(
+            SquishedDawg::load(&[0x2b, 0], DawgType::Word, 8).unwrap_err(),
+            "Bad magic number on dawg: 43 vs 42"
+        );
+        assert!(
+            !SquishedDawg::load_checked(&[0x2a], DawgType::Word, 8)
+                .unwrap_err()
+                .logged
+        );
     }
 
     /// e2e: ref/qa/fuzz-crashes/e2e/eng-bad-word-dawg.traineddata — the first edge's next_node is 1000000
@@ -731,14 +1141,27 @@ mod tests {
             let mut d = vec![0x2a, 0x00];
             d.extend(us.to_le_bytes());
             d.extend((edges.len() as u32).to_le_bytes());
-            for e in edges { d.extend(e.to_le_bytes()); }
+            for e in edges {
+                d.extend(e.to_le_bytes());
+            }
             d
         };
         let bad = build(&[edge(1_000_000, false, 3), edge(0, true, 4)]);
-        assert_eq!(SquishedDawg::load(&bad, DawgType::Word, 8).unwrap_err(), "Dawg edge 0 has out-of-bounds next_node");
+        assert_eq!(
+            SquishedDawg::load(&bad, DawgType::Word, 8).unwrap_err(),
+            "Dawg edge 0 has out-of-bounds next_node"
+        );
         let unterminated = build(&[edge(1, false, 3), edge(0, false, 4)]);
-        assert_eq!(SquishedDawg::load(&unterminated, DawgType::Word, 8).unwrap_err(), "Dawg forward edge run starting at 0 is not terminated");
-        let good = SquishedDawg::load(&build(&[edge(1, false, 3), edge(0, true, 4)]), DawgType::Word, 8).unwrap();
+        assert_eq!(
+            SquishedDawg::load(&unterminated, DawgType::Word, 8).unwrap_err(),
+            "Dawg forward edge run starting at 0 is not terminated"
+        );
+        let good = SquishedDawg::load(
+            &build(&[edge(1, false, 3), edge(0, true, 4)]),
+            DawgType::Word,
+            8,
+        )
+        .unwrap();
         assert_eq!(good.edge_char_of(0, 4, false), 1);
         assert_eq!(good.next_node(0), 1);
         // Dict: the corrupt word dawg is skipped, the message is collected, and the other dawg continues
@@ -747,7 +1170,10 @@ mod tests {
         comps[19] = Some(bad);
         let (d, warn) = Dict::load_logged(&refs(&comps), &uset);
         assert_eq!(d.unwrap().dawgs.len(), 1);
-        assert_eq!(warn, vec!["Dawg edge 0 has out-of-bounds next_node".to_string()]);
+        assert_eq!(
+            warn,
+            vec!["Dawg edge 0 has out-of-bounds next_node".to_string()]
+        );
     }
 
     #[test]
@@ -760,23 +1186,35 @@ mod tests {
     fn user_words_and_patterns() {
         let (comps, us) = comps_and_us();
         let user = UserDicts::from_lists(&["cat", "cab"], &[r"\d\d-\d\d", r"ab\*c"]);
-        let mut d = Dict::load_with_user(&refs(&comps), &us, &user).unwrap().unwrap();
+        let mut d = Dict::load_with_user(&refs(&comps), &us, &user)
+            .unwrap()
+            .unwrap();
         assert_eq!(d.dawgs.len(), 2);
         assert!(d.has_user_dawgs());
         // the pattern class characters were added to the unicharset
         assert_eq!(d.unicharset.len(), 45);
         let u = USER_DAWG_PERM;
-        assert_eq!(feed(&d, &us, "cat"), vec![(u, false), (u, false), (u, true)]);
+        assert_eq!(
+            feed(&d, &us, "cat"),
+            vec![(u, false), (u, false), (u, true)]
+        );
         assert_eq!(feed(&d, &us, "cx"), vec![(u, false), (NO_PERM, false)]);
         let p = USER_PATTERN_PERM;
-        assert_eq!(feed(&d, &us, "12-34"), vec![(p, false), (p, false), (p, false), (p, false), (p, true)]);
+        assert_eq!(
+            feed(&d, &us, "12-34"),
+            vec![(p, false), (p, false), (p, false), (p, false), (p, true)]
+        );
         assert_eq!(feed(&d, &us, "1a"), vec![(p, false), (NO_PERM, false)]);
         // `\*`: b may repeat
-        assert_eq!(feed(&d, &us, "abbbc"), vec![(p, false), (p, false), (p, false), (p, false), (p, true)]);
+        assert_eq!(
+            feed(&d, &us, "abbbc"),
+            vec![(p, false), (p, false), (p, false), (p, false), (p, true)]
+        );
         assert_eq!(feed(&d, &us, "ac"), vec![(p, false), (NO_PERM, false)]);
         assert_eq!(feed(&d, &us, "cab").last(), Some(&(u, true)));
         // rebuild: pattern only (the unicharset returns to its base state and expands again)
-        d.set_user_dicts(&UserDicts::from_lists(&[] as &[&str], &[r"\d\d-\d\d"])).unwrap();
+        d.set_user_dicts(&UserDicts::from_lists(&[] as &[&str], &[r"\d\d-\d\d"]))
+            .unwrap();
         assert_eq!(d.dawgs.len(), 1);
         assert_eq!(d.unicharset.len(), 45);
         assert_eq!(feed(&d, &us, "cat"), vec![(NO_PERM, false)]);

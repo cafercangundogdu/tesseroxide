@@ -23,7 +23,7 @@
 //! AVX512F, FMA, SSE, Generic) is imitated bit-exact ([`DotKind`], [`gemm_f32`]).
 use std::sync::OnceLock;
 
-use crate::act::{mul_add_at, Site};
+use crate::act::{Site, mul_add_at};
 
 #[cfg(target_arch = "aarch64")]
 use crate::gemm_neon;
@@ -64,9 +64,13 @@ impl Isa {
             #[cfg(target_arch = "aarch64")]
             Isa::Neon => std::arch::is_aarch64_feature_detected!("neon"),
             #[cfg(target_arch = "aarch64")]
-            Isa::NeonDot => Isa::Neon.available() && std::arch::is_aarch64_feature_detected!("dotprod"),
+            Isa::NeonDot => {
+                Isa::Neon.available() && std::arch::is_aarch64_feature_detected!("dotprod")
+            }
             #[cfg(target_arch = "aarch64")]
-            Isa::I8mm => Isa::NeonDot.available() && std::arch::is_aarch64_feature_detected!("i8mm"),
+            Isa::I8mm => {
+                Isa::NeonDot.available() && std::arch::is_aarch64_feature_detected!("i8mm")
+            }
             #[allow(unreachable_patterns)]
             _ => false,
         }
@@ -78,11 +82,28 @@ impl Isa {
     /// does twice the MAC per cycle -> I8mm comes first.
     pub fn detect() -> Isa {
         const ORDER: [Isa; 6] = if cfg!(target_vendor = "apple") {
-            [Isa::Vnni512, Isa::AvxVnni, Isa::Avx2, Isa::NeonDot, Isa::I8mm, Isa::Neon]
+            [
+                Isa::Vnni512,
+                Isa::AvxVnni,
+                Isa::Avx2,
+                Isa::NeonDot,
+                Isa::I8mm,
+                Isa::Neon,
+            ]
         } else {
-            [Isa::Vnni512, Isa::AvxVnni, Isa::Avx2, Isa::I8mm, Isa::NeonDot, Isa::Neon]
+            [
+                Isa::Vnni512,
+                Isa::AvxVnni,
+                Isa::Avx2,
+                Isa::I8mm,
+                Isa::NeonDot,
+                Isa::Neon,
+            ]
         };
-        ORDER.into_iter().find(|i| i.available()).unwrap_or(Isa::Scalar)
+        ORDER
+            .into_iter()
+            .find(|i| i.available())
+            .unwrap_or(Isa::Scalar)
     }
 
     fn parse(s: &str) -> Option<Isa> {
@@ -120,8 +141,18 @@ fn resolve_isa(v: Option<&str>) -> (Isa, Option<String>) {
         None | Some("") | Some("auto") => (auto, None),
         Some(v) => match Isa::parse(v) {
             Some(i) if i.available() => (i, None),
-            Some(i) => (auto, Some(format!("TESSEROXIDE_ISA={v} ({i:?}) not available on this CPU, using {auto:?}"))),
-            None => (auto, Some(format!("TESSEROXIDE_ISA={v} not recognized, using {auto:?}"))),
+            Some(i) => (
+                auto,
+                Some(format!(
+                    "TESSEROXIDE_ISA={v} ({i:?}) not available on this CPU, using {auto:?}"
+                )),
+            ),
+            None => (
+                auto,
+                Some(format!(
+                    "TESSEROXIDE_ISA={v} not recognized, using {auto:?}"
+                )),
+            ),
         },
     }
 }
@@ -154,10 +185,14 @@ impl<T: Copy + Default> Aligned<T> {
 
 impl<T> std::ops::Deref for Aligned<T> {
     type Target = [T];
-    fn deref(&self) -> &[T] { &self.buf[self.off..self.off + self.len] }
+    fn deref(&self) -> &[T] {
+        &self.buf[self.off..self.off + self.len]
+    }
 }
 impl<T> std::ops::DerefMut for Aligned<T> {
-    fn deref_mut(&mut self) -> &mut [T] { &mut self.buf[self.off..self.off + self.len] }
+    fn deref_mut(&mut self) -> &mut [T] {
+        &mut self.buf[self.off..self.off + self.len]
+    }
 }
 
 pub struct PackedI8 {
@@ -182,7 +217,7 @@ pub struct PackedI8 {
     kg: usize, // number of 4-groups (VNNI)
     kp2: usize, // number of 2-pairs (AVX2/scalar)
     #[cfg_attr(not(target_arch = "aarch64"), allow(dead_code))]
-    kq: usize,  // aarch64: k rounded up to 16
+    kq: usize, // aarch64: k rounded up to 16
 }
 
 impl PackedI8 {
@@ -198,7 +233,12 @@ impl PackedI8 {
         let kg = k.div_ceil(4);
         let kp2 = k.div_ceil(2);
         let kq = k.div_ceil(16) * 16;
-        let (mut w8, mut corr, mut w16, mut wa) = (Aligned::default(), Aligned::default(), Aligned::default(), Aligned::default());
+        let (mut w8, mut corr, mut w16, mut wa) = (
+            Aligned::default(),
+            Aligned::default(),
+            Aligned::default(),
+            Aligned::default(),
+        );
         let at = |r: usize, c: usize| src[r * stride + c0 + c];
         match isa {
             Isa::Vnni512 | Isa::AvxVnni => {
@@ -214,7 +254,9 @@ impl PackedI8 {
             #[cfg(target_arch = "aarch64")]
             Isa::I8mm => wa = Aligned::from_slice(&gemm_neon::pack_mmla(m, mp, k, kq, at)),
             #[cfg(target_arch = "aarch64")]
-            Isa::Neon | Isa::NeonDot => wa = Aligned::from_slice(&gemm_neon::pack_panel(m, mp, k, kq, at)),
+            Isa::Neon | Isa::NeonDot => {
+                wa = Aligned::from_slice(&gemm_neon::pack_panel(m, mp, k, kq, at))
+            }
             _ => {
                 w16 = Aligned::zeroed(kp2 * mp * 2);
                 for r in 0..m {
@@ -225,7 +267,19 @@ impl PackedI8 {
             }
         }
         let _ = &mut wa;
-        Self { m, k, mp, isa, w8, corr, w16, wa, kg, kp2, kq }
+        Self {
+            m,
+            k,
+            mp,
+            isa,
+            w8,
+            corr,
+            w16,
+            wa,
+            kg,
+            kp2,
+            kq,
+        }
     }
 
     pub fn isa(&self) -> Isa {
@@ -284,7 +338,8 @@ pub fn gemm_i8(a: &PackedI8, x: &[i8], xs: usize, n: usize, out: &mut [i32]) {
                 let kk = a.kp2 * 2;
                 b.clear();
                 b.resize(n * kk * 2, 0);
-                let x16 = unsafe { std::slice::from_raw_parts_mut(b.as_mut_ptr() as *mut i16, n * kk) };
+                let x16 =
+                    unsafe { std::slice::from_raw_parts_mut(b.as_mut_ptr() as *mut i16, n * kk) };
                 for j in 0..n {
                     for c in 0..a.k {
                         x16[j * kk + c] = x[j * xs + c] as i16;
@@ -305,19 +360,35 @@ pub fn gemm_i8(a: &PackedI8, x: &[i8], xs: usize, n: usize, out: &mut [i32]) {
                 // values of the x bytes there do not affect the result (0 * x = 0, integer) -> as long as they
                 // are readable, x is used in place. Only the last columns that would go past the end of x are
                 // copied into a zero-padded buffer.
-                let nd = if x.len() >= a.kq { ((x.len() - a.kq) / xs.max(1) + 1).min(n) } else { 0 };
-                let nd = if xs == 0 { if x.len() >= a.kq { n } else { 0 } } else { nd };
+                let nd = if x.len() >= a.kq {
+                    ((x.len() - a.kq) / xs.max(1) + 1).min(n)
+                } else {
+                    0
+                };
+                let nd = if xs == 0 {
+                    if x.len() >= a.kq { n } else { 0 }
+                } else {
+                    nd
+                };
                 b.clear();
                 b.resize((n - nd) * a.kq, 0);
                 for j in nd..n {
                     let d = &mut b[(j - nd) * a.kq..(j - nd) * a.kq + a.k];
                     // SAFETY: i8 and u8 have the same layout
-                    d.copy_from_slice(unsafe { &*(&x[j * xs..j * xs + a.k] as *const [i8] as *const [u8]) });
+                    d.copy_from_slice(unsafe {
+                        &*(&x[j * xs..j * xs + a.k] as *const [i8] as *const [u8])
+                    });
                 }
                 let (xp, bp) = (x.as_ptr(), b.as_ptr() as *const i8);
                 let kq = a.kq;
                 // SAFETY: for j < nd, j*xs + kq <= x.len(); the others are inside the buffer.
-                let xcol = |j: usize| unsafe { if j < nd { xp.add(j * xs) } else { bp.add((j - nd) * kq) } };
+                let xcol = |j: usize| unsafe {
+                    if j < nd {
+                        xp.add(j * xs)
+                    } else {
+                        bp.add((j - nd) * kq)
+                    }
+                };
                 // SAFETY: isa is selected only if the CPU supports it.
                 unsafe {
                     if a.isa == Isa::NeonDot {
@@ -329,7 +400,9 @@ pub fn gemm_i8(a: &PackedI8, x: &[i8], xs: usize, n: usize, out: &mut [i32]) {
             }
             Isa::Scalar => gemm_scalar(a, x, xs, n, out),
             #[allow(unreachable_patterns)]
-            _ => unreachable!("PackedI8 cannot be packed with an ISA unavailable on this architecture"),
+            _ => unreachable!(
+                "PackedI8 cannot be packed with an ISA unavailable on this architecture"
+            ),
         }
     });
 }
@@ -343,7 +416,11 @@ fn gemm_scalar(a: &PackedI8, x: &[i8], xs: usize, n: usize, out: &mut [i32]) {
         let xj = &x[j * xs..j * xs + a.k];
         for p in 0..a.kp2 {
             let x0 = xj[2 * p] as i32;
-            let x1 = if 2 * p + 1 < a.k { xj[2 * p + 1] as i32 } else { 0 };
+            let x1 = if 2 * p + 1 < a.k {
+                xj[2 * p + 1] as i32
+            } else {
+                0
+            };
             let wr = &a.w16[p * mp * 2..(p + 1) * mp * 2];
             for (acc, w) in o.iter_mut().zip(wr.chunks_exact(2)) {
                 *acc += w[0] as i32 * x0 + w[1] as i32 * x1;
@@ -366,7 +443,11 @@ unsafe fn gemm_vnni512(a: &PackedI8, xu: &[u8], n: usize, out: &mut [i32]) {
     while rb < mp {
         let nreg = ((mp - rb) / 16).min(R);
         let corr: [__m512i; R] = std::array::from_fn(|q| {
-            if q < nreg { _mm512_loadu_si512(a.corr.as_ptr().add(rb + q * 16) as *const _) } else { _mm512_setzero_si512() }
+            if q < nreg {
+                _mm512_loadu_si512(a.corr.as_ptr().add(rb + q * 16) as *const _)
+            } else {
+                _mm512_setzero_si512()
+            }
         });
         let mut j = 0;
         while j < n {
@@ -386,9 +467,15 @@ unsafe fn gemm_vnni512(a: &PackedI8, xu: &[u8], n: usize, out: &mut [i32]) {
                 }
             }
             for q in 0..nreg {
-                _mm512_storeu_si512(op.add(j * mp + rb + q * 16) as *mut _, _mm512_sub_epi32(a0[q], corr[q]));
+                _mm512_storeu_si512(
+                    op.add(j * mp + rb + q * 16) as *mut _,
+                    _mm512_sub_epi32(a0[q], corr[q]),
+                );
                 if two {
-                    _mm512_storeu_si512(op.add((j + 1) * mp + rb + q * 16) as *mut _, _mm512_sub_epi32(a1[q], corr[q]));
+                    _mm512_storeu_si512(
+                        op.add((j + 1) * mp + rb + q * 16) as *mut _,
+                        _mm512_sub_epi32(a1[q], corr[q]),
+                    );
                 }
             }
             j += 2;
@@ -402,13 +489,23 @@ unsafe fn gemm_vnni512(a: &PackedI8, xu: &[u8], n: usize, out: &mut [i32]) {
 #[cfg(target_arch = "x86_64")]
 #[inline(always)]
 #[allow(unsafe_op_in_unsafe_fn)]
-unsafe fn avxvnni_tile<const R: usize, const C: usize>(wp: *const i32, mp: usize, rb: usize, kg: usize, xp: *const i32, j: usize, corr: *const i32, op: *mut i32) {
+unsafe fn avxvnni_tile<const R: usize, const C: usize>(
+    wp: *const i32,
+    mp: usize,
+    rb: usize,
+    kg: usize,
+    xp: *const i32,
+    j: usize,
+    corr: *const i32,
+    op: *mut i32,
+) {
     use std::arch::x86_64::*;
     let mut acc = [[_mm256_setzero_si256(); R]; C];
     let wr0 = wp.add(rb);
     for g in 0..kg {
         let wr = wr0.add(g * mp);
-        let xb: [__m256i; C] = std::array::from_fn(|c| _mm256_set1_epi32(*xp.add((j + c) * kg + g)));
+        let xb: [__m256i; C] =
+            std::array::from_fn(|c| _mm256_set1_epi32(*xp.add((j + c) * kg + g)));
         for i in 0..R {
             let w = _mm256_loadu_si256(wr.add(i * 8) as *const __m256i);
             for c in 0..C {
@@ -419,7 +516,10 @@ unsafe fn avxvnni_tile<const R: usize, const C: usize>(wp: *const i32, mp: usize
     for i in 0..R {
         let cv = _mm256_loadu_si256(corr.add(rb + i * 8) as *const __m256i);
         for c in 0..C {
-            _mm256_storeu_si256(op.add((j + c) * mp + rb + i * 8) as *mut __m256i, _mm256_sub_epi32(acc[c][i], cv));
+            _mm256_storeu_si256(
+                op.add((j + c) * mp + rb + i * 8) as *mut __m256i,
+                _mm256_sub_epi32(acc[c][i], cv),
+            );
         }
     }
 }
@@ -742,7 +842,10 @@ pub fn x86_tail() -> X86Tail {
         Err(_) => X86Tail::DEFAULT,
         Ok(v) if v.trim().is_empty() || v.trim() == "auto" => X86Tail::DEFAULT,
         Ok(v) => X86Tail::parse(&v).unwrap_or_else(|| {
-            eprintln!("tesseroxide: TESSEROXIDE_X86_DOT_TAIL={v} not recognized, using {:?}", X86Tail::DEFAULT);
+            eprintln!(
+                "tesseroxide: TESSEROXIDE_X86_DOT_TAIL={v} not recognized, using {:?}",
+                X86Tail::DEFAULT
+            );
             X86Tail::DEFAULT
         }),
     })
@@ -781,7 +884,10 @@ pub fn dot_tess_generic(u: &[f32], v: &[f32]) -> f32 {
     let n = u.len().min(v.len());
     let mut t = 0f32;
     let mut c = 0;
-    if cfg!(target_arch = "x86_64") && crate::act::x86_level() == crate::act::X86Level::V3 && crate::act::fused(Site::DotGeneric) {
+    if cfg!(target_arch = "x86_64")
+        && crate::act::x86_level() == crate::act::X86Level::V3
+        && crate::act::fused(Site::DotGeneric)
+    {
         let n8 = n / 8 * 8;
         let unfused = if n - n8 >= 4 { n8 + 4 } else { n8 };
         while c < unfused {
@@ -935,18 +1041,31 @@ pub fn gemm_f32(a: &PackedF32, x: &[f32], n: usize, out: &mut [f32]) {
 
 /// With a specific variant; if `simd` is false (or the CPU does not support it) the scalar emulation. The result is
 /// the same in either case (the tests check this).
-pub fn gemm_f32_with(kind: DotKind, simd: bool, a: &PackedF32, x: &[f32], n: usize, out: &mut [f32]) {
+pub fn gemm_f32_with(
+    kind: DotKind,
+    simd: bool,
+    a: &PackedF32,
+    x: &[f32],
+    n: usize,
+    out: &mut [f32],
+) {
     assert!(x.len() >= n * a.kp && out.len() >= n * a.m);
     if simd && kind.simd_available() {
         // SAFETY: simd_available() checked the CPU features; the bounds were checked above.
         match kind {
             #[cfg(target_arch = "aarch64")]
-            DotKind::Neon => return unsafe { gemm_neon::gemm_f32_neon(&a.w, a.m, a.k, a.kp, x, n, out) },
+            DotKind::Neon => {
+                return unsafe { gemm_neon::gemm_f32_neon(&a.w, a.m, a.k, a.kp, x, n, out) };
+            }
             // the x86-64-v3 tail shape has fused elements: needs FMA here, else the scalar emulation
             #[cfg(target_arch = "x86_64")]
-            DotKind::Avx if avx_sse_tail() == X86Tail::Unfused => return unsafe { x86f32::gemm_avx(a, x, n, out) },
+            DotKind::Avx if avx_sse_tail() == X86Tail::Unfused => {
+                return unsafe { x86f32::gemm_avx(a, x, n, out) };
+            }
             #[cfg(target_arch = "x86_64")]
-            DotKind::Avx if is_x86_feature_detected!("fma") => return unsafe { x86f32::gemm_avx_v3(a, x, n, out) },
+            DotKind::Avx if is_x86_feature_detected!("fma") => {
+                return unsafe { x86f32::gemm_avx_v3(a, x, n, out) };
+            }
             #[cfg(target_arch = "x86_64")]
             DotKind::Fma => return unsafe { x86f32::gemm_fma(a, x, n, out) },
             #[cfg(target_arch = "x86_64")]
@@ -1033,7 +1152,12 @@ mod x86f32 {
     }
 
     #[inline(always)]
-    unsafe fn avx_tile_body<const R: usize, const C: usize, const V3: bool>(w: *const f32, kp: usize, x: *const f32, k: usize) -> [[f32; R]; C] {
+    unsafe fn avx_tile_body<const R: usize, const C: usize, const V3: bool>(
+        w: *const f32,
+        kp: usize,
+        x: *const f32,
+        k: usize,
+    ) -> [[f32; R]; C] {
         let q = k / 8 * 8;
         let mut t = [[_mm256_setzero_ps(); R]; C];
         let mut c = 0;
@@ -1052,7 +1176,10 @@ mod x86f32 {
                 let mut a = [0f32; 8];
                 _mm256_storeu_ps(a.as_mut_ptr(), t[j][i]);
                 if V3 {
-                    let (wr, xr) = (std::slice::from_raw_parts(w.add(i * kp), k), std::slice::from_raw_parts(x.add(j * kp), k));
+                    let (wr, xr) = (
+                        std::slice::from_raw_parts(w.add(i * kp), k),
+                        std::slice::from_raw_parts(x.add(j * kp), k),
+                    );
                     X86Tail::GccO3.sum(hsum_seq8(&a), wr, xr, q, k, true)
                 } else {
                     tail(hsum_seq8(&a), w.add(i * kp), x.add(j * kp), q, k)
@@ -1063,13 +1190,25 @@ mod x86f32 {
 
     /// DotProductAVX tile of an x86-64 (v1/v2) reference build (unfused tail).
     #[inline(always)]
-    unsafe fn avx_tile<const R: usize, const C: usize>(w: *const f32, kp: usize, x: *const f32, k: usize, _tl: X86Tail) -> [[f32; R]; C] {
+    unsafe fn avx_tile<const R: usize, const C: usize>(
+        w: *const f32,
+        kp: usize,
+        x: *const f32,
+        k: usize,
+        _tl: X86Tail,
+    ) -> [[f32; R]; C] {
         avx_tile_body::<R, C, false>(w, kp, x, k)
     }
 
     /// DotProductAVX tile of an x86-64-v3 reference build ([`avx_sse_tail`]: 4-wide unfused block, fused rest).
     #[inline(always)]
-    unsafe fn avx_tile_v3<const R: usize, const C: usize>(w: *const f32, kp: usize, x: *const f32, k: usize, _tl: X86Tail) -> [[f32; R]; C] {
+    unsafe fn avx_tile_v3<const R: usize, const C: usize>(
+        w: *const f32,
+        kp: usize,
+        x: *const f32,
+        k: usize,
+        _tl: X86Tail,
+    ) -> [[f32; R]; C] {
         avx_tile_body::<R, C, true>(w, kp, x, k)
     }
 
@@ -1086,7 +1225,13 @@ mod x86f32 {
     }
 
     #[inline(always)]
-    unsafe fn fma_tile<const R: usize, const C: usize>(w: *const f32, kp: usize, x: *const f32, k: usize, tl: X86Tail) -> [[f32; R]; C] {
+    unsafe fn fma_tile<const R: usize, const C: usize>(
+        w: *const f32,
+        kp: usize,
+        x: *const f32,
+        k: usize,
+        tl: X86Tail,
+    ) -> [[f32; R]; C] {
         let q = k / 16 * 16;
         let mut t0 = [[_mm256_setzero_ps(); R]; C];
         let mut t1 = [[_mm256_setzero_ps(); R]; C];
@@ -1097,7 +1242,8 @@ mod x86f32 {
                 let x1 = _mm256_loadu_ps(x.add(j * kp + c + 8));
                 for i in 0..R {
                     t0[j][i] = _mm256_fmadd_ps(_mm256_loadu_ps(w.add(i * kp + c)), x0, t0[j][i]);
-                    t1[j][i] = _mm256_fmadd_ps(_mm256_loadu_ps(w.add(i * kp + c + 8)), x1, t1[j][i]);
+                    t1[j][i] =
+                        _mm256_fmadd_ps(_mm256_loadu_ps(w.add(i * kp + c + 8)), x1, t1[j][i]);
                 }
             }
             c += 16;
@@ -1107,7 +1253,14 @@ mod x86f32 {
                 let (mut a0, mut a1) = ([0f32; 8], [0f32; 8]);
                 _mm256_storeu_ps(a0.as_mut_ptr(), t0[j][i]);
                 _mm256_storeu_ps(a1.as_mut_ptr(), t1[j][i]);
-                tl.sum(hadd_seq_fma(&a0, &a1), std::slice::from_raw_parts(w.add(i * kp), k), std::slice::from_raw_parts(x.add(j * kp), k), q, k, true)
+                tl.sum(
+                    hadd_seq_fma(&a0, &a1),
+                    std::slice::from_raw_parts(w.add(i * kp), k),
+                    std::slice::from_raw_parts(x.add(j * kp), k),
+                    q,
+                    k,
+                    true,
+                )
             })
         })
     }
@@ -1119,7 +1272,13 @@ mod x86f32 {
     }
 
     #[inline(always)]
-    unsafe fn avx512_tile<const R: usize, const C: usize>(w: *const f32, kp: usize, x: *const f32, k: usize, tl: X86Tail) -> [[f32; R]; C] {
+    unsafe fn avx512_tile<const R: usize, const C: usize>(
+        w: *const f32,
+        kp: usize,
+        x: *const f32,
+        k: usize,
+        tl: X86Tail,
+    ) -> [[f32; R]; C] {
         let q = k / 16 * 16;
         let mut t = [[_mm512_setzero_ps(); R]; C];
         let mut c = 0;
@@ -1137,7 +1296,14 @@ mod x86f32 {
             std::array::from_fn(|i| {
                 let mut a = [0f32; 16];
                 _mm512_storeu_ps(a.as_mut_ptr(), t[j][i]);
-                tl.sum(reduce16(&a), std::slice::from_raw_parts(w.add(i * kp), k), std::slice::from_raw_parts(x.add(j * kp), k), q, k, false)
+                tl.sum(
+                    reduce16(&a),
+                    std::slice::from_raw_parts(w.add(i * kp), k),
+                    std::slice::from_raw_parts(x.add(j * kp), k),
+                    q,
+                    k,
+                    false,
+                )
             })
         })
     }
@@ -1157,7 +1323,10 @@ mod tests {
     struct Rng(u64);
     impl Rng {
         fn next(&mut self) -> u32 {
-            self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            self.0 = self
+                .0
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
             (self.0 >> 33) as u32
         }
         fn i8(&mut self) -> i8 {
@@ -1175,20 +1344,48 @@ mod tests {
         }
     }
 
-    const ALL: [Isa; 7] = [Isa::Scalar, Isa::Avx2, Isa::Vnni512, Isa::AvxVnni, Isa::Neon, Isa::NeonDot, Isa::I8mm];
+    const ALL: [Isa; 7] = [
+        Isa::Scalar,
+        Isa::Avx2,
+        Isa::Vnni512,
+        Isa::AvxVnni,
+        Isa::Neon,
+        Isa::NeonDot,
+        Isa::I8mm,
+    ];
 
     #[allow(clippy::too_many_arguments)]
-    fn naive(src: &[i8], stride: usize, c0: usize, m: usize, k: usize, x: &[i8], xs: usize, n: usize, mp: usize) -> Vec<i32> {
+    fn naive(
+        src: &[i8],
+        stride: usize,
+        c0: usize,
+        m: usize,
+        k: usize,
+        x: &[i8],
+        xs: usize,
+        n: usize,
+        mp: usize,
+    ) -> Vec<i32> {
         let mut o = vec![0i32; n * mp];
         for j in 0..n {
             for r in 0..m {
-                o[j * mp + r] = (0..k).map(|c| src[r * stride + c0 + c] as i32 * x[j * xs + c] as i32).sum();
+                o[j * mp + r] = (0..k)
+                    .map(|c| src[r * stride + c0 + c] as i32 * x[j * xs + c] as i32)
+                    .sum();
             }
         }
         o
     }
 
-    fn check_i8(rng: &mut Rng, m: usize, k: usize, n: usize, extra_stride: usize, c0: usize, xpad: usize) {
+    fn check_i8(
+        rng: &mut Rng,
+        m: usize,
+        k: usize,
+        n: usize,
+        extra_stride: usize,
+        c0: usize,
+        xpad: usize,
+    ) {
         let stride = c0 + k + extra_stride;
         let src: Vec<i8> = (0..m * stride).map(|_| rng.i8()).collect();
         let xs = k + xpad;
@@ -1224,7 +1421,13 @@ mod tests {
             }
         }
         // strided/offset weights and spaced x columns
-        for &(m, k, n) in &[(48usize, 96usize, 1usize), (192, 48, 11), (40, 20, 6), (16, 9, 37), (768, 192, 3)] {
+        for &(m, k, n) in &[
+            (48usize, 96usize, 1usize),
+            (192, 48, 11),
+            (40, 20, 6),
+            (16, 9, 37),
+            (768, 192, 3),
+        ] {
             check_i8(&mut rng, m, k, n, 5, 3, 7);
             check_i8(&mut rng, m, k, n, 1, 1, 1);
         }
@@ -1245,8 +1448,14 @@ mod tests {
                 let mut out = vec![0; n * a.mp];
                 gemm_i8(&a, &x, k, n, &mut out);
                 for j in 0..n {
-                    assert!(out[j * a.mp..j * a.mp + m].iter().all(|&v| v == want), "{isa:?}");
-                    assert!(out[j * a.mp + m..(j + 1) * a.mp].iter().all(|&v| v == 0), "{isa:?} dolgu");
+                    assert!(
+                        out[j * a.mp..j * a.mp + m].iter().all(|&v| v == want),
+                        "{isa:?}"
+                    );
+                    assert!(
+                        out[j * a.mp + m..(j + 1) * a.mp].iter().all(|&v| v == 0),
+                        "{isa:?} dolgu"
+                    );
                 }
             }
         }
@@ -1254,7 +1463,9 @@ mod tests {
         let (m, k, n) = (20usize, 37usize, 5usize);
         let mut rng = Rng(7);
         let src: Vec<i8> = (0..m * k).map(|_| rng.i8()).collect();
-        let x: Vec<i8> = (0..n * k).map(|i| if i % 3 == 0 { -128 } else { rng.i8() }).collect();
+        let x: Vec<i8> = (0..n * k)
+            .map(|i| if i % 3 == 0 { -128 } else { rng.i8() })
+            .collect();
         let mp = m.div_ceil(16) * 16;
         let want = naive(&src, k, 0, m, k, &x, k, n, mp);
         for isa in ALL {
@@ -1286,7 +1497,14 @@ mod tests {
         assert_eq!(resolve_isa(None), (Isa::detect(), None));
         assert_eq!(resolve_isa(Some("auto")).0, Isa::detect());
         assert_eq!(resolve_isa(Some("scalar")), (Isa::Scalar, None));
-        for (s, want) in [("avx2", Isa::Avx2), ("vnni", Isa::Vnni512), ("avxvnni", Isa::AvxVnni), ("neon", Isa::Neon), ("dotprod", Isa::NeonDot), ("i8mm", Isa::I8mm)] {
+        for (s, want) in [
+            ("avx2", Isa::Avx2),
+            ("vnni", Isa::Vnni512),
+            ("avxvnni", Isa::AvxVnni),
+            ("neon", Isa::Neon),
+            ("dotprod", Isa::NeonDot),
+            ("i8mm", Isa::I8mm),
+        ] {
             let (i, w) = resolve_isa(Some(s));
             assert!(i.available(), "{s} -> {i:?} not available");
             if want.available() {
@@ -1311,7 +1529,13 @@ mod tests {
         if cfg!(target_arch = "aarch64") {
             vec![DotKind::Neon, DotKind::Generic]
         } else {
-            vec![DotKind::Generic, DotKind::Sse, DotKind::Avx, DotKind::Fma, DotKind::Avx512]
+            vec![
+                DotKind::Generic,
+                DotKind::Sse,
+                DotKind::Avx,
+                DotKind::Fma,
+                DotKind::Avx512,
+            ]
         }
     }
 
@@ -1323,7 +1547,9 @@ mod tests {
         for kind in kinds() {
             let mut ran_simd = false;
             for &m in &[1usize, 3, 4, 5, 8, 13] {
-                for &k in &[1usize, 3, 4, 5, 7, 8, 9, 12, 15, 16, 17, 23, 31, 32, 33, 48, 99, 111] {
+                for &k in &[
+                    1usize, 3, 4, 5, 7, 8, 9, 12, 15, 16, 17, 23, 31, 32, 33, 48, 99, 111,
+                ] {
                     for &n in &[1usize, 2, 3, 5, 8, 9] {
                         let src: Vec<f32> = (0..m * (k + 2)).map(|_| rng.f32()).collect();
                         let a = PackedF32::new(&src, m, k + 2, 1, k);
@@ -1341,15 +1567,30 @@ mod tests {
                                 let w = &src[r * (k + 2) + 1..r * (k + 2) + 1 + k];
                                 let xv = &x[j * a.kp..j * a.kp + k];
                                 let want = dot_ref(kind, w, xv);
-                                assert_eq!(got[j * m + r].to_bits(), want.to_bits(), "{kind:?} m={m} k={k} n={n} r={r} j={j}");
-                                let e: f64 = w.iter().zip(xv).map(|(a, b)| *a as f64 * *b as f64).sum();
-                                assert!((want as f64 - e).abs() < 1e-4, "{kind:?} k={k}: {want} vs {e}");
+                                assert_eq!(
+                                    got[j * m + r].to_bits(),
+                                    want.to_bits(),
+                                    "{kind:?} m={m} k={k} n={n} r={r} j={j}"
+                                );
+                                let e: f64 =
+                                    w.iter().zip(xv).map(|(a, b)| *a as f64 * *b as f64).sum();
+                                assert!(
+                                    (want as f64 - e).abs() < 1e-4,
+                                    "{kind:?} k={k}: {want} vs {e}"
+                                );
                             }
                         }
                     }
                 }
             }
-            eprintln!("  {kind:?}: SIMD {}", if ran_simd { "checked" } else { "not available on this CPU (emulation only)" });
+            eprintln!(
+                "  {kind:?}: SIMD {}",
+                if ran_simd {
+                    "checked"
+                } else {
+                    "not available on this CPU (emulation only)"
+                }
+            );
         }
     }
 
@@ -1368,14 +1609,28 @@ mod tests {
         if std::env::var_os("TESSEROXIDE_DOTPRODUCT").is_none() {
             assert_eq!(dot_kind(), d);
         }
-        assert_eq!(DotKind::parse("avx2"), if cfg!(target_arch = "aarch64") { None } else { Some(DotKind::Avx) });
-        assert_eq!(DotKind::parse("neon").is_some(), cfg!(target_arch = "aarch64"));
+        assert_eq!(
+            DotKind::parse("avx2"),
+            if cfg!(target_arch = "aarch64") {
+                None
+            } else {
+                Some(DotKind::Avx)
+            }
+        );
+        assert_eq!(
+            DotKind::parse("neon").is_some(),
+            cfg!(target_arch = "aarch64")
+        );
         assert_eq!(DotKind::parse("native"), None);
     }
 
     fn uv(n: usize) -> (Vec<f32>, Vec<f32>) {
-        let u = (0..n).map(|i| 0.3 + i as f32 * 1.7e-3 + (i % 3) as f32 * 0.11).collect();
-        let v = (0..n).map(|i| 0.9 - i as f32 * 3.1e-3 - (i % 5) as f32 * 0.07).collect();
+        let u = (0..n)
+            .map(|i| 0.3 + i as f32 * 1.7e-3 + (i % 3) as f32 * 0.11)
+            .collect();
+        let v = (0..n)
+            .map(|i| 0.9 - i as f32 * 3.1e-3 - (i % 5) as f32 * 0.07)
+            .collect();
         (u, v)
     }
 
@@ -1388,12 +1643,21 @@ mod tests {
         for c in 0..8 {
             acc[c] = u[c].mul_add(v[c], acc[c]);
         }
-        let mut t = ((acc[0] + acc[1]) + (acc[2] + acc[3])) + ((acc[4] + acc[5]) + (acc[6] + acc[7]));
+        let mut t =
+            ((acc[0] + acc[1]) + (acc[2] + acc[3])) + ((acc[4] + acc[5]) + (acc[6] + acc[7]));
         for c in 8..12 {
-            t = if crate::act::fused(Site::NeonDotTail4) { u[c].mul_add(v[c], t) } else { t + u[c] * v[c] };
+            t = if crate::act::fused(Site::NeonDotTail4) {
+                u[c].mul_add(v[c], t)
+            } else {
+                t + u[c] * v[c]
+            };
         }
         for c in 12..15 {
-            t = if crate::act::fused(Site::NeonDotTail) { u[c].mul_add(v[c], t) } else { t + u[c] * v[c] };
+            t = if crate::act::fused(Site::NeonDotTail) {
+                u[c].mul_add(v[c], t)
+            } else {
+                t + u[c] * v[c]
+            };
         }
         assert_eq!(dot_tess_neon(&u, &v).to_bits(), t.to_bits());
         if cfg!(target_arch = "aarch64") {
@@ -1427,7 +1691,13 @@ mod tests {
                 X86Tail::Fused => 0,
                 X86Tail::Unfused => rem,
                 X86Tail::GccO3 if fma => rem / 4 * 4, // 8-block (+ 4-block)
-                X86Tail::GccO3 => if rem >= 8 { 8 } else { 0 },
+                X86Tail::GccO3 => {
+                    if rem >= 8 {
+                        8
+                    } else {
+                        0
+                    }
+                }
             }
         };
         for mode in [X86Tail::Fused, X86Tail::GccO3, X86Tail::Unfused] {
@@ -1436,7 +1706,11 @@ mod tests {
                 let (u, v) = uv(n);
                 let tail = |mut r: f32, nu: usize| {
                     for c in 32..n {
-                        r = if c < 32 + nu { r + u[c] * v[c] } else { u[c].mul_add(v[c], r) };
+                        r = if c < 32 + nu {
+                            r + u[c] * v[c]
+                        } else {
+                            u[c].mul_add(v[c], r)
+                        };
                     }
                     r
                 };
@@ -1448,9 +1722,25 @@ mod tests {
                         t1[l] = u[16 * b + 8 + l].mul_add(v[16 * b + 8 + l], t1[l]);
                     }
                 }
-                let h = [t0[0] + t0[1], t0[2] + t0[3], t1[0] + t1[1], t1[2] + t1[3], t0[4] + t0[5], t0[6] + t0[7], t1[4] + t1[5], t1[6] + t1[7]];
-                let r = tail(h.iter().skip(1).fold(h[0], |s, &x| s + x), unfused(mode, true, rem));
-                assert_eq!(dot_tess_fma_with(mode, &u, &v).to_bits(), r.to_bits(), "fma {mode:?} rem={rem}");
+                let h = [
+                    t0[0] + t0[1],
+                    t0[2] + t0[3],
+                    t1[0] + t1[1],
+                    t1[2] + t1[3],
+                    t0[4] + t0[5],
+                    t0[6] + t0[7],
+                    t1[4] + t1[5],
+                    t1[6] + t1[7],
+                ];
+                let r = tail(
+                    h.iter().skip(1).fold(h[0], |s, &x| s + x),
+                    unfused(mode, true, rem),
+                );
+                assert_eq!(
+                    dot_tess_fma_with(mode, &u, &v).to_bits(),
+                    r.to_bits(),
+                    "fma {mode:?} rem={rem}"
+                );
 
                 // dotproductavx512.cpp: 16 lanes fma, (hi+lo) halving tree, tail
                 let mut t = [0f32; 16];
@@ -1460,7 +1750,11 @@ mod tests {
                 let a8: Vec<f32> = (0..8).map(|i| t[i] + t[i + 8]).collect();
                 let a4: Vec<f32> = (0..4).map(|i| a8[i] + a8[i + 4]).collect();
                 let r = tail((a4[0] + a4[2]) + (a4[1] + a4[3]), unfused(mode, false, rem));
-                assert_eq!(dot_tess_avx512_with(mode, &u, &v).to_bits(), r.to_bits(), "avx512 {mode:?} rem={rem}");
+                assert_eq!(
+                    dot_tess_avx512_with(mode, &u, &v).to_bits(),
+                    r.to_bits(),
+                    "avx512 {mode:?} rem={rem}"
+                );
             }
         }
         // the modes really differ on these inputs (otherwise the test above proves nothing)
@@ -1469,16 +1763,25 @@ mod tests {
         for _ in 0..500 {
             let u: Vec<f32> = (0..45).map(|_| rng.f32()).collect();
             let v: Vec<f32> = (0..45).map(|_| rng.f32()).collect();
-            let r: Vec<u32> = [X86Tail::Fused, X86Tail::GccO3, X86Tail::Unfused].iter().map(|&m| dot_tess_fma_with(m, &u, &v).to_bits()).collect();
+            let r: Vec<u32> = [X86Tail::Fused, X86Tail::GccO3, X86Tail::Unfused]
+                .iter()
+                .map(|&m| dot_tess_fma_with(m, &u, &v).to_bits())
+                .collect();
             fg |= r[0] != r[1];
             gu |= r[1] != r[2];
         }
-        assert!(fg && gu, "tail modes indistinguishable: fused/gcc-o3 {fg}, gcc-o3/unfused {gu}");
-        assert_eq!(X86Tail::DEFAULT, match crate::act::CXX {
-            crate::act::Cxx::Clang => X86Tail::Fused,
-            crate::act::Cxx::Gcc => X86Tail::GccO3,
-            crate::act::Cxx::Msvc => X86Tail::Unfused,
-        });
+        assert!(
+            fg && gu,
+            "tail modes indistinguishable: fused/gcc-o3 {fg}, gcc-o3/unfused {gu}"
+        );
+        assert_eq!(
+            X86Tail::DEFAULT,
+            match crate::act::CXX {
+                crate::act::Cxx::Clang => X86Tail::Fused,
+                crate::act::Cxx::Gcc => X86Tail::GccO3,
+                crate::act::Cxx::Msvc => X86Tail::Unfused,
+            }
+        );
         if std::env::var_os("TESSEROXIDE_X86_DOT_TAIL").is_none() {
             assert_eq!(x86_tail(), X86Tail::DEFAULT);
         }
@@ -1499,6 +1802,9 @@ mod tests {
         assert_eq!(dot_tess_sse(&u, &v).to_bits(), r.to_bits());
         // n < 4: tail only (from zero)
         let (u, v) = uv(3);
-        assert_eq!(dot_tess_sse(&u, &v).to_bits(), ((0.0 + u[0] * v[0]) + u[1] * v[1] + u[2] * v[2]).to_bits());
+        assert_eq!(
+            dot_tess_sse(&u, &v).to_bits(),
+            ((0.0 + u[0] * v[0]) + u[1] * v[1] + u[2] * v[2]).to_bits()
+        );
     }
 }

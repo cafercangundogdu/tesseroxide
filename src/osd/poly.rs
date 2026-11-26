@@ -11,7 +11,7 @@
 //!
 //! The C++ types of the EDGEPT fields are preserved: position/vector `int16` (TPOINT), `runlength` `uint8`
 //! (long runs overflow), `dir` `int8`.
-use crate::page::geom::{int_cast_rounded_f, FCoord, ICoord, Llsq, TBox};
+use crate::page::geom::{FCoord, ICoord, Llsq, TBox, int_cast_rounded_f};
 use crate::page::outline::{CBlob, Outlines};
 
 /// EDGEPT (during approximation; the ring uses `next`/`prev` indices)
@@ -53,7 +53,9 @@ fn dir_sub(a: i32, b: i32) -> i32 {
 }
 /// DIR128 value (0..127)
 #[inline]
-fn dir_norm(v: i32) -> i32 { v.rem_euclid(128) }
+fn dir_norm(v: i32) -> i32 {
+    v.rem_euclid(128)
+}
 
 /// `edgesteps_to_edgepts`: EDGEPT ring from chain codes (start 0).
 fn edgesteps_to_edgepts(start: ICoord, steps: &[u8]) -> Vec<EdgePt> {
@@ -66,10 +68,22 @@ fn edgesteps_to_edgepts(start: ICoord, steps: &[u8]) -> Vec<EdgePt> {
     let mut prevdir = 127i32; // DIR128(-1)
     let mut prev_vec = ICoord::new(0, 0);
     let mut count: u32 = 0;
-    let finish = |out: &mut Vec<EdgePt>, px: &mut i32, py: &mut i32, prev_vec: ICoord, count: u32, prevdir: i32| {
+    let finish = |out: &mut Vec<EdgePt>,
+                  px: &mut i32,
+                  py: &mut i32,
+                  prev_vec: ICoord,
+                  count: u32,
+                  prevdir: i32| {
         let vx = prev_vec.x.wrapping_mul(count as i32);
         let vy = prev_vec.y.wrapping_mul(count as i32);
-        let mut e = EdgePt { x: *px as i16, y: *py as i16, vx: vx as i16, vy: vy as i16, runlength: count as u8, ..Default::default() };
+        let mut e = EdgePt {
+            x: *px as i16,
+            y: *py as i16,
+            vx: vx as i16,
+            vy: vy as i16,
+            runlength: count as u8,
+            ..Default::default()
+        };
         // ICOORD (int16) addition
         *px = (*px + vx) as i16 as i32;
         *py = (*py + vy) as i16 as i32;
@@ -153,7 +167,10 @@ fn fix2(e: &mut [EdgePt], start: usize, area: i32) {
                 stopped = true;
             }
             let lp = e[linestart].prev;
-            if sum2 as i32 + sum1 as i32 > 2 && e[lp].dir == dir2 && (e[lp].runlength > e[linestart].runlength || sum2 > sum1) {
+            if sum2 as i32 + sum1 as i32 > 2
+                && e[lp].dir == dir2
+                && (e[lp].runlength > e[linestart].runlength || sum2 > sum1)
+            {
                 linestart = lp;
                 e[linestart].fixed = true;
             }
@@ -161,7 +178,9 @@ fn fix2(e: &mut [EdgePt], start: usize, area: i32) {
             let pv = e[edgept].prev;
             if ((e[nx].dir as i32 - e[edgept].dir as i32 + 1) & 7) >= 3
                 || (e[edgept].dir == dir1 && sum1 >= sum2)
-                || ((e[pv].runlength < e[edgept].runlength || (e[edgept].dir == dir2 && sum2 >= sum1)) && e[linestart].next != edgept)
+                || ((e[pv].runlength < e[edgept].runlength
+                    || (e[edgept].dir == dir2 && sum2 >= sum1))
+                    && e[linestart].next != edgept)
             {
                 edgept = nx;
             }
@@ -339,7 +358,10 @@ fn cutline(e: &mut [EdgePt], first: usize, last: usize, area: i32) {
     }
     const PAR1: i32 = 4500 / (15 * 15);
     const PAR2: i32 = 6750 / (15 * 15);
-    if maxperp.wrapping_mul(PAR1) >= 10 * area || perp.wrapping_mul(PAR2) >= 10 * area || vlen >= 126 {
+    if maxperp.wrapping_mul(PAR1) >= 10 * area
+        || perp.wrapping_mul(PAR2) >= 10 * area
+        || vlen >= 126
+    {
         e[maxpoint].fixed = true;
         cutline(e, first, maxpoint, area);
         cutline(e, maxpoint, last, area);
@@ -444,7 +466,11 @@ fn approximate_outline(bx: &TBox, start: ICoord, steps: &[u8]) -> TessLine {
     TessLine { pts }
 }
 
-fn approximate_outline_list(ols: &Outlines, list: crate::page::elist::ListId, out: &mut Vec<TessLine>) {
+fn approximate_outline_list(
+    ols: &Outlines,
+    list: crate::page::elist::ListId,
+    out: &mut Vec<TessLine>,
+) {
     for o in ols.links.ids(list) {
         let c = ols.get(o);
         if c.pathlength() > 0 {
@@ -466,7 +492,12 @@ impl TessLine {
             maxx = maxx.max(x as i32);
             maxy = maxy.max(y as i32);
         }
-        TBox { l: minx as i16 as i32, b: miny as i16 as i32, r: maxx as i16 as i32, t: maxy as i16 as i32 }
+        TBox {
+            l: minx as i16 as i32,
+            b: miny as i16 as i32,
+            r: maxx as i16 as i32,
+            t: maxy as i16 as i32,
+        }
     }
 }
 
@@ -480,7 +511,14 @@ impl TBlob {
 
     /// `TBLOB::bounding_box`
     pub fn bounding_box(&self) -> TBox {
-        let Some(first) = self.outlines.first() else { return TBox { l: 0, b: 0, r: 0, t: 0 } };
+        let Some(first) = self.outlines.first() else {
+            return TBox {
+                l: 0,
+                b: 0,
+                r: 0,
+                t: 0,
+            };
+        };
         let mut b = first.bounding_box();
         for o in &self.outlines[1..] {
             b.add(&o.bounding_box());
@@ -498,21 +536,45 @@ impl TBlob {
 
     /// `TBLOB::Normalize(nullptr, &rotation, nullptr, x_origin, y_origin, scale, scale, xshift,
     /// yshift, ...)` = `DENORM::LocalNormBlob`: Move, Scale (y_scale), Rotate, Move.
-    pub fn normalize(&mut self, rotation: FCoord, x_origin: f32, y_origin: f32, scale: f32, final_xshift: f32, final_yshift: f32) {
+    pub fn normalize(
+        &mut self,
+        rotation: FCoord,
+        x_origin: f32,
+        y_origin: f32,
+        scale: f32,
+        final_xshift: f32,
+        final_yshift: f32,
+    ) {
         let tx = -int_cast_rounded_f(x_origin) as i16;
         let ty = -int_cast_rounded_f(y_origin) as i16;
         self.map(|x, y| (x.wrapping_add(tx), y.wrapping_add(ty)));
         if scale != 1.0 {
             // TESSLINE::Scale: floor(pos * factor + 0.5) (float multiply, double add)
-            self.map(|x, y| (((x as f32 * scale) as f64 + 0.5).floor() as i32 as i16, ((y as f32 * scale) as f64 + 0.5).floor() as i32 as i16));
+            self.map(|x, y| {
+                (
+                    ((x as f32 * scale) as f64 + 0.5).floor() as i32 as i16,
+                    ((y as f32 * scale) as f64 + 0.5).floor() as i32 as i16,
+                )
+            });
         }
         // TESSLINE::Rotate: floor(x*rx - y*ry + 0.5) (float expression, clang: fmuladd)
         let fma = crate::act::fma_contract();
         self.map(|x, y| {
             let (xf, yf) = (x as f32, y as f32);
-            let nx = if fma { xf.mul_add(rotation.x, -(yf * rotation.y)) } else { xf * rotation.x - yf * rotation.y };
-            let ny = if fma { yf.mul_add(rotation.x, xf * rotation.y) } else { yf * rotation.x + xf * rotation.y };
-            ((nx as f64 + 0.5).floor() as i32 as i16, (ny as f64 + 0.5).floor() as i32 as i16)
+            let nx = if fma {
+                xf.mul_add(rotation.x, -(yf * rotation.y))
+            } else {
+                xf * rotation.x - yf * rotation.y
+            };
+            let ny = if fma {
+                yf.mul_add(rotation.x, xf * rotation.y)
+            } else {
+                yf * rotation.x + xf * rotation.y
+            };
+            (
+                (nx as f64 + 0.5).floor() as i32 as i16,
+                (ny as f64 + 0.5).floor() as i32 as i16,
+            )
         });
         let sx = int_cast_rounded_f(final_xshift) as i16;
         let sy = int_cast_rounded_f(final_yshift) as i16;

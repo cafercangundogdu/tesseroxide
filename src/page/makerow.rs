@@ -13,7 +13,10 @@
 #![allow(unused_assignments)]
 #![allow(clippy::too_many_arguments)]
 
-use super::blobbox::{FlowType, Heap, K_ASCENDER_FRACTION, K_DESCENDER_FRACTION, K_XHEIGHT_CAP_RATIO, K_XHEIGHT_FRACTION};
+use super::blobbox::{
+    FlowType, Heap, K_ASCENDER_FRACTION, K_DESCENDER_FRACTION, K_XHEIGHT_CAP_RATIO,
+    K_XHEIGHT_FRACTION,
+};
 use super::elist::{EIt, ListId, NIL};
 use super::geom::{DetLineFit, FCoord, ICoord, QSpline, Stats, TBox};
 
@@ -264,8 +267,19 @@ pub fn delete_non_dropout_rows(h: &mut Heap, tb: u32, gradient: f32) {
 }
 
 /// `find_best_dropout_row`
-fn find_best_dropout_row(h: &Heap, row: u32, distance: i32, dist_limit: f32, line_index: i32, row_it: &EIt) -> bool {
-    let (row_inc, abs_dist) = if distance < 0 { (1i32, -distance) } else { (-1i32, distance) };
+fn find_best_dropout_row(
+    h: &Heap,
+    row: u32,
+    distance: i32,
+    dist_limit: f32,
+    line_index: i32,
+    row_it: &EIt,
+) -> bool {
+    let (row_inc, abs_dist) = if distance < 0 {
+        (1i32, -distance)
+    } else {
+        (-1i32, distance)
+    };
     if abs_dist as f32 > dist_limit {
         return true;
     }
@@ -275,8 +289,12 @@ fn find_best_dropout_row(h: &Heap, row: u32, distance: i32, dist_limit: f32, lin
         loop {
             let next_row = row_it.data_relative(&h.rowl, row_offset);
             let next_index = h.rows[next_row as usize].y_origin.floor() as i32;
-            if (distance < 0 && next_index < line_index && next_index > line_index + distance + distance)
-                || (distance >= 0 && next_index > line_index && next_index < line_index + distance + distance)
+            if (distance < 0
+                && next_index < line_index
+                && next_index > line_index + distance + distance)
+                || (distance >= 0
+                    && next_index > line_index
+                    && next_index < line_index + distance + distance)
             {
                 return true;
             } else if (next_index == line_index || next_index == line_index + distance + distance)
@@ -285,7 +303,9 @@ fn find_best_dropout_row(h: &Heap, row: u32, distance: i32, dist_limit: f32, lin
                 return true;
             }
             row_offset += row_inc;
-            if !((next_index == line_index || next_index == line_index + distance + distance) && row_offset < len) {
+            if !((next_index == line_index || next_index == line_index + distance + distance)
+                && row_offset < len)
+            {
                 break;
             }
         }
@@ -309,7 +329,15 @@ fn deskew_block_coords(h: &Heap, tb: u32, gradient: f32) -> TBox {
 }
 
 /// `compute_line_occupation`
-fn compute_line_occupation(h: &Heap, tb: u32, gradient: f32, min_y: i32, max_y: i32, occupation: &mut [i32], deltas: &mut [i32]) {
+fn compute_line_occupation(
+    h: &Heap,
+    tb: u32,
+    gradient: f32,
+    min_y: i32,
+    max_y: i32,
+    occupation: &mut [i32],
+    deltas: &mut [i32],
+) {
     let line_count = (max_y - min_y + 1) as usize;
     let length = (gradient * gradient + 1.0).sqrt();
     let rotation = FCoord::new(1.0 / length, -gradient / length);
@@ -330,7 +358,13 @@ fn compute_line_occupation(h: &Heap, tb: u32, gradient: f32, min_y: i32, max_y: 
 }
 
 /// `compute_occupation_threshold`
-fn compute_occupation_threshold(low_window: i32, high_window: i32, line_count: i32, occupation: &[i32], thresholds: &mut [i32]) {
+fn compute_occupation_threshold(
+    low_window: i32,
+    high_window: i32,
+    line_count: i32,
+    occupation: &[i32],
+    thresholds: &mut [i32],
+) {
     let divisor = ((low_window + high_window) as f64 / TEXTORD_OCCUPANCY_THRESHOLD).ceil() as i32;
     let mut line_index: i32;
     let mut sum: i32;
@@ -415,7 +449,10 @@ fn compute_dropout_distances(occupation: &[i32], thresholds: &mut [i32], line_co
             prev_threshold = thresholds[line_index as usize];
             thresholds[line_index as usize] = distance;
             line_index += 1;
-            if !(line_index < line_count && (occupation[line_index as usize] < thresholds[line_index as usize] || occupation[(line_index - 1) as usize] >= prev_threshold)) {
+            if !(line_index < line_count
+                && (occupation[line_index as usize] < thresholds[line_index as usize]
+                    || occupation[(line_index - 1) as usize] >= prev_threshold))
+            {
                 break;
             }
         }
@@ -459,8 +496,13 @@ pub fn expand_rows(h: &mut Heap, tb: u32, gradient: f32) {
         let mut y_max = h.rows[row as usize].y_max;
         let mut y_min = h.rows[row as usize].y_min;
         let icp = h.rows[row as usize].y_origin;
-        let mut y_bottom = (icp as f64 - line_size as f64 * TEXTORD_EXPANSION_FACTOR * K_DESCENDER_FRACTION) as f32;
-        let mut y_top = (icp as f64 + line_size as f64 * TEXTORD_EXPANSION_FACTOR * (K_XHEIGHT_FRACTION + K_ASCENDER_FRACTION)) as f32;
+        let mut y_bottom = (icp as f64
+            - line_size as f64 * TEXTORD_EXPANSION_FACTOR * K_DESCENDER_FRACTION)
+            as f32;
+        let mut y_top = (icp as f64
+            + line_size as f64
+                * TEXTORD_EXPANSION_FACTOR
+                * (K_XHEIGHT_FRACTION + K_ASCENDER_FRACTION)) as f32;
         if y_min > y_bottom {
             let mut swallowed_row = true;
             while swallowed_row && !row_it.at_last(&h.rowl) {
@@ -469,7 +511,8 @@ pub fn expand_rows(h: &mut Heap, tb: u32, gradient: f32) {
                 if h.rows[test_row as usize].y_max > y_bottom {
                     if h.rows[test_row as usize].y_min > y_bottom {
                         row_it.forward(&h.rowl);
-                        let (rb, tb2) = (h.rows[row as usize].blobs, h.rows[test_row as usize].blobs);
+                        let (rb, tb2) =
+                            (h.rows[row as usize].blobs, h.rows[test_row as usize].blobs);
                         let mut blob_it = EIt::new(&h.bbl, rb);
                         blob_it.add_list_after(&mut h.bbl, tb2);
                         row_it.extract(&mut h.rowl);
@@ -492,7 +535,8 @@ pub fn expand_rows(h: &mut Heap, tb: u32, gradient: f32) {
                 if h.rows[test_row as usize].y_min < y_top {
                     if h.rows[test_row as usize].y_max < y_top {
                         row_it.backward(&h.rowl);
-                        let (rb, tb2) = (h.rows[row as usize].blobs, h.rows[test_row as usize].blobs);
+                        let (rb, tb2) =
+                            (h.rows[row as usize].blobs, h.rows[test_row as usize].blobs);
                         let mut blob_it = EIt::new(&h.bbl, rb);
                         blob_it.add_list_after(&mut h.bbl, tb2);
                         row_it.extract(&mut h.rowl);
@@ -520,7 +564,8 @@ fn adjust_row_limits(h: &mut Heap, tb: u32) {
     for r in h.rowl.ids(h.to_blocks[tb as usize].rows) {
         let row = &mut h.rows[r as usize];
         let mut size = row.y_max - row.y_min;
-        size = (size as f64 / (K_XHEIGHT_FRACTION + K_ASCENDER_FRACTION + K_DESCENDER_FRACTION)) as f32;
+        size = (size as f64 / (K_XHEIGHT_FRACTION + K_ASCENDER_FRACTION + K_DESCENDER_FRACTION))
+            as f32;
         let ymax = (size as f64 * (K_XHEIGHT_FRACTION + K_ASCENDER_FRACTION)) as f32;
         let ymin = (-size as f64 * K_DESCENDER_FRACTION) as f32;
         let icp = row.y_origin;
@@ -590,14 +635,30 @@ fn compute_row_stats(h: &mut Heap, tb: u32) {
     }
 }
 
-fn fmodf(a: f32, b: f32) -> f32 { a % b }
+fn fmodf(a: f32, b: f32) -> f32 {
+    a % b
+}
 
 // ------------------------------------------------------------------ assign_blobs_to_rows
 /// `assign_blobs_to_rows`
-pub fn assign_blobs_to_rows(h: &mut Heap, tb: u32, gradient: Option<f32>, _pass: i32, reject_misses: bool, make_new_rows: bool) {
+pub fn assign_blobs_to_rows(
+    h: &mut Heap,
+    tb: u32,
+    gradient: Option<f32>,
+    _pass: i32,
+    reject_misses: bool,
+    make_new_rows: bool,
+) {
     let (blobs, rl, line_size, line_spacing, max_blob_size, block) = {
         let b = &h.to_blocks[tb as usize];
-        (b.blobs, b.rows, b.line_size, b.line_spacing, b.max_blob_size, b.block)
+        (
+            b.blobs,
+            b.rows,
+            b.line_size,
+            b.line_spacing,
+            b.max_blob_size,
+            b.block,
+        )
     };
     let bbox = h.ocr.blocks[block as usize].bx;
     let mut g_length = 1.0f32;
@@ -610,7 +671,11 @@ pub fn assign_blobs_to_rows(h: &mut Heap, tb: u32, gradient: Option<f32>, _pass:
     let mut smooth_factor = 1.0f32;
     let mut block_skew = 0.0f32;
     let mut row_count = row_it.length(&h.rowl) as i16 as i32;
-    let left_x: i32 = if !blob_it.empty(&h.bbl) { h.bb[blob_it.data() as usize].bx.l } else { bbox.l } as i16 as i32;
+    let left_x: i32 = if !blob_it.empty(&h.bbl) {
+        h.bb[blob_it.data() as usize].bx.l
+    } else {
+        bbox.l
+    } as i16 as i32;
     let mut last_x = left_x;
     let mut dest_row = NIL;
     blob_it.mark_cycle_pt();
@@ -619,7 +684,9 @@ pub fn assign_blobs_to_rows(h: &mut Heap, tb: u32, gradient: Option<f32>, _pass:
         let bx = h.bb[blob as usize].bx;
         if let Some(g) = gradient {
             block_skew = (1.0 - 1.0 / g_length) * bx.b as f32 + g / g_length * bx.l as f32;
-        } else if (bx.l - last_x) as f32 > line_size / 2.0 && (last_x - left_x) as f32 > line_size * 2.0 {
+        } else if (bx.l - last_x) as f32 > line_size / 2.0
+            && (last_x - left_x) as f32 > line_size * 2.0
+        {
             block_skew *= (bx.l - left_x) as f32 / (last_x - left_x) as f32;
         }
         last_x = bx.l as i16 as i32;
@@ -645,17 +712,24 @@ pub fn assign_blobs_to_rows(h: &mut Heap, tb: u32, gradient: Option<f32>, _pass:
                     let near_dist = h.rows[row_it.data_relative(&h.rowl, -1) as usize].y_min - top;
                     let rmin = h.rows[row as usize].y_min;
                     if bottom < rmin {
-                        if (rmin - bottom) as f64 <= (line_spacing - line_size) as f64 * K_DESCENDER_FRACTION {
+                        if (rmin - bottom) as f64
+                            <= (line_spacing - line_size) as f64 * K_DESCENDER_FRACTION
+                        {
                             overlap_result = Overlap::Assign;
                             dest_row = row;
                         }
                     } else if near_dist > 0.0 && near_dist < bottom - h.rows[row as usize].y_max {
                         row_it.backward(&h.rowl);
                         dest_row = row_it.data();
-                        if (h.rows[dest_row as usize].y_min - bottom) as f64 <= (line_spacing - line_size) as f64 * K_DESCENDER_FRACTION {
+                        if (h.rows[dest_row as usize].y_min - bottom) as f64
+                            <= (line_spacing - line_size) as f64 * K_DESCENDER_FRACTION
+                        {
                             overlap_result = Overlap::Assign;
                         }
-                    } else if (top - h.rows[row as usize].y_max) as f64 <= (line_spacing - line_size) as f64 * (TEXTORD_OVERLAP_X + K_ASCENDER_FRACTION) {
+                    } else if (top - h.rows[row as usize].y_max) as f64
+                        <= (line_spacing - line_size) as f64
+                            * (TEXTORD_OVERLAP_X + K_ASCENDER_FRACTION)
+                    {
                         overlap_result = Overlap::Assign;
                         dest_row = row;
                     }
@@ -675,7 +749,9 @@ pub fn assign_blobs_to_rows(h: &mut Heap, tb: u32, gradient: Option<f32>, _pass:
                     } else {
                         row_it.add_after_then_move(&mut h.rowl, dest_row);
                     }
-                    smooth_factor = (1.0 / (row_count as f64 * TEXTORD_SKEW_LAG + TEXTORD_SKEWSMOOTH_OFFSET as f64)) as f32;
+                    smooth_factor = (1.0
+                        / (row_count as f64 * TEXTORD_SKEW_LAG + TEXTORD_SKEWSMOOTH_OFFSET as f64))
+                        as f32;
                 } else {
                     overlap_result = Overlap::Reject;
                 }
@@ -686,17 +762,25 @@ pub fn assign_blobs_to_rows(h: &mut Heap, tb: u32, gradient: Option<f32>, _pass:
             dest_row = h.new_row(e, top, bottom, line_size);
             row_count += 1;
             row_it.add_after_then_move(&mut h.rowl, dest_row);
-            smooth_factor = (1.0 / (row_count as f64 * TEXTORD_SKEW_LAG + TEXTORD_SKEWSMOOTH_OFFSET2 as f64)) as f32;
+            smooth_factor = (1.0
+                / (row_count as f64 * TEXTORD_SKEW_LAG + TEXTORD_SKEWSMOOTH_OFFSET2 as f64))
+                as f32;
         } else {
             overlap_result = Overlap::Reject;
         }
         if overlap_result != Overlap::Reject {
-            while !row_it.at_first(&h.rowl) && h.rows[row_it.data() as usize].y_min > h.rows[row_it.data_relative(&h.rowl, -1) as usize].y_min {
+            while !row_it.at_first(&h.rowl)
+                && h.rows[row_it.data() as usize].y_min
+                    > h.rows[row_it.data_relative(&h.rowl, -1) as usize].y_min
+            {
                 let r = row_it.extract(&mut h.rowl);
                 row_it.backward(&h.rowl);
                 row_it.add_before_then_move(&mut h.rowl, r);
             }
-            while !row_it.at_last(&h.rowl) && h.rows[row_it.data() as usize].y_min < h.rows[row_it.data_relative(&h.rowl, 1) as usize].y_min {
+            while !row_it.at_last(&h.rowl)
+                && h.rows[row_it.data() as usize].y_min
+                    < h.rows[row_it.data_relative(&h.rowl, 1) as usize].y_min
+            {
                 let r = row_it.extract(&mut h.rowl);
                 row_it.forward(&h.rowl);
                 row_it.add_after_then_move(&mut h.rowl, r);
@@ -706,7 +790,8 @@ pub fn assign_blobs_to_rows(h: &mut Heap, tb: u32, gradient: Option<f32>, _pass:
             added.move_to_last(&h.bbl);
             let prev_box = h.bb[added.data_relative(&h.bbl, -1) as usize].bx;
             if h.bbl.singleton(dbl) || !prev_box.major_x_overlap(&bx) {
-                block_skew = (1.0 - smooth_factor) * block_skew + smooth_factor * (bx.b as f32 - h.rows[dest_row as usize].initial_y_min);
+                block_skew = (1.0 - smooth_factor) * block_skew
+                    + smooth_factor * (bx.b as f32 - h.rows[dest_row as usize].initial_y_min);
             }
         }
         blob_it.forward(&h.bbl);
@@ -721,7 +806,14 @@ pub fn assign_blobs_to_rows(h: &mut Heap, tb: u32, gradient: Option<f32>, _pass:
 }
 
 /// `most_overlapping_row`: (result, best row); `row_it` points at the best row.
-fn most_overlapping_row(h: &mut Heap, row_it: &mut EIt, start_row: u32, top: f32, bottom: f32, rowsize: f32) -> (Overlap, u32) {
+fn most_overlapping_row(
+    h: &mut Heap,
+    row_it: &mut EIt,
+    start_row: u32,
+    top: f32,
+    bottom: f32,
+    rowsize: f32,
+) -> (Overlap, u32) {
     let mut result = Overlap::Assign;
     let mut row = start_row;
     let mut bestover = top - bottom;
@@ -736,7 +828,10 @@ fn most_overlapping_row(h: &mut Heap, row_it: &mut EIt, start_row: u32, top: f32
         if !row_it.at_last(&h.rowl) {
             row_it.forward(&h.rowl);
             test_row = row_it.data();
-            let (tmin, tmax) = (h.rows[test_row as usize].y_min, h.rows[test_row as usize].y_max);
+            let (tmin, tmax) = (
+                h.rows[test_row as usize].y_min,
+                h.rows[test_row as usize].y_max,
+            );
             if tmin <= top && tmax >= bottom {
                 let merge_top = tmax.max(h.rows[row as usize].y_max);
                 let merge_bottom = tmin.min(h.rows[row as usize].y_min);
@@ -752,7 +847,10 @@ fn most_overlapping_row(h: &mut Heap, row_it: &mut EIt, start_row: u32, top: f32
                     bestover = -1.0;
                 }
                 let mut overlap = top - bottom;
-                let (tmin, tmax) = (h.rows[test_row as usize].y_min, h.rows[test_row as usize].y_max);
+                let (tmin, tmax) = (
+                    h.rows[test_row as usize].y_min,
+                    h.rows[test_row as usize].y_max,
+                );
                 if top > tmax {
                     overlap -= top - tmax;
                 }
@@ -776,7 +874,10 @@ fn most_overlapping_row(h: &mut Heap, row_it: &mut EIt, start_row: u32, top: f32
     while row_it.data() != row {
         row_it.backward(&h.rowl);
     }
-    if (top - bottom - bestover) as f64 > rowsize as f64 * TEXTORD_OVERLAP_X && (bestover as f64) < rowsize as f64 * TEXTORD_OVERLAP_X && result == Overlap::Assign {
+    if (top - bottom - bestover) as f64 > rowsize as f64 * TEXTORD_OVERLAP_X
+        && (bestover as f64) < rowsize as f64 * TEXTORD_OVERLAP_X
+        && result == Overlap::Assign
+    {
         result = Overlap::NewRow;
     }
     (result, row)
@@ -849,14 +950,25 @@ fn make_row_from_blobs(h: &mut Heap, line_size: f32, blob_list: ListId, row_it: 
         blob_count += 1;
         blob_it.forward(&h.bbl);
     }
-    if blob_count > 0 { total_size / blob_count as f32 } else { total_size }
+    if blob_count > 0 {
+        total_size / blob_count as f32
+    } else {
+        total_size
+    }
 }
 
 /// `make_single_row`: returns: skew.
 pub fn make_single_row(h: &mut Heap, allow_sub_blobs: bool, tb: u32, tbs: &[u32]) -> f32 {
     let (blobs, small, noise, large, rl, block) = {
         let b = &h.to_blocks[tb as usize];
-        (b.blobs, b.small_blobs, b.noise_blobs, b.large_blobs, b.rows, b.block)
+        (
+            b.blobs,
+            b.small_blobs,
+            b.noise_blobs,
+            b.large_blobs,
+            b.rows,
+            b.block,
+        )
     };
     let mut blob_it = EIt::new(&h.bbl, blobs);
     let mut row_it = EIt::new(&h.rowl, rl);
@@ -931,10 +1043,18 @@ pub fn get_row_category(h: &Heap, row: u32) -> RowCategory {
     }
 }
 
-fn within_error_margin(test: f32, num: f32, margin: f32) -> bool { test >= num * (1.0 - margin) && test <= num * (1.0 + margin) }
+fn within_error_margin(test: f32, num: f32, margin: f32) -> bool {
+    test >= num * (1.0 - margin) && test <= num * (1.0 + margin)
+}
 
 /// `textord_single_height_mode && block->block->classify_rotation().y() == 0.0`
-fn single_height_mode(h: &Heap, tb: u32) -> bool { h.lp.textord_single_height_mode && h.ocr.blocks[h.to_blocks[tb as usize].block as usize].classify_rotation.y == 0.0 }
+fn single_height_mode(h: &Heap, tb: u32) -> bool {
+    h.lp.textord_single_height_mode
+        && h.ocr.blocks[h.to_blocks[tb as usize].block as usize]
+            .classify_rotation
+            .y
+            == 0.0
+}
 
 /// `Textord::compute_block_xheight`
 pub fn compute_block_xheight(h: &mut Heap, tb: u32, gradient: f32) {
@@ -947,7 +1067,10 @@ pub fn compute_block_xheight(h: &mut Heap, tb: u32, gradient: f32) {
     let ls = h.to_blocks[tb as usize].line_size;
     let (min_height, max_height) = get_min_max_xheight(ls as i32);
     let mut row_asc_xheights = Stats::new(min_height, max_height);
-    let mut row_asc_ascrise = Stats::new((min_height as f32 * asc_frac_xheight) as i32, (max_height as f32 * asc_frac_xheight) as i32);
+    let mut row_asc_ascrise = Stats::new(
+        (min_height as f32 * asc_frac_xheight) as i32,
+        (max_height as f32 * asc_frac_xheight) as i32,
+    );
     let min_desc_height = (min_height as f32 * desc_frac_xheight) as i32;
     let max_desc_height = (max_height as f32 * desc_frac_xheight) as i32;
     let mut row_asc_descdrop = Stats::new(min_desc_height, max_desc_height);
@@ -970,7 +1093,15 @@ pub fn compute_block_xheight(h: &mut Heap, tb: u32, gradient: f32) {
                 row_desc_xheights.add(r.xheight as i32, r.xheight_evidence);
                 row_desc_descdrop.add((-r.descdrop) as i32, r.xheight_evidence);
             }
-            RowCategory::Unknown => fill_heights(h, row, gradient, min_height, max_height, &mut row_cap_xheights, &mut row_cap_floating_xheights),
+            RowCategory::Unknown => fill_heights(
+                h,
+                row,
+                gradient,
+                min_height,
+                max_height,
+                &mut row_cap_xheights,
+                &mut row_cap_floating_xheights,
+            ),
             RowCategory::Invalid => {}
         }
     }
@@ -983,7 +1114,15 @@ pub fn compute_block_xheight(h: &mut Heap, tb: u32, gradient: f32) {
         xheight = row_desc_xheights.median() as f32;
         descdrop = -row_desc_descdrop.median() as f32;
     } else if row_cap_xheights.get_total() > 0 {
-        compute_xheight_from_modes(&mut row_cap_xheights, &row_cap_floating_xheights, single_height_mode(h, tb), min_height, max_height, &mut xheight, &mut ascrise);
+        compute_xheight_from_modes(
+            &mut row_cap_xheights,
+            &row_cap_floating_xheights,
+            single_height_mode(h, tb),
+            min_height,
+            max_height,
+            &mut xheight,
+            &mut ascrise,
+        );
         if ascrise == 0.0 {
             xheight = (row_cap_xheights.median() * K_XHEIGHT_CAP_RATIO) as f32;
         }
@@ -1016,9 +1155,25 @@ pub fn compute_row_xheight(h: &mut Heap, tb: u32, row: u32, gradient: f32, block
     let (min_height, max_height) = get_min_max_xheight(block_line_size);
     let mut heights = Stats::new(min_height, max_height);
     let mut floating_heights = Stats::new(min_height, max_height);
-    fill_heights(h, row, gradient, min_height, max_height, &mut heights, &mut floating_heights);
+    fill_heights(
+        h,
+        row,
+        gradient,
+        min_height,
+        max_height,
+        &mut heights,
+        &mut floating_heights,
+    );
     let (mut xh, mut asc) = (0f32, 0f32);
-    let ev = compute_xheight_from_modes(&mut heights, &floating_heights, single_height_mode(h, tb), min_height, max_height, &mut xh, &mut asc);
+    let ev = compute_xheight_from_modes(
+        &mut heights,
+        &floating_heights,
+        single_height_mode(h, tb),
+        min_height,
+        max_height,
+        &mut xh,
+        &mut asc,
+    );
     let r = &mut h.rows[row as usize];
     r.ascrise = asc;
     r.xheight = xh;
@@ -1031,7 +1186,15 @@ pub fn compute_row_xheight(h: &mut Heap, tb: u32, row: u32, gradient: f32, block
 }
 
 /// `fill_heights`
-pub fn fill_heights(h: &Heap, row: u32, gradient: f32, min_height: i32, max_height: i32, heights: &mut Stats, floating: &mut Stats) {
+pub fn fill_heights(
+    h: &Heap,
+    row: u32,
+    gradient: f32,
+    min_height: i32,
+    max_height: i32,
+    heights: &mut Stats,
+    floating: &mut Stats,
+) {
     let _ = gradient;
     let r = &h.rows[row as usize];
     let mut it = EIt::new(&h.bbl, r.blobs);
@@ -1071,7 +1234,15 @@ pub fn fill_heights(h: &Heap, row: u32, gradient: f32, min_height: i32, max_heig
 }
 
 /// `compute_xheight_from_modes`
-pub fn compute_xheight_from_modes(heights: &mut Stats, floating: &Stats, cap_only: bool, min_height: i32, max_height: i32, xheight: &mut f32, ascrise: &mut f32) -> i32 {
+pub fn compute_xheight_from_modes(
+    heights: &mut Stats,
+    floating: &Stats,
+    cap_only: bool,
+    min_height: i32,
+    max_height: i32,
+    xheight: &mut f32,
+    ascrise: &mut f32,
+) -> i32 {
     let mut blob_index = heights.mode();
     let blob_count = heights.pile_count(blob_index);
     if blob_count == 0 {
@@ -1090,10 +1261,16 @@ pub fn compute_xheight_from_modes(heights: &mut Stats, floating: &Stats, cap_onl
             in_best_pile = false;
         }
         let mxc = heights.pile_count(modes[x]) - floating.pile_count(modes[x]);
-        if mxc as f64 >= blob_count as f64 * TEXTORD_XHEIGHT_MODE_FRACTION && (in_best_pile || mxc > best_count) {
+        if mxc as f64 >= blob_count as f64 * TEXTORD_XHEIGHT_MODE_FRACTION
+            && (in_best_pile || mxc > best_count)
+        {
             for asc in x + 1..mode_count {
                 let ratio = modes[asc] as f32 / modes[x] as f32;
-                if TEXTORD_ASCX_RATIO_MIN < ratio as f64 && (ratio as f64) < TEXTORD_ASCX_RATIO_MAX && heights.pile_count(modes[asc]) as f64 >= blob_count as f64 * TEXTORD_ASCHEIGHT_MODE_FRACTION {
+                if TEXTORD_ASCX_RATIO_MIN < ratio as f64
+                    && (ratio as f64) < TEXTORD_ASCX_RATIO_MAX
+                    && heights.pile_count(modes[asc]) as f64
+                        >= blob_count as f64 * TEXTORD_ASCHEIGHT_MODE_FRACTION
+                {
                     if mxc > best_count {
                         in_best_pile = true;
                         best_count = mxc;
@@ -1123,7 +1300,13 @@ pub fn compute_xheight_from_modes(heights: &mut Stats, floating: &Stats, cap_onl
 }
 
 /// `compute_row_descdrop`
-fn compute_row_descdrop(h: &Heap, row: u32, gradient: f32, xheight_blob_count: i32, asc_heights: &Stats) -> i32 {
+fn compute_row_descdrop(
+    h: &Heap,
+    row: u32,
+    gradient: f32,
+    xheight_blob_count: i32,
+    asc_heights: &Stats,
+) -> i32 {
     let r = &h.rows[row as usize];
     let mut i_min = asc_heights.min_bucket();
     if ((i_min as f32 / r.xheight) as f64) < TEXTORD_ASCX_RATIO_MIN {
@@ -1152,7 +1335,8 @@ fn compute_row_descdrop(h: &Heap, row: u32, gradient: f32, xheight_blob_count: i
     }
     let blob_index = heights.mode();
     let mut blob_count = heights.pile_count(blob_index);
-    let total_fraction = (TEXTORD_DESCHEIGHT_MODE_FRACTION + TEXTORD_ASCHEIGHT_MODE_FRACTION) as f32;
+    let total_fraction =
+        (TEXTORD_DESCHEIGHT_MODE_FRACTION + TEXTORD_ASCHEIGHT_MODE_FRACTION) as f32;
     if ((blob_count + num_potential_asc) as f32) < xheight_blob_count as f32 * total_fraction {
         blob_count = 0;
     }
@@ -1160,7 +1344,12 @@ fn compute_row_descdrop(h: &Heap, row: u32, gradient: f32, xheight_blob_count: i
 }
 
 /// `compute_height_modes`
-fn compute_height_modes(heights: &Stats, min_height: i32, max_height: i32, maxmodes: usize) -> Vec<i32> {
+fn compute_height_modes(
+    heights: &Stats,
+    min_height: i32,
+    max_height: i32,
+    maxmodes: usize,
+) -> Vec<i32> {
     let mut modes: Vec<i32> = Vec::new();
     let (mut least_count, mut least_index) = (i32::MAX, usize::MAX);
     for h in min_height..=max_height {
@@ -1209,7 +1398,10 @@ pub fn correct_row_xheight(h: &mut Heap, row: u32, xheight: f32, ascrise: f32, d
         if r.descdrop >= 0.0 {
             r.descdrop = r.xheight * (descdrop / xheight);
         }
-    } else if cat == RowCategory::Invalid || (cat == RowCategory::DescendersFound && (normal_xheight || cap_xheight)) || (cat == RowCategory::Unknown && normal_xheight) {
+    } else if cat == RowCategory::Invalid
+        || (cat == RowCategory::DescendersFound && (normal_xheight || cap_xheight))
+        || (cat == RowCategory::Unknown && normal_xheight)
+    {
         r.xheight = xheight;
         r.ascrise = ascrise;
         r.descdrop = descdrop;
@@ -1312,14 +1504,18 @@ pub fn test_underline(h: &Heap, cb: &super::outline::CBlob, baseline: i32, xheig
     if desc_occ == 0 && x_occ == 0 && asc_occ == 0 {
         // tprintf("Bottom=...") + projection.print(); a default-constructed STATS gets no buckets from
         // set_range when top - bottom == 0 (or top < bottom), and print() then writes nothing.
-        let mut m = format!("Bottom={}, top={}, base={baseline}, x={xheight}", bx.b, bx.t);
+        let mut m = format!(
+            "Bottom={}, top={}, base={baseline}, x={xheight}",
+            bx.b, bx.t
+        );
         if bx.t > bx.b {
             m.push('\n');
             m.push_str(&projection.print_text());
         }
         h.lp.tprintf(m);
     }
-    if desc_occ > x_occ + x_occ && desc_occ as f64 > blob_width as f64 * TEXTORD_UNDERLINE_THRESHOLD {
+    if desc_occ > x_occ + x_occ && desc_occ as f64 > blob_width as f64 * TEXTORD_UNDERLINE_THRESHOLD
+    {
         return true;
     }
     asc_occ > x_occ + x_occ && asc_occ as f64 > blob_width as f64 * TEXTORD_UNDERLINE_THRESHOLD
@@ -1343,10 +1539,14 @@ fn horizontal_coutline_projection(h: &Heap, o: u32, stats: &mut Stats) {
 }
 
 fn count_overlaps(h: &Heap, bx: &TBox, min_height: i32, blobs: ListId) -> i32 {
-    h.bbl.ids(blobs).into_iter().filter(|&b| {
-        let bb = h.bb[b as usize].bx;
-        bb.height() >= min_height && bx.major_overlap(&bb)
-    }).count() as i32
+    h.bbl
+        .ids(blobs)
+        .into_iter()
+        .filter(|&b| {
+            let bb = h.bb[b as usize].bx;
+            bb.height() >= min_height && bx.major_overlap(&bb)
+        })
+        .count() as i32
 }
 
 /// `separate_underlines`
@@ -1371,9 +1571,11 @@ pub fn separate_underlines(h: &mut Heap, tb: u32, gradient: f32, rotation: FCoor
             let bx = h.bb[blob as usize].bx;
             if bx.width() as f64 > ls as f64 * TEXTORD_UNDERLINE_WIDTH {
                 let cb = h.bb[blob as usize].cblob;
-                let rotated = super::outline::rotate_cblob(&mut h.ols, &h.cblobs[cb as usize], blob_rotation);
+                let rotated =
+                    super::outline::rotate_cblob(&mut h.ols, &h.cblobs[cb as usize], blob_rotation);
                 let icp = h.rows[row as usize].y_origin as i16 as i32;
-                let xh = (ls as f64 * (K_XHEIGHT_FRACTION + K_ASCENDER_FRACTION / 2.0)) as f32 as i16 as i32;
+                let xh = (ls as f64 * (K_XHEIGHT_FRACTION + K_ASCENDER_FRACTION / 2.0)) as f32
+                    as i16 as i32;
                 if test_underline(h, &rotated, icp, xh) {
                     let e = blob_it.extract(&mut h.bbl);
                     under_it.add_after_then_move(&mut h.bbl, e);
@@ -1390,7 +1592,9 @@ pub fn separate_underlines(h: &mut Heap, tb: u32, gradient: f32, rotation: FCoor
 /// `pre_associate_blobs`
 pub fn pre_associate_blobs(h: &mut Heap, tb: u32) {
     let rl = h.to_blocks[tb as usize].rows;
-    let chop_xh = (h.to_blocks[tb as usize].line_size as f64 * K_XHEIGHT_FRACTION * TEXTORD_CHOP_WIDTH) as f32;
+    let chop_xh = (h.to_blocks[tb as usize].line_size as f64
+        * K_XHEIGHT_FRACTION
+        * TEXTORD_CHOP_WIDTH) as f32;
     for row in h.rowl.ids(rl) {
         let bl = h.rows[row as usize].blobs;
         let mut blob_it = EIt::new(&h.bbl, bl);

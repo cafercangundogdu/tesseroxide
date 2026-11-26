@@ -18,7 +18,12 @@
 use super::elist::{EIt, Links, ListId, NIL};
 use super::geom::{ICoord, TBox};
 
-pub const STEP_COORDS: [ICoord; 4] = [ICoord::new(-1, 0), ICoord::new(0, -1), ICoord::new(1, 0), ICoord::new(0, 1)];
+pub const STEP_COORDS: [ICoord; 4] = [
+    ICoord::new(-1, 0),
+    ICoord::new(0, -1),
+    ICoord::new(1, 0),
+    ICoord::new(0, 1),
+];
 /// C_OUTLINE::kMaxOutlineLength
 pub const K_MAX_OUTLINE_LENGTH: i32 = 16000;
 const MINEDGELENGTH: i32 = 8;
@@ -42,7 +47,15 @@ pub struct EdgeParams {
     pub children_count_limit: i32,
 }
 impl Default for EdgeParams {
-    fn default() -> Self { EdgeParams { use_new_outline_complexity: false, children_fix: false, max_children_per_outline: 10, max_children_layers: 5, children_count_limit: 45 } }
+    fn default() -> Self {
+        EdgeParams {
+            use_new_outline_complexity: false,
+            children_fix: false,
+            max_children_per_outline: 10,
+            max_children_layers: 5,
+            children_count_limit: 45,
+        }
+    }
 }
 const EDGES_CHILDAREA: f64 = 0.5;
 const EDGES_BOXAREA: f64 = 0.875;
@@ -65,12 +78,18 @@ pub struct COutline {
 
 impl COutline {
     #[inline]
-    pub fn pathlength(&self) -> i32 { self.steps.len() as i32 }
+    pub fn pathlength(&self) -> i32 {
+        self.steps.len() as i32
+    }
     #[inline]
-    pub fn step(&self, i: usize) -> ICoord { STEP_COORDS[self.steps[i] as usize] }
+    pub fn step(&self, i: usize) -> ICoord {
+        STEP_COORDS[self.steps[i] as usize]
+    }
     /// DIR128 value (code*32)
     #[inline]
-    fn step_dir(&self, i: usize) -> i32 { self.steps[i] as i32 * 32 }
+    fn step_dir(&self, i: usize) -> i32 {
+        self.steps[i] as i32 * 32
+    }
 
     /// `C_OUTLINE::outer_area`
     pub fn outer_area(&self) -> i32 {
@@ -261,11 +280,21 @@ pub struct Bitmap {
 }
 
 impl Bitmap {
-    pub fn new(w: i32, h: i32) -> Bitmap { Bitmap { w, h, data: vec![0; (w.max(0) * h.max(0)) as usize] } }
+    pub fn new(w: i32, h: i32) -> Bitmap {
+        Bitmap {
+            w,
+            h,
+            data: vec![0; (w.max(0) * h.max(0)) as usize],
+        }
+    }
     #[inline]
-    pub fn get(&self, x: i32, y: i32) -> bool { self.data[(y * self.w + x) as usize] != 0 }
+    pub fn get(&self, x: i32, y: i32) -> bool {
+        self.data[(y * self.w + x) as usize] != 0
+    }
     #[inline]
-    pub fn set(&mut self, x: i32, y: i32, v: bool) { self.data[(y * self.w + x) as usize] = v as u8; }
+    pub fn set(&mut self, x: i32, y: i32, v: bool) {
+        self.data[(y * self.w + x) as usize] = v as u8;
+    }
     /// invert the range [0, n) in row y (pixRasterop PIX_NOT(PIX_DST), clipped to the bounds)
     fn invert_row_prefix(&mut self, y: i32, n: i32) {
         if y < 0 || y >= self.h {
@@ -277,8 +306,16 @@ impl Bitmap {
             self.data[base + x] ^= 1;
         }
     }
-    pub fn count(&self) -> usize { self.data.iter().filter(|&&v| v != 0).count() }
-    pub fn from_bools(bin: &[bool], w: usize, h: usize) -> Bitmap { Bitmap { w: w as i32, h: h as i32, data: bin.iter().map(|&b| b as u8).collect() } }
+    pub fn count(&self) -> usize {
+        self.data.iter().filter(|&&v| v != 0).count()
+    }
+    pub fn from_bools(bin: &[bool], w: usize, h: usize) -> Bitmap {
+        Bitmap {
+            w: w as i32,
+            h: h as i32,
+            data: bin.iter().map(|&b| b as u8).collect(),
+        }
+    }
 }
 
 /// C_OUTLINE store (all outlines in a single arena; the lists live in `links`).
@@ -289,14 +326,27 @@ pub struct Outlines {
 }
 
 impl Outlines {
-    pub fn new() -> Outlines { Outlines { ol: Vec::new(), links: Links::new(false) } }
+    pub fn new() -> Outlines {
+        Outlines {
+            ol: Vec::new(),
+            links: Links::new(false),
+        }
+    }
     pub fn add(&mut self, bx: TBox, start: ICoord, steps: Vec<u8>) -> u32 {
         let children = self.links.new_list();
-        self.ol.push(COutline { bx, start, steps, children, inverse: false });
+        self.ol.push(COutline {
+            bx,
+            start,
+            steps,
+            children,
+            inverse: false,
+        });
         self.links.add_elem()
     }
     #[inline]
-    pub fn get(&self, i: u32) -> &COutline { &self.ol[i as usize] }
+    pub fn get(&self, i: u32) -> &COutline {
+        &self.ol[i as usize]
+    }
 
     /// `C_OUTLINE::operator<`: is a inside b?
     pub fn less(&self, a: u32, b: u32) -> bool {
@@ -354,7 +404,9 @@ impl Outlines {
         }
         let parent_area = o.outer_area() as i64;
         for c in self.links.ids(o.children) {
-            if self.ol[c as usize].outer_area() as i64 * parent_area > 0 || !self.is_legally_nested(c) {
+            if self.ol[c as usize].outer_area() as i64 * parent_area > 0
+                || !self.is_legally_nested(c)
+            {
                 return false;
             }
         }
@@ -457,7 +509,11 @@ impl Outlines {
     /// `C_BLOB::FakeBlob(box)`: stepless fake outline.
     pub fn fake_blob(&mut self, bx: TBox) -> CBlob {
         // C_OUTLINE(&start, box.topleft(), box.botright(), 0): TBOX(topleft, botright) rebuilds the box
-        let o = self.add(TBox::from_pts(bx.topleft(), bx.botright()), bx.topleft(), Vec::new());
+        let o = self.add(
+            TBox::from_pts(bx.topleft(), bx.botright()),
+            bx.topleft(),
+            Vec::new(),
+        );
         self.blob_from_outline(o)
     }
     pub fn blob_box(&self, b: &CBlob) -> TBox {
@@ -467,11 +523,33 @@ impl Outlines {
         }
         bx
     }
-    pub fn blob_area(&self, b: &CBlob) -> i32 { self.links.ids(b.outlines).into_iter().map(|o| self.area(o)).sum() }
-    pub fn blob_perimeter(&self, b: &CBlob) -> i32 { self.links.ids(b.outlines).into_iter().map(|o| self.perimeter(o)).sum() }
-    pub fn blob_outer_area(&self, b: &CBlob) -> i32 { self.links.ids(b.outlines).into_iter().map(|o| self.ol[o as usize].outer_area()).sum() }
+    pub fn blob_area(&self, b: &CBlob) -> i32 {
+        self.links
+            .ids(b.outlines)
+            .into_iter()
+            .map(|o| self.area(o))
+            .sum()
+    }
+    pub fn blob_perimeter(&self, b: &CBlob) -> i32 {
+        self.links
+            .ids(b.outlines)
+            .into_iter()
+            .map(|o| self.perimeter(o))
+            .sum()
+    }
+    pub fn blob_outer_area(&self, b: &CBlob) -> i32 {
+        self.links
+            .ids(b.outlines)
+            .into_iter()
+            .map(|o| self.ol[o as usize].outer_area())
+            .sum()
+    }
     pub fn blob_count_transitions(&self, b: &CBlob, threshold: i32) -> i32 {
-        self.links.ids(b.outlines).into_iter().map(|o| self.ol[o as usize].count_transitions(threshold)).sum()
+        self.links
+            .ids(b.outlines)
+            .into_iter()
+            .map(|o| self.ol[o as usize].count_transitions(threshold))
+            .sum()
     }
 
     /// `C_BLOB::EstimateBaselinePosition`
@@ -479,7 +557,9 @@ impl Outlines {
         const K_MAX_PERIMETER_WIDTH_RATIO: f64 = 8.0;
         let bx = self.blob_box(b);
         let (left, width, bottom) = (bx.l, bx.width(), bx.b);
-        if self.links.empty(b.outlines) || self.blob_perimeter(b) as f64 > width as f64 * K_MAX_PERIMETER_WIDTH_RATIO {
+        if self.links.empty(b.outlines)
+            || self.blob_perimeter(b) as f64 > width as f64 * K_MAX_PERIMETER_WIDTH_RATIO
+        {
             return bottom;
         }
         let mut y_mins = vec![bx.t; (width + 1) as usize];
@@ -514,10 +594,15 @@ impl Outlines {
             }
             if y_at_x > bottom + 1 {
                 let mut total_run = run;
-                while x + total_run <= w && (y_mins[x + total_run] == y_at_x || y_mins[x + total_run] == y_at_x + 1) {
+                while x + total_run <= w
+                    && (y_mins[x + total_run] == y_at_x || y_mins[x + total_run] == y_at_x + 1)
+                {
                     total_run += 1;
                 }
-                if prev_prev_y > y_at_x + 1 || x + total_run > w || y_mins[x + total_run] > y_at_x + 1 {
+                if prev_prev_y > y_at_x + 1
+                    || x + total_run > w
+                    || y_mins[x + total_run] > y_at_x + 1
+                {
                     if prev_run > 0 && prev_y == y_at_x + 1 {
                         total_run += prev_run;
                     }
@@ -616,10 +701,20 @@ struct Scanner {
 
 /// Scan order position of pixel step `x` of the row at Tesseract `y` (rows top-down, x left to right).
 #[inline(always)]
-fn scan_key(y: i32, x: i32) -> u64 { (((1i64 << 31) - y as i64) as u64) << 32 | x as u32 as u64 }
+fn scan_key(y: i32, x: i32) -> u64 {
+    (((1i64 << 31) - y as i64) as u64) << 32 | x as u32 as u64
+}
 
 impl Scanner {
-    fn new() -> Scanner { Scanner { cr: Vec::new(), free: NIL, done: Vec::new(), at: 0, keys: Vec::new() } }
+    fn new() -> Scanner {
+        Scanner {
+            cr: Vec::new(),
+            free: NIL,
+            done: Vec::new(),
+            at: 0,
+            keys: Vec::new(),
+        }
+    }
 }
 
 impl Scanner {
@@ -682,7 +777,11 @@ impl Scanner {
         }
         let e = self.cr[n as usize];
         let j = self.cr[join as usize];
-        let before = if horizontal { e.pos.x + e.stepx as i32 == j.pos.x && e.pos.y == j.pos.y } else { e.pos.x == j.pos.x && e.pos.y + e.stepy as i32 == j.pos.y };
+        let before = if horizontal {
+            e.pos.x + e.stepx as i32 == j.pos.x && e.pos.y == j.pos.y
+        } else {
+            e.pos.x == j.pos.x && e.pos.y + e.stepy as i32 == j.pos.y
+        };
         if before {
             // newpt -> join
             let p = j.prev;
@@ -792,7 +891,15 @@ impl Scanner {
     }
 
     /// `line_edges`
-    fn line_edges(&mut self, x0: i32, y: i32, xext: i32, mut uppercolour: u8, bw: &[u8], prevline: &mut [u32]) {
+    fn line_edges(
+        &mut self,
+        x0: i32,
+        y: i32,
+        xext: i32,
+        mut uppercolour: u8,
+        bw: &[u8],
+        prevline: &mut [u32],
+    ) {
         let xmax = x0 + xext;
         let mut prevcolour = uppercolour;
         let mut current = NIL;
@@ -804,7 +911,11 @@ impl Scanner {
                 // edgeless run (no edge above, colour unchanged, same as the upper colour): its only effect is current = NIL.
                 // Skip to the end of the run word by word.
                 current = NIL;
-                let k = quiet_run_len(&bw[(x - x0) as usize..(xmax - x0) as usize], &prevline[pi..], colour);
+                let k = quiet_run_len(
+                    &bw[(x - x0) as usize..(xmax - x0) as usize],
+                    &prevline[pi..],
+                    colour,
+                );
                 x += k as i32;
                 pi += k;
                 continue;
@@ -818,21 +929,26 @@ impl Scanner {
                         self.join_edges(current, pl);
                         current = NIL;
                     } else {
-                        current = self.h_edge(uppercolour as i32 - colour as i32, prevline[pi], x, y);
+                        current =
+                            self.h_edge(uppercolour as i32 - colour as i32, prevline[pi], x, y);
                     }
                     prevline[pi] = NIL;
                 } else {
                     if colour == uppercolour {
-                        prevline[pi] = self.v_edge(colour as i32 - prevcolour as i32, prevline[pi], x, y);
+                        prevline[pi] =
+                            self.v_edge(colour as i32 - prevcolour as i32, prevline[pi], x, y);
                     } else if colour == WHITE_PIX {
                         let pl = prevline[pi];
                         self.at = scan_key(y, x);
                         self.join_edges(current, pl);
                         current = self.h_edge(uppercolour as i32 - colour as i32, NIL, x, y);
-                        prevline[pi] = self.v_edge(colour as i32 - prevcolour as i32, current, x, y);
+                        prevline[pi] =
+                            self.v_edge(colour as i32 - prevcolour as i32, current, x, y);
                     } else {
-                        let newcurrent = self.h_edge(uppercolour as i32 - colour as i32, prevline[pi], x, y);
-                        prevline[pi] = self.v_edge(colour as i32 - prevcolour as i32, current, x, y);
+                        let newcurrent =
+                            self.h_edge(uppercolour as i32 - colour as i32, prevline[pi], x, y);
+                        prevline[pi] =
+                            self.v_edge(colour as i32 - prevcolour as i32, current, x, y);
                         current = newcurrent;
                     }
                     prevcolour = colour;
@@ -860,10 +976,16 @@ impl Scanner {
                 self.join_edges(current, pl);
                 prevline[pi] = NIL;
             } else {
-                prevline[pi] = self.v_edge((1 - prevcolour) as i32 - prevcolour as i32, current, x, y);
+                prevline[pi] =
+                    self.v_edge((1 - prevcolour) as i32 - prevcolour as i32, current, x, y);
             }
         } else if prevline[pi] != NIL {
-            prevline[pi] = self.v_edge((1 - prevcolour) as i32 - prevcolour as i32, prevline[pi], x, y);
+            prevline[pi] = self.v_edge(
+                (1 - prevcolour) as i32 - prevcolour as i32,
+                prevline[pi],
+                x,
+                y,
+            );
         }
     }
 }
@@ -910,7 +1032,11 @@ pub fn block_edges(bin: &Bitmap) -> Vec<(TBox, ICoord, Vec<u8>)> {
     }
     let splits = split_rows(bin, n);
     let crossing: Vec<usize> = splits.iter().filter(|s| !s.1).map(|s| s.0).collect();
-    let cset = if crossing.is_empty() { None } else { Some(super::lept::seedfill_from_rows(bin, &crossing, 8)) };
+    let cset = if crossing.is_empty() {
+        None
+    } else {
+        Some(super::lept::seedfill_from_rows(bin, &crossing, 8))
+    };
     let mut jobs = Vec::with_capacity(n + 1);
     let mut r0 = 0;
     for &(r, _) in &splits {
@@ -930,18 +1056,31 @@ pub fn block_edges(bin: &Bitmap) -> Vec<(TBox, ICoord, Vec<u8>)> {
                     *a |= v;
                 }
             }
-            let first = cols.iter().position(|&v| v != 0).map_or(0, |i| i * 32 + cols[i].leading_zeros() as usize);
-            let last = cols.iter().rposition(|&v| v != 0).map_or(0, |i| i * 32 + 31 - cols[i].trailing_zeros() as usize);
+            let first = cols
+                .iter()
+                .position(|&v| v != 0)
+                .map_or(0, |i| i * 32 + cols[i].leading_zeros() as usize);
+            let last = cols
+                .iter()
+                .rposition(|&v| v != 0)
+                .map_or(0, |i| i * 32 + 31 - cols[i].trailing_zeros() as usize);
             // word-aligned start: the rows convert word by word
             let (cx0, cx1) = (first & !31, (last + 1).max(first + 1).min(w));
-            super::par::map(&jobs, 1, |&(r0, r1)| if r0 == usize::MAX { scan_band_x(bin, RowSrc::Only(c, *wpl), 0, h, cx0, cx1) } else { scan_band(bin, RowSrc::Not(c, *wpl), r0, r1) })
+            super::par::map(&jobs, 1, |&(r0, r1)| {
+                if r0 == usize::MAX {
+                    scan_band_x(bin, RowSrc::Only(c, *wpl), 0, h, cx0, cx1)
+                } else {
+                    scan_band(bin, RowSrc::Not(c, *wpl), r0, r1)
+                }
+            })
         }
     };
     if cset.is_none() {
         return parts.into_iter().flat_map(|p| p.done).collect();
     }
     // merge by completion position (each part is already in order)
-    let mut all: Vec<(u64, (TBox, ICoord, Vec<u8>))> = Vec::with_capacity(parts.iter().map(|p| p.done.len()).sum());
+    let mut all: Vec<(u64, (TBox, ICoord, Vec<u8>))> =
+        Vec::with_capacity(parts.iter().map(|p| p.done.len()).sum());
     for p in parts.iter_mut() {
         all.extend(p.keys.iter().copied().zip(p.done.drain(..)));
     }
@@ -957,7 +1096,12 @@ pub fn block_edges(bin: &Bitmap) -> Vec<(TBox, ICoord, Vec<u8>)> {
 /// of the image (`bleft.x < 0`) read like `Image::getDataBit(line, x)` with a negative `x`: the end of the
 /// previous raster line of the 1 bpp image (rows padded to 32 bits with white). Rows below the image
 /// (`bleft.y < 0`) and bits before the first row are outside Tesseract's buffer: white here.
-pub fn block_edges_rect(bin: &Bitmap, bleft: ICoord, tright: ICoord, all_margin: bool) -> Vec<(TBox, ICoord, Vec<u8>)> {
+pub fn block_edges_rect(
+    bin: &Bitmap,
+    bleft: ICoord,
+    tright: ICoord,
+    all_margin: bool,
+) -> Vec<(TBox, ICoord, Vec<u8>)> {
     let (bw, bh) = ((tright.x - bleft.x).max(0), (tright.y - bleft.y).max(0));
     if all_margin {
         return Vec::new();
@@ -976,7 +1120,10 @@ pub fn block_edges_rect(bin: &Bitmap, bleft: ICoord, tright: ICoord, all_margin:
                 bin.get(x, r)
             } else {
                 let bit = r as i64 * row_bits as i64 + x as i64;
-                let (rr, xx) = (bit.div_euclid(row_bits as i64), bit.rem_euclid(row_bits as i64));
+                let (rr, xx) = (
+                    bit.div_euclid(row_bits as i64),
+                    bit.rem_euclid(row_bits as i64),
+                );
                 bit >= 0 && (xx as i32) < bin.w && bin.get(xx as i32, rr as i32)
             };
             if black {
@@ -987,7 +1134,12 @@ pub fn block_edges_rect(bin: &Bitmap, bleft: ICoord, tright: ICoord, all_margin:
     let mut edges = block_edges(&crop);
     if bleft.x != 0 || bleft.y != 0 {
         for (bx, start, _) in &mut edges {
-            *bx = TBox::new(bx.l + bleft.x, bx.b + bleft.y, bx.r + bleft.x, bx.t + bleft.y);
+            *bx = TBox::new(
+                bx.l + bleft.x,
+                bx.b + bleft.y,
+                bx.r + bleft.x,
+                bx.t + bleft.y,
+            );
             *start = ICoord::new(start.x + bleft.x, start.y + bleft.y);
         }
     }
@@ -1004,7 +1156,12 @@ fn split_rows(bin: &Bitmap, n: usize) -> Vec<(usize, bool)> {
     for k in 1..n {
         let t = k * h / n;
         let lo = out.last().map_or(0, |s| s.0 + 1);
-        let r = (0..=reach).find_map(|d| [t.checked_sub(d), Some(t + d)].into_iter().flatten().find(|&r| r >= lo && r + 1 < h && white(r)));
+        let r = (0..=reach).find_map(|d| {
+            [t.checked_sub(d), Some(t + d)]
+                .into_iter()
+                .flatten()
+                .find(|&r| r >= lo && r + 1 < h && white(r))
+        });
         let pick = match r {
             Some(r) => (r, true),
             None if t >= lo && t + 1 < h => (t, false),
@@ -1025,7 +1182,9 @@ enum RowSrc<'a> {
 
 /// The scan of bitmap rows [r0, r1) (Tesseract y = h-1-r) from the initial state; the band ending at the
 /// image bottom also scans the white margin row below the image (y = -1).
-fn scan_band(bin: &Bitmap, src: RowSrc, r0: usize, r1: usize) -> Scanner { scan_band_x(bin, src, r0, r1, 0, bin.w.max(0) as usize) }
+fn scan_band(bin: &Bitmap, src: RowSrc, r0: usize, r1: usize) -> Scanner {
+    scan_band_x(bin, src, r0, r1, 0, bin.w.max(0) as usize)
+}
 
 /// [`scan_band`] over the columns [x0, x1) only (the pixels of the scanned set outside them must be white:
 /// the scanner treats the outside like its white margin).
@@ -1064,10 +1223,21 @@ fn scan_band_x(bin: &Bitmap, src: RowSrc, r0: usize, r1: usize, x0: usize, x1: u
                         *o = if black { BLACK_PIX } else { WHITE_PIX };
                     }
                     prev_white = !any;
-                    sc.line_edges(x0 as i32, h - 1 - r as i32, w, margin, &bwline, &mut ptrline);
+                    sc.line_edges(
+                        x0 as i32,
+                        h - 1 - r as i32,
+                        w,
+                        margin,
+                        &bwline,
+                        &mut ptrline,
+                    );
                     continue;
                 }
-                for ((ch, d), &word) in bwline.chunks_mut(32).zip(data.chunks(32)).zip(&words[x0 / 32..]) {
+                for ((ch, d), &word) in bwline
+                    .chunks_mut(32)
+                    .zip(data.chunks(32))
+                    .zip(&words[x0 / 32..])
+                {
                     if word == 0 {
                         // no pixel of the set in these 32: all white (Only) or the plain pixels (Not)
                         if only {
@@ -1090,7 +1260,14 @@ fn scan_band_x(bin: &Bitmap, src: RowSrc, r0: usize, r1: usize, x0: usize, x1: u
                 prev_white = !any;
             }
         }
-        sc.line_edges(x0 as i32, h - 1 - r as i32, w, margin, &bwline, &mut ptrline);
+        sc.line_edges(
+            x0 as i32,
+            h - 1 - r as i32,
+            w,
+            margin,
+            &bwline,
+            &mut ptrline,
+        );
     }
     if r1 == h.max(0) as usize {
         bwline.iter_mut().for_each(|v| *v = margin);
@@ -1141,7 +1318,13 @@ impl WindIndex {
         };
         let (up_off, up_x) = csr(ups);
         let (dn_off, dn_x) = csr(dns);
-        WindIndex { y0, up_off, up_x, dn_off, dn_x }
+        WindIndex {
+            y0,
+            up_off,
+            up_x,
+            dn_off,
+            dn_x,
+        }
     }
 
     fn winding(&self, p: ICoord) -> i32 {
@@ -1184,7 +1367,12 @@ impl WindCache {
     const MIN_STEPS: usize = 96;
     const MIN_QUERIES: u16 = 8;
 
-    fn new(n: usize) -> WindCache { WindCache { queries: std::cell::RefCell::new(vec![0; n]), idx: std::cell::RefCell::new(vec![None; n]) } }
+    fn new(n: usize) -> WindCache {
+        WindCache {
+            queries: std::cell::RefCell::new(vec![0; n]),
+            idx: std::cell::RefCell::new(vec![None; n]),
+        }
+    }
 
     /// `s.ol[o].winding_number(p)`
     fn winding(&self, s: &Outlines, o: u32, p: ICoord) -> i32 {
@@ -1252,7 +1440,9 @@ struct Buckets {
 }
 
 impl Buckets {
-    fn idx(&self, x: i32, y: i32) -> usize { ((y - self.bl.y) / BUCKETSIZE * self.bxdim + (x - self.bl.x) / BUCKETSIZE) as usize }
+    fn idx(&self, x: i32, y: i32) -> usize {
+        ((y - self.bl.y) / BUCKETSIZE * self.bxdim + (x - self.bl.x) / BUCKETSIZE) as usize
+    }
     fn range(&self, bx: &TBox) -> (i32, i32, i32, i32) {
         (
             (bx.l - self.bl.x) / BUCKETSIZE,
@@ -1267,11 +1457,22 @@ impl Buckets {
             i += 1;
         }
         self.it = i;
-        if i < self.lists.len() { Some(self.lists[i]) } else { None }
+        if i < self.lists.len() {
+            Some(self.lists[i])
+        } else {
+            None
+        }
     }
 
     /// `OL_BUCKETS::outline_complexity` (edges_use_new_outline_complexity)
-    fn outline_complexity(&self, s: &Outlines, ep: &EdgeParams, outline: u32, max_count: i32, mut depth: i16) -> i32 {
+    fn outline_complexity(
+        &self,
+        s: &Outlines,
+        ep: &EdgeParams,
+        outline: u32,
+        max_count: i32,
+        mut depth: i16,
+    ) -> i32 {
         let olbox = s.ol[outline as usize].bx;
         let (xmin, xmax, ymin, ymax) = self.range(&olbox);
         let mut child_count = 0i32;
@@ -1296,7 +1497,8 @@ impl Buckets {
                     }
                     let remaining_count = max_count - child_count - grandchild_count;
                     if remaining_count > 0 {
-                        grandchild_count += EDGES_CHILDREN_PER_GRANDCHILD * self.outline_complexity(s, ep, child, remaining_count, depth);
+                        grandchild_count += EDGES_CHILDREN_PER_GRANDCHILD
+                            * self.outline_complexity(s, ep, child, remaining_count, depth);
                     }
                     if child_count + grandchild_count > max_count {
                         return child_count + grandchild_count;
@@ -1326,9 +1528,11 @@ impl Buckets {
                     if child != outline && self.wind.less(s, child, outline) {
                         child_count += 1;
                         if child_count <= max_count {
-                            let max_grand = (max_count - child_count) / EDGES_CHILDREN_PER_GRANDCHILD;
+                            let max_grand =
+                                (max_count - child_count) / EDGES_CHILDREN_PER_GRANDCHILD;
                             if max_grand > 0 {
-                                grandchild_count += self.count_children(s, ep, child, max_grand) * EDGES_CHILDREN_PER_GRANDCHILD;
+                                grandchild_count += self.count_children(s, ep, child, max_grand)
+                                    * EDGES_CHILDREN_PER_GRANDCHILD;
                             } else {
                                 grandchild_count += self.count_children(s, ep, child, 1);
                             }
@@ -1341,12 +1545,16 @@ impl Buckets {
                             if parent_area < 0 {
                                 parent_area = -parent_area;
                             }
-                            max_parent_area = (s.ol[outline as usize].bx.area() as f64 * EDGES_BOXAREA) as f32;
+                            max_parent_area =
+                                (s.ol[outline as usize].bx.area() as f64 * EDGES_BOXAREA) as f32;
                             if (parent_area as f32) < max_parent_area {
                                 parent_box = false;
                             }
                         }
-                        if parent_box && (!ep.children_fix || s.ol[child as usize].bx.height() > EDGES_MIN_NONHOLE) {
+                        if parent_box
+                            && (!ep.children_fix
+                                || s.ol[child as usize].bx.height() > EDGES_MIN_NONHOLE)
+                        {
                             let mut child_area = s.ol[child as usize].outer_area();
                             if child_area < 0 {
                                 child_area = -child_area;
@@ -1360,11 +1568,15 @@ impl Buckets {
                                     return max_count + 1;
                                 }
                                 let child_length = s.ol[child as usize].pathlength();
-                                if child_length.wrapping_mul(child_length) > child_area.wrapping_mul(EDGES_PATHAREA_RATIO) {
+                                if child_length.wrapping_mul(child_length)
+                                    > child_area.wrapping_mul(EDGES_PATHAREA_RATIO)
+                                {
                                     return max_count + 1;
                                 }
                             }
-                            if (child_area as f64) < s.ol[child as usize].bx.area() as f64 * EDGES_CHILDAREA {
+                            if (child_area as f64)
+                                < s.ol[child as usize].bx.area() as f64 * EDGES_CHILDAREA
+                            {
                                 return max_count + 1;
                             }
                         }
@@ -1398,7 +1610,13 @@ impl Buckets {
 
 impl Outlines {
     /// `C_BLOB::ConstructBlobsFromOutlines`
-    fn construct_blobs(&mut self, good_blob: bool, outline_list: ListId, good: &mut Vec<CBlob>, bad: &mut Vec<CBlob>) {
+    fn construct_blobs(
+        &mut self,
+        good_blob: bool,
+        outline_list: ListId,
+        good: &mut Vec<CBlob>,
+        bad: &mut Vec<CBlob>,
+    ) {
         let nested = self.links.new_list();
         {
             let mut it = EIt::new(&self.links, outline_list);
@@ -1438,20 +1656,40 @@ pub fn extract_edges(bin: &Bitmap) -> (Outlines, Vec<CBlob>, Vec<CBlob>) {
 }
 
 /// [`extract_edges`], with the outlines appended to an existing store: (good blobs, rejected blobs)
-pub fn extract_edges_into(bin: &Bitmap, s: &mut Outlines) -> (Vec<CBlob>, Vec<CBlob>) { extract_edges_into_p(bin, s, &EdgeParams::default()) }
+pub fn extract_edges_into(bin: &Bitmap, s: &mut Outlines) -> (Vec<CBlob>, Vec<CBlob>) {
+    extract_edges_into_p(bin, s, &EdgeParams::default())
+}
 
 /// [`extract_edges_into`] with edgblob parameters
-pub fn extract_edges_into_p(bin: &Bitmap, s: &mut Outlines, ep: &EdgeParams) -> (Vec<CBlob>, Vec<CBlob>) { outlines_to_blobs_p(block_edges(bin), bin.w, bin.h, s, ep) }
+pub fn extract_edges_into_p(
+    bin: &Bitmap,
+    s: &mut Outlines,
+    ep: &EdgeParams,
+) -> (Vec<CBlob>, Vec<CBlob>) {
+    outlines_to_blobs_p(block_edges(bin), bin.w, bin.h, s, ep)
+}
 
 /// The `outlines_to_blobs` part of [`extract_edges_into_p`]: the outlines of [`block_edges`] (image `w` x `h`)
 /// into good and rejected blobs.
-pub fn outlines_to_blobs_p(edges: Vec<(TBox, ICoord, Vec<u8>)>, w: i32, h: i32, s: &mut Outlines, ep: &EdgeParams) -> (Vec<CBlob>, Vec<CBlob>) {
+pub fn outlines_to_blobs_p(
+    edges: Vec<(TBox, ICoord, Vec<u8>)>,
+    w: i32,
+    h: i32,
+    s: &mut Outlines,
+    ep: &EdgeParams,
+) -> (Vec<CBlob>, Vec<CBlob>) {
     outlines_to_blobs_box(edges, ICoord::new(0, 0), ICoord::new(w, h), s, ep)
 }
 
 /// `outlines_to_blobs(block, bleft, tright, outlines)`: the outlines of a block whose bounding box is
 /// `bleft`..`tright` (the bucket grid covers that box) into good and rejected blobs.
-pub fn outlines_to_blobs_box(edges: Vec<(TBox, ICoord, Vec<u8>)>, bleft: ICoord, tright: ICoord, s: &mut Outlines, ep: &EdgeParams) -> (Vec<CBlob>, Vec<CBlob>) {
+pub fn outlines_to_blobs_box(
+    edges: Vec<(TBox, ICoord, Vec<u8>)>,
+    bleft: ICoord,
+    tright: ICoord,
+    s: &mut Outlines,
+    ep: &EdgeParams,
+) -> (Vec<CBlob>, Vec<CBlob>) {
     // block_edges -> outline list
     let outlines_list = s.links.new_list();
     for (bx, start, steps) in edges {
@@ -1462,7 +1700,14 @@ pub fn outlines_to_blobs_box(edges: Vec<(TBox, ICoord, Vec<u8>)>, bleft: ICoord,
     let bxdim = (tright.x - bleft.x) / BUCKETSIZE + 1;
     let bydim = (tright.y - bleft.y) / BUCKETSIZE + 1;
     let lists: Vec<ListId> = (0..bxdim * bydim).map(|_| s.links.new_list()).collect();
-    let mut buckets = Buckets { bxdim, bydim, lists, bl: bleft, it: 0, wind: WindCache::new(s.ol.len()) };
+    let mut buckets = Buckets {
+        bxdim,
+        bydim,
+        lists,
+        bl: bleft,
+        it: 0,
+        wind: WindCache::new(s.ol.len()),
+    };
     // fill_buckets
     {
         let mut it = EIt::new(&s.links, outlines_list);
@@ -1490,7 +1735,9 @@ pub fn outlines_to_blobs_box(edges: Vec<(TBox, ICoord, Vec<u8>)>, bleft: ICoord,
             parent_it = bucket_it;
             loop {
                 bucket_it.forward(&s.links);
-                if bucket_it.at_first(&s.links) || buckets.wind.less(s, parent_it.data(), bucket_it.data()) {
+                if bucket_it.at_first(&s.links)
+                    || buckets.wind.less(s, parent_it.data(), bucket_it.data())
+                {
                     break;
                 }
             }
@@ -1531,30 +1778,59 @@ mod tests {
 
     fn bm(rows: &[&str]) -> Bitmap {
         let (h, w) = (rows.len() as i32, rows[0].len() as i32);
-        Bitmap { w, h, data: rows.iter().flat_map(|r| r.bytes().map(|b| (b == b'#') as u8)).collect() }
+        Bitmap {
+            w,
+            h,
+            data: rows
+                .iter()
+                .flat_map(|r| r.bytes().map(|b| (b == b'#') as u8))
+                .collect(),
+        }
     }
 
     #[test]
     fn block_edges_rect_crops_and_shifts() {
-        let b = bm(&["##......", "........", "..###...", "..#.#..#", "..###...", "........"]);
+        let b = bm(&[
+            "##......", "........", "..###...", "..#.#..#", "..###...", "........",
+        ]);
         // the whole image as a block: the plain scan
-        assert_eq!(block_edges_rect(&b, ICoord::new(0, 0), ICoord::new(8, 6), false), block_edges(&b));
+        assert_eq!(
+            block_edges_rect(&b, ICoord::new(0, 0), ICoord::new(8, 6), false),
+            block_edges(&b)
+        );
         // a sub-block: the scan of the cropped pixels, moved to image coordinates
         let crop = bm(&[".###.", ".#.#.", ".###."]);
         let want: Vec<_> = block_edges(&crop)
             .into_iter()
-            .map(|(bx, s, st)| (TBox::new(bx.l + 1, bx.b + 1, bx.r + 1, bx.t + 1), ICoord::new(s.x + 1, s.y + 1), st))
+            .map(|(bx, s, st)| {
+                (
+                    TBox::new(bx.l + 1, bx.b + 1, bx.r + 1, bx.t + 1),
+                    ICoord::new(s.x + 1, s.y + 1),
+                    st,
+                )
+            })
             .collect();
-        assert_eq!(block_edges_rect(&b, ICoord::new(1, 1), ICoord::new(6, 4), false), want);
+        assert_eq!(
+            block_edges_rect(&b, ICoord::new(1, 1), ICoord::new(6, 4), false),
+            want
+        );
         // all margin: nothing
         assert!(block_edges_rect(&b, ICoord::new(0, 0), ICoord::new(8, 6), true).is_empty());
         // left of the image: bits of the previous 32-bit padded row (white padding here), white above row 0;
         // below the image: white
         let left = block_edges_rect(&b, ICoord::new(-2, -2), ICoord::new(2, 6), false);
-        let crop = bm(&["..##", "....", "....", "....", "....", "....", "....", "...."]);
+        let crop = bm(&[
+            "..##", "....", "....", "....", "....", "....", "....", "....",
+        ]);
         let want: Vec<_> = block_edges(&crop)
             .into_iter()
-            .map(|(bx, s, st)| (TBox::new(bx.l - 2, bx.b - 2, bx.r - 2, bx.t - 2), ICoord::new(s.x - 2, s.y - 2), st))
+            .map(|(bx, s, st)| {
+                (
+                    TBox::new(bx.l - 2, bx.b - 2, bx.r - 2, bx.t - 2),
+                    ICoord::new(s.x - 2, s.y - 2),
+                    st,
+                )
+            })
             .collect();
         assert_eq!(left, want);
     }
@@ -1572,7 +1848,10 @@ mod tests {
         // closed outline
         let o = s.links.first(good[0].outlines);
         let ol = s.get(o);
-        let sum = ol.steps.iter().fold(ICoord::default(), |a, &st| a + STEP_COORDS[st as usize]);
+        let sum = ol
+            .steps
+            .iter()
+            .fold(ICoord::default(), |a, &st| a + STEP_COORDS[st as usize]);
         assert_eq!(sum, ICoord::default());
         // render yields the same pixels
         let r = s.render_blob(&good[0]);
@@ -1605,7 +1884,11 @@ mod tests {
                 for y in ol.bx.b - 2..=ol.bx.t + 2 {
                     for x in ol.bx.l - 2..=ol.bx.r + 2 {
                         let p = ICoord::new(x, y);
-                        assert_eq!(ix.winding(p), ol.winding_number(p), "outline {o} point ({x},{y})");
+                        assert_eq!(
+                            ix.winding(p),
+                            ol.winding_number(p),
+                            "outline {o} point ({x},{y})"
+                        );
                         n += 1;
                     }
                 }
@@ -1635,7 +1918,11 @@ mod tests {
             }
             let serial = crate::page::par::with_threads(1, || block_edges(&b));
             for n in [2, 4, 8] {
-                assert_eq!(crate::page::par::with_threads(n, || block_edges(&b)), serial, "{w}x{h} n{n}");
+                assert_eq!(
+                    crate::page::par::with_threads(n, || block_edges(&b)),
+                    serial,
+                    "{w}x{h} n{n}"
+                );
             }
         }
     }
@@ -1681,7 +1968,10 @@ mod tests {
                 for x in 0..w {
                     let set = match border {
                         1 => x >= w - 6 || (x == w - 9 && y % 50 < 25),
-                        2 => (x < 4 || x >= w - 4 || y < 3 || y >= h - 3) || (x > 40 && x < 44 && y % 97 > 10),
+                        2 => {
+                            (x < 4 || x >= w - 4 || y < 3 || y >= h - 3)
+                                || (x > 40 && x < 44 && y % 97 > 10)
+                        }
                         _ => false,
                     };
                     if set {
@@ -1723,14 +2013,21 @@ mod tests {
 // ------------------------------------------------------------------ rotation (C_OUTLINE(srcline, rotation))
 /// mod128.cpp `dirtab` (DIR128(FCOORD) quantization table), (x, y) pairs
 const IDIRTAB: [i32; 256] = [
-    1000, 0, 998, 49, 995, 98, 989, 146, 980, 195, 970, 242, 956, 290, 941, 336, 923, 382, 903, 427, 881, 471, 857, 514, 831, 555, 803, 595, 773, 634, 740, 671, 707, 707, 671, 740, 634, 773, 595, 803,
-    555, 831, 514, 857, 471, 881, 427, 903, 382, 923, 336, 941, 290, 956, 242, 970, 195, 980, 146, 989, 98, 995, 49, 998, 0, 1000, -49, 998, -98, 995, -146, 989, -195, 980, -242, 970, -290, 956, -336,
-    941, -382, 923, -427, 903, -471, 881, -514, 857, -555, 831, -595, 803, -634, 773, -671, 740, -707, 707, -740, 671, -773, 634, -803, 595, -831, 555, -857, 514, -881, 471, -903, 427, -923, 382, -941,
-    336, -956, 290, -970, 242, -980, 195, -989, 146, -995, 98, -998, 49, -1000, 0, -998, -49, -995, -98, -989, -146, -980, -195, -970, -242, -956, -290, -941, -336, -923, -382, -903, -427, -881, -471,
-    -857, -514, -831, -555, -803, -595, -773, -634, -740, -671, -707, -707, -671, -740, -634, -773, -595, -803, -555, -831, -514, -857, -471, -881, -427, -903, -382, -923, -336, -941, -290, -956, -242,
-    -970, -195, -980, -146, -989, -98, -995, -49, -998, 0, -1000, 49, -998, 98, -995, 146, -989, 195, -980, 242, -970, 290, -956, 336, -941, 382, -923, 427, -903, 471, -881, 514, -857, 555, -831, 595,
-    -803, 634, -773, 671, -740, 707, -707, 740, -671, 773, -634, 803, -595, 831, -555, 857, -514, 881, -471, 903, -427, 923, -382, 941, -336, 956, -290, 970, -242, 980, -195, 989, -146, 995, -98, 998,
-    -49,
+    1000, 0, 998, 49, 995, 98, 989, 146, 980, 195, 970, 242, 956, 290, 941, 336, 923, 382, 903,
+    427, 881, 471, 857, 514, 831, 555, 803, 595, 773, 634, 740, 671, 707, 707, 671, 740, 634, 773,
+    595, 803, 555, 831, 514, 857, 471, 881, 427, 903, 382, 923, 336, 941, 290, 956, 242, 970, 195,
+    980, 146, 989, 98, 995, 49, 998, 0, 1000, -49, 998, -98, 995, -146, 989, -195, 980, -242, 970,
+    -290, 956, -336, 941, -382, 923, -427, 903, -471, 881, -514, 857, -555, 831, -595, 803, -634,
+    773, -671, 740, -707, 707, -740, 671, -773, 634, -803, 595, -831, 555, -857, 514, -881, 471,
+    -903, 427, -923, 382, -941, 336, -956, 290, -970, 242, -980, 195, -989, 146, -995, 98, -998,
+    49, -1000, 0, -998, -49, -995, -98, -989, -146, -980, -195, -970, -242, -956, -290, -941, -336,
+    -923, -382, -903, -427, -881, -471, -857, -514, -831, -555, -803, -595, -773, -634, -740, -671,
+    -707, -707, -671, -740, -634, -773, -595, -803, -555, -831, -514, -857, -471, -881, -427, -903,
+    -382, -923, -336, -941, -290, -956, -242, -970, -195, -980, -146, -989, -98, -995, -49, -998,
+    0, -1000, 49, -998, 98, -995, 146, -989, 195, -980, 242, -970, 290, -956, 336, -941, 382, -923,
+    427, -903, 471, -881, 514, -857, 555, -831, 595, -803, 634, -773, 671, -740, 707, -707, 740,
+    -671, 773, -634, 803, -595, 831, -555, 857, -514, 881, -471, 903, -427, 923, -382, 941, -336,
+    956, -290, 970, -242, 980, -195, 989, -146, 995, -98, 998, -49,
 ];
 
 /// `DIR128(FCOORD)`: 0..127
@@ -1741,7 +2038,10 @@ fn dir128_of(fx: f32, fy: f32) -> i32 {
     let (mut low, mut high) = (0i32, 128i32);
     loop {
         let current = (high + low) / 2;
-        let (dx, dy) = (IDIRTAB[(current * 2) as usize] as f32, IDIRTAB[(current * 2 + 1) as usize] as f32);
+        let (dx, dy) = (
+            IDIRTAB[(current * 2) as usize] as f32,
+            IDIRTAB[(current * 2 + 1) as usize] as f32,
+        );
         // dirtab[current] * fc (cross product)
         if dx * fy - dy * fx >= 0.0 {
             low = current;
@@ -1757,7 +2057,9 @@ fn dir128_of(fx: f32, fy: f32) -> i32 {
 
 /// chain code from the DIR128 value (0..127) (dir >> 5)
 #[inline]
-fn chain_of(dir: i32) -> u8 { ((dir.rem_euclid(128)) >> 5) as u8 }
+fn chain_of(dir: i32) -> u8 {
+    ((dir.rem_euclid(128)) >> 5) as u8
+}
 
 impl Outlines {
     /// `C_OUTLINE::C_OUTLINE(C_OUTLINE *srcline, FCOORD rotation)` (excluding children).
@@ -1795,7 +2097,14 @@ impl Outlines {
                         steps[destindex] = chain_of(dir + round1);
                         destindex += 1;
                         prevpos += step_of(steps[destindex - 1]);
-                        let dd = if destindex >= 2 { dir128_diff(steps[destindex - 1] as i32 * 32, steps[destindex - 2] as i32 * 32) } else { 0 };
+                        let dd = if destindex >= 2 {
+                            dir128_diff(
+                                steps[destindex - 1] as i32 * 32,
+                                steps[destindex - 2] as i32 * 32,
+                            )
+                        } else {
+                            0
+                        };
                         if destindex < 2 || (dd != -64 && dd != 64) {
                             steps[destindex] = chain_of(dir + round2);
                             destindex += 1;
@@ -1813,7 +2122,10 @@ impl Outlines {
                         prevpos += step_of(steps[destindex - 1]);
                     }
                     while destindex >= 2 {
-                        let dd = dir128_diff(steps[destindex - 1] as i32 * 32, steps[destindex - 2] as i32 * 32);
+                        let dd = dir128_diff(
+                            steps[destindex - 1] as i32 * 32,
+                            steps[destindex - 2] as i32 * 32,
+                        );
                         if dd != -64 && dd != 64 {
                             break;
                         }
@@ -1868,7 +2180,9 @@ pub fn rotate_cblob(s: &mut Outlines, b: &CBlob, rotation: super::geom::FCoord) 
 }
 
 impl Outlines {
-    pub fn position_outline_pub(&mut self, outline: u32, dest: ListId) { self.position_outline(outline, dest) }
+    pub fn position_outline_pub(&mut self, outline: u32, dest: ListId) {
+        self.position_outline(outline, dest)
+    }
 }
 
 impl Outlines {

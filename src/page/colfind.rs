@@ -84,10 +84,25 @@ pub struct ColumnFinder {
 
 impl ColumnFinder {
     /// `ColumnFinder(gridsize, bleft, tright, resolution, cjk_script, aligned_gap_fraction, vlines, hlines, vertical_x, vertical_y)`
-    pub fn new(h: &mut Heap, gridsize: i32, bleft: ICoord, tright: ICoord, resolution: i32, cjk_script: bool, aligned_gap_fraction: f64, mut tvs: TabVectors, vlines: ListId, hlines: ListId, vertical_x: i32, vertical_y: i32) -> ColumnFinder {
+    pub fn new(
+        h: &mut Heap,
+        gridsize: i32,
+        bleft: ICoord,
+        tright: ICoord,
+        resolution: i32,
+        cjk_script: bool,
+        aligned_gap_fraction: f64,
+        mut tvs: TabVectors,
+        vlines: ListId,
+        hlines: ListId,
+        vertical_x: i32,
+        vertical_y: i32,
+    ) -> ColumnFinder {
         let horizontal_lines = tvs.new_list();
         EIt::new(&tvs.l, horizontal_lines).add_list_after(&mut tvs.l, hlines);
-        let tf = TabFind::new(gridsize, bleft, tright, tvs, vlines, vertical_x, vertical_y, resolution, &h.bb);
+        let tf = TabFind::new(
+            gridsize, bleft, tright, tvs, vlines, vertical_x, vertical_y, resolution, &h.bb,
+        );
         let mut ps = Parts::new();
         let good_parts = ps.new_list();
         let big_parts = ps.new_list();
@@ -123,14 +138,30 @@ impl ColumnFinder {
         }
     }
 
-    pub fn gridsize(&self) -> i32 { self.tf.gridsize() }
-    pub fn bleft(&self) -> ICoord { self.tf.bleft() }
-    pub fn tright(&self) -> ICoord { self.tf.tright() }
-    pub fn gridheight(&self) -> i32 { self.tf.grid().gridheight() }
-    pub fn resolution(&self) -> i32 { self.tf.resolution }
+    pub fn gridsize(&self) -> i32 {
+        self.tf.gridsize()
+    }
+    pub fn bleft(&self) -> ICoord {
+        self.tf.bleft()
+    }
+    pub fn tright(&self) -> ICoord {
+        self.tf.tright()
+    }
+    pub fn gridheight(&self) -> i32 {
+        self.tf.grid().gridheight()
+    }
+    pub fn resolution(&self) -> i32 {
+        self.tf.resolution
+    }
 
     /// `SetupAndFilterNoise(pageseg_mode, photo_mask_pix, input_block)`
-    pub fn setup_and_filter_noise(&mut self, h: &mut Heap, pageseg_mode: i32, photo_mask_pix: &mut super::pbits::PBits, tb: u32) {
+    pub fn setup_and_filter_noise(
+        &mut self,
+        h: &mut Heap,
+        pageseg_mode: i32,
+        photo_mask_pix: &mut super::pbits::PBits,
+        tb: u32,
+    ) {
         let (gs, bl, tr) = (self.gridsize(), self.bleft(), self.tright());
         self.part_grid.init(gs, bl, tr);
         self.stroke_width = Some(StrokeWidth::new(gs, bl, tr));
@@ -140,14 +171,27 @@ impl ColumnFinder {
         self.nontext_map = None;
         let sw = self.stroke_width.as_mut().unwrap();
         sw.set_neighbours_on_medium_blobs(h, tb);
-        self.nontext_map = Some(ccnontextdetect::compute_non_text_mask(h, gs, bl, tr, photo_mask_pix, tb));
+        self.nontext_map = Some(ccnontextdetect::compute_non_text_mask(
+            h,
+            gs,
+            bl,
+            tr,
+            photo_mask_pix,
+            tb,
+        ));
         let sw = self.stroke_width.as_mut().unwrap();
         sw.find_textline_direction_and_fix_broken_cjk(h, pageseg_mode, self.cjk_script, tb);
         sw.clear();
     }
 
     /// `CorrectOrientation(block, vertical_text_lines, recognition_rotation)`
-    pub fn correct_orientation(&mut self, h: &mut Heap, tb: u32, mut vertical_text_lines: bool, recognition_rotation: i32) {
+    pub fn correct_orientation(
+        &mut self,
+        h: &mut Heap,
+        tb: u32,
+        mut vertical_text_lines: bool,
+        recognition_rotation: i32,
+    ) {
         let anticlockwise90 = FCoord::new(0.0, 1.0);
         let clockwise90 = FCoord::new(0.0, -1.0);
         let rotation180 = FCoord::new(-1.0, 0.0);
@@ -185,7 +229,12 @@ impl ColumnFinder {
             h.re_set_and_re_filter_blobs(tb);
             self.tf.set_block_rule_edges(h, tb);
             let rr = self.rerotate;
-            self.stroke_width.as_mut().unwrap().correct_for_rotation(h, rr, &mut self.ps, &mut self.part_grid);
+            self.stroke_width.as_mut().unwrap().correct_for_rotation(
+                h,
+                rr,
+                &mut self.ps,
+                &mut self.part_grid,
+            );
         }
         assert!(self.denorm.layers.is_empty());
         self.denorm = Denorm::new(Some(self.rotation));
@@ -194,7 +243,16 @@ impl ColumnFinder {
     /// `FindBlocks(pageseg_mode, input_block, photo_mask_pix, thresholds, grey, pixa_debug, blocks,
     /// diacritic_blobs, to_blocks)`: the blocks are added to the `blocks` (BLOCK_LIST) and `to_blocks` (TO_BLOCK_LIST)
     /// lists. Returns 0 (an empty page is also 0).
-    pub fn find_blocks(&mut self, h: &mut Heap, pageseg_mode: i32, tb: u32, photo_mask_pix: &mut super::pbits::PBits, blocks: ListId, diacritic_blobs: Option<ListId>, to_blocks: ListId) -> i32 {
+    pub fn find_blocks(
+        &mut self,
+        h: &mut Heap,
+        pageseg_mode: i32,
+        tb: u32,
+        photo_mask_pix: &mut super::pbits::PBits,
+        blocks: ListId,
+        diacritic_blobs: Option<ListId>,
+        to_blocks: ListId,
+    ) -> i32 {
         let tdbg = std::env::var_os("CFTIME").is_some();
         let t0 = std::time::Instant::now();
         let tick = |name: &str| {
@@ -221,7 +279,20 @@ impl ColumnFinder {
             let nm = self.nontext_map.as_ref().unwrap();
             let sw = self.stroke_width.as_mut().unwrap();
             let rr = self.rerotate;
-            sw.grade_blobs_into_partitions(h, pageseg_mode, rr, tb, nm, &self.denorm, self.cjk_script, &mut self.projection, diacritic_blobs, &mut self.ps, &mut self.part_grid, self.big_parts);
+            sw.grade_blobs_into_partitions(
+                h,
+                pageseg_mode,
+                rr,
+                tb,
+                nm,
+                &self.denorm,
+                self.cjk_script,
+                &mut self.projection,
+                diacritic_blobs,
+                &mut self.ps,
+                &mut self.part_grid,
+                self.big_parts,
+            );
         }
         // GradeBlobsIntoPartitions: if noise was found and moved to the diacritic list (PFR_NOISE)
         if let (Some(m), Some(db)) = (&self.messages, diacritic_blobs)
@@ -231,9 +302,31 @@ impl ColumnFinder {
         }
         tick("grade");
         if !psm::sparse(pageseg_mode) {
-            super::imagefind::find_image_partitions(h, photo_mask_pix, self.rotation, self.rerotate, &mut self.ps, &mut self.part_grid, self.big_parts);
-            super::imagefind::transfer_image_parts_to_image_mask(h, self.rerotate, &mut self.ps, &mut self.part_grid, photo_mask_pix);
-            super::imagefind::find_image_partitions(h, photo_mask_pix, self.rotation, self.rerotate, &mut self.ps, &mut self.part_grid, self.big_parts);
+            super::imagefind::find_image_partitions(
+                h,
+                photo_mask_pix,
+                self.rotation,
+                self.rerotate,
+                &mut self.ps,
+                &mut self.part_grid,
+                self.big_parts,
+            );
+            super::imagefind::transfer_image_parts_to_image_mask(
+                h,
+                self.rerotate,
+                &mut self.ps,
+                &mut self.part_grid,
+                photo_mask_pix,
+            );
+            super::imagefind::find_image_partitions(
+                h,
+                photo_mask_pix,
+                self.rotation,
+                self.rerotate,
+                &mut self.ps,
+                &mut self.part_grid,
+                self.big_parts,
+            );
         }
         tick("images");
         let ib = self.image_bblobs;
@@ -265,7 +358,16 @@ impl ColumnFinder {
             } else {
                 self.tf.set_block_rule_edges(h, tb);
                 let hl = self.horizontal_lines;
-                match self.tf.find_tab_vectors(h, &mut self.ps, &mut self.part_grid, hl, ib, tb, mgw, frac) {
+                match self.tf.find_tab_vectors(
+                    h,
+                    &mut self.ps,
+                    &mut self.part_grid,
+                    hl,
+                    ib,
+                    tb,
+                    mgw,
+                    frac,
+                ) {
                     Some((d, r)) => {
                         self.deskew = d;
                         self.reskew = r;
@@ -275,7 +377,10 @@ impl ColumnFinder {
                         // FindTabVectors return value is ignored); here deskew/reskew are the computed values.
                         let vs = self.tf.vertical_skew;
                         let length = (vs.dot(vs) as f64).sqrt();
-                        self.deskew = FCoord::new((vs.y as f64 / length) as f32, (vs.x as f64 / length) as f32);
+                        self.deskew = FCoord::new(
+                            (vs.y as f64 / length) as f32,
+                            (vs.x as f64 / length) as f32,
+                        );
                         self.reskew = FCoord::new(self.deskew.x, -self.deskew.y);
                     }
                 }
@@ -301,17 +406,20 @@ impl ColumnFinder {
             let blobs = h.to_blocks[tb as usize].blobs;
             self.tf.insert_blobs_to_grid(h, true, true, blobs, None);
             let bc = self.best_columns.clone();
-            self.part_grid.grid_find_margins(&mut self.ps, &self.sets, Some(&bc));
+            self.part_grid
+                .grid_find_margins(&mut self.ps, &self.sets, Some(&bc));
             tick("margins1");
             self.grid_split_partitions(h);
-            self.part_grid.grid_find_margins(&mut self.ps, &self.sets, Some(&bc));
+            self.part_grid
+                .grid_find_margins(&mut self.ps, &self.sets, Some(&bc));
             tick("split+margins2");
             self.grid_merge_partitions(h);
             self.insert_remaining_noise(h, tb);
             self.grid_insert_hline_partitions();
             self.grid_insert_vline_partitions();
             self.dbg_vlines("grid_insert_vline_pa");
-            self.part_grid.grid_find_margins(&mut self.ps, &self.sets, Some(&bc));
+            self.part_grid
+                .grid_find_margins(&mut self.ps, &self.sets, Some(&bc));
             tick("merge..vlines");
             self.set_partition_types();
             self.dbg_vlines("set_partition_types(");
@@ -328,7 +436,14 @@ impl ColumnFinder {
                 table_finder.insert_clean_partitions(h, &mut self.ps, &mut self.part_grid);
                 let cw = self.tf.column_widths.clone();
                 let bc = self.best_columns.clone();
-                table_finder.locate_tables(h, &mut self.ps, &mut self.sets, &mut self.part_grid, &bc, &|w| common_width(&cw, w));
+                table_finder.locate_tables(
+                    h,
+                    &mut self.ps,
+                    &mut self.sets,
+                    &mut self.part_grid,
+                    &bc,
+                    &|w| common_width(&cw, w),
+                );
             }
             tick("tables");
             self.grid_remove_underline_partitions();
@@ -336,14 +451,16 @@ impl ColumnFinder {
             self.part_grid.delete_unknown_parts(&mut self.ps, h, tb);
             self.part_grid.find_partition_partners_all(&mut self.ps);
             self.part_grid.find_figure_captions(&mut self.ps, &mut h.bb);
-            self.part_grid.refine_partition_partners(&mut self.ps, &mut h.bb, true);
+            self.part_grid
+                .refine_partition_partners(&mut self.ps, &mut h.bb, true);
             self.smooth_partner_runs();
             self.dbg_vlines("smooth_partner_runs(");
         }
         tick("partners");
         self.release_blobs_and_cleanup_unused(h, tb);
         if psm::sparse(pageseg_mode) {
-            self.part_grid.extract_partitions_as_blocks(&mut self.ps, h, blocks, to_blocks);
+            self.part_grid
+                .extract_partitions_as_blocks(&mut self.ps, h, blocks, to_blocks);
         } else {
             self.transform_to_blocks(h, blocks, to_blocks);
         }
@@ -360,13 +477,32 @@ impl ColumnFinder {
         for (tag, l) in [("VECTORS", self.tf.vectors), ("DEAD", self.tf.dead_vectors)] {
             let ids = tv.ids(l);
             if tag == "VECTORS" {
-                let _ = writeln!(o, "VECTORS {} skew {} {}", ids.len(), self.tf.vertical_skew.x, self.tf.vertical_skew.y);
+                let _ = writeln!(
+                    o,
+                    "VECTORS {} skew {} {}",
+                    ids.len(),
+                    self.tf.vertical_skew.x,
+                    self.tf.vertical_skew.y
+                );
             } else {
                 let _ = writeln!(o, "DEAD {}", ids.len());
             }
             for v in ids {
                 let t = &tv.v[v as usize];
-                let _ = writeln!(o, "V {} {} {} {} {} {} al {} sk {} pc {} box {}", t.startpt.x, t.startpt.y, t.endpt.x, t.endpt.y, t.extended_ymin, t.extended_ymax, t.alignment as i32, t.sort_key, t.percent_score, tv.box_count(v));
+                let _ = writeln!(
+                    o,
+                    "V {} {} {} {} {} {} al {} sk {} pc {} box {}",
+                    t.startpt.x,
+                    t.startpt.y,
+                    t.endpt.x,
+                    t.endpt.y,
+                    t.extended_ymin,
+                    t.extended_ymax,
+                    t.alignment as i32,
+                    t.sort_key,
+                    t.percent_score,
+                    tv.box_count(v)
+                );
             }
         }
         let _ = write!(o, "CW {}", self.tf.column_widths.len());
@@ -396,26 +532,78 @@ impl ColumnFinder {
         let part_line = |tag: &str, p: u32, ids: &HashMap<u32, i32>| -> String {
             let c = &ps[p];
             let b = c.bounding_box;
-            let nid = |q: u32| if q == NIL { -1 } else { *ids.get(&q).unwrap_or(&-2) };
+            let nid = |q: u32| {
+                if q == NIL {
+                    -1
+                } else {
+                    *ids.get(&q).unwrap_or(&-2)
+                }
+            };
             format!(
                 "{tag} {} {} {} {} t {} bt {} fl {} col {} {} m {} {} med {} {} {} {} {} {} key {} {} {} {} v {} {} gw {} gc {} own {} nb {} pu {} pl {} sp {} {} {} {} nn {} {} itc {} tbt {}",
-                b.l, b.b, b.r, b.t, c.type_ as i32, c.blob_type as i32, c.flow as i32, c.first_column, c.last_column, c.left_margin, c.right_margin,
-                c.median_top, c.median_bottom, c.median_height, c.median_left, c.median_right, c.median_width, c.left_key, c.left_key_tab as i32,
-                c.right_key, c.right_key_tab as i32, c.vertical.x, c.vertical.y, c.good_width as i32, c.good_column as i32, c.owns_blobs as i32,
-                ps.boxes_count(p), ps.partner_ids(p, true).len(), ps.partner_ids(p, false).len(), c.space_above, c.space_below, c.space_to_left,
-                c.space_to_right, nid(c.nearest_neighbor_above), nid(c.nearest_neighbor_below), c.inside_table_column as i32, c.type_before_table as i32
+                b.l,
+                b.b,
+                b.r,
+                b.t,
+                c.type_ as i32,
+                c.blob_type as i32,
+                c.flow as i32,
+                c.first_column,
+                c.last_column,
+                c.left_margin,
+                c.right_margin,
+                c.median_top,
+                c.median_bottom,
+                c.median_height,
+                c.median_left,
+                c.median_right,
+                c.median_width,
+                c.left_key,
+                c.left_key_tab as i32,
+                c.right_key,
+                c.right_key_tab as i32,
+                c.vertical.x,
+                c.vertical.y,
+                c.good_width as i32,
+                c.good_column as i32,
+                c.owns_blobs as i32,
+                ps.boxes_count(p),
+                ps.partner_ids(p, true).len(),
+                ps.partner_ids(p, false).len(),
+                c.space_above,
+                c.space_below,
+                c.space_to_left,
+                c.space_to_right,
+                nid(c.nearest_neighbor_above),
+                nid(c.nearest_neighbor_below),
+                c.inside_table_column as i32,
+                c.type_before_table as i32
             )
         };
         let g = &self.part_grid;
         let mut o = String::new();
-        let _ = writeln!(o, "G {} {} {} {} {} {} {}", g.gridsize(), g.bleft().x, g.bleft().y, g.tright().x, g.tright().y, self.tf.resolution, ltr as i32);
+        let _ = writeln!(
+            o,
+            "G {} {} {} {} {} {} {}",
+            g.gridsize(),
+            g.bleft().x,
+            g.bleft().y,
+            g.tright().x,
+            g.tright().y,
+            self.tf.resolution,
+            ltr as i32
+        );
         let _ = write!(o, "CW {}", self.tf.column_widths.len());
         for &(x, y) in &self.tf.column_widths {
             let _ = write!(o, " {x} {y}");
         }
         let _ = writeln!(o);
         let parts = g.all_parts(ps);
-        let ids: HashMap<u32, i32> = parts.iter().enumerate().map(|(i, &p)| (p, i as i32)).collect();
+        let ids: HashMap<u32, i32> = parts
+            .iter()
+            .enumerate()
+            .map(|(i, &p)| (p, i as i32))
+            .collect();
         let mut sets: Vec<u32> = Vec::new();
         let mut sids: HashMap<u32, i32> = HashMap::new();
         for y in 0..g.gridheight() as usize {
@@ -445,12 +633,25 @@ impl ColumnFinder {
             let _ = writeln!(o, "{}", part_line("P", p, &ids));
             for b in ps.boxes(p) {
                 let bb = &h.bb[b as usize];
-                let own = if bb.owner == NIL { -1 } else { *ids.get(&bb.owner).unwrap_or(&-2) };
+                let own = if bb.owner == NIL {
+                    -1
+                } else {
+                    *ids.get(&bb.owner).unwrap_or(&-2)
+                };
                 let x = bb.bx;
                 let _ = writeln!(
                     o,
                     "B {} {} {} {} rt {} fl {} sw {:08x} {:08x} {:08x} own {}",
-                    x.l, x.b, x.r, x.t, bb.region_type as i32, bb.flow as i32, bb.horz_stroke_width.to_bits(), bb.vert_stroke_width.to_bits(), bb.area_stroke_width.to_bits(), own
+                    x.l,
+                    x.b,
+                    x.r,
+                    x.t,
+                    bb.region_type as i32,
+                    bb.flow as i32,
+                    bb.horz_stroke_width.to_bits(),
+                    bb.vert_stroke_width.to_bits(),
+                    bb.area_stroke_width.to_bits(),
+                    own
                 );
             }
             for up in [true, false] {
@@ -492,7 +693,10 @@ impl ColumnFinder {
         let cw = self.tf.column_widths.clone();
         let cb = |w: i32| common_width(&cw, w);
         if !single_column {
-            if !self.part_grid.make_col_part_sets(&mut self.ps, &mut self.sets, &mut part_sets) {
+            if !self
+                .part_grid
+                .make_col_part_sets(&mut self.ps, &mut self.sets, &mut part_sets)
+            {
                 return false;
             }
             assert_eq!(self.part_grid.gridheight(), self.gridheight());
@@ -504,7 +708,12 @@ impl ColumnFinder {
                         let cand = self.sets.copy(&mut self.ps, line_set, good_only);
                         if cand != NIL {
                             let mut cs = std::mem::take(&mut self.column_sets);
-                            self.sets.add_to_column_sets_if_unique(&mut self.ps, cand, &mut cs, &cb);
+                            self.sets.add_to_column_sets_if_unique(
+                                &mut self.ps,
+                                cand,
+                                &mut cs,
+                                &cb,
+                            );
                             self.column_sets = cs;
                         }
                     }
@@ -518,10 +727,13 @@ impl ColumnFinder {
             self.improve_column_candidates(&cs, true, &cb);
             self.improve_column_candidates(&part_sets, false, &cb);
         }
-        let single = self.part_grid.make_single_column_set(&mut self.ps, &mut self.sets, &cb);
+        let single = self
+            .part_grid
+            .make_single_column_set(&mut self.ps, &mut self.sets, &cb);
         if single != NIL {
             let mut cs = std::mem::take(&mut self.column_sets);
-            self.sets.add_to_column_sets_if_unique(&mut self.ps, single, &mut cs, &cb);
+            self.sets
+                .add_to_column_sets_if_unique(&mut self.ps, single, &mut cs, &cb);
             self.column_sets = cs;
         }
         let has_columns = !self.column_sets.is_empty();
@@ -539,9 +751,18 @@ impl ColumnFinder {
     }
 
     /// `ImproveColumnCandidates(src_sets, column_sets)`; `src_is_columns`: src_sets == column_sets
-    fn improve_column_candidates(&mut self, src_sets: &[u32], src_is_columns: bool, cb: &dyn Fn(i32) -> bool) {
+    fn improve_column_candidates(
+        &mut self,
+        src_sets: &[u32],
+        src_is_columns: bool,
+        cb: &dyn Fn(i32) -> bool,
+    ) {
         let temp_cols = std::mem::take(&mut self.column_sets);
-        let src: Vec<u32> = if src_is_columns { temp_cols.clone() } else { src_sets.to_vec() };
+        let src: Vec<u32> = if src_is_columns {
+            temp_cols.clone()
+        } else {
+            src_sets.to_vec()
+        };
         let set_size = temp_cols.len();
         let mut good_only = true;
         loop {
@@ -549,9 +770,11 @@ impl ColumnFinder {
                 assert!(column_candidate != NIL);
                 let improved = self.sets.copy(&mut self.ps, column_candidate, good_only);
                 if improved != NIL {
-                    self.sets.improve_column_candidate(&mut self.ps, improved, cb, &src);
+                    self.sets
+                        .improve_column_candidate(&mut self.ps, improved, cb, &src);
                     let mut cs = std::mem::take(&mut self.column_sets);
-                    self.sets.add_to_column_sets_if_unique(&mut self.ps, improved, &mut cs, cb);
+                    self.sets
+                        .add_to_column_sets_if_unique(&mut self.ps, improved, &mut cs, cb);
                     self.column_sets = cs;
                 }
             }
@@ -581,8 +804,14 @@ impl ColumnFinder {
         for part_i in 0..set_count {
             let line_set = part_sets[part_i];
             for col_i in 0..column_count {
-                if line_set != NIL && self.sets.compatible_columns(&self.ps, self.column_sets[col_i], line_set, cb) {
-                    costs[part_i][col_i] = self.sets.unmatched_width(&self.ps, self.column_sets[col_i], line_set);
+                if line_set != NIL
+                    && self
+                        .sets
+                        .compatible_columns(&self.ps, self.column_sets[col_i], line_set, cb)
+                {
+                    costs[part_i][col_i] =
+                        self.sets
+                            .unmatched_width(&self.ps, self.column_sets[col_i], line_set);
                     any_columns_possible[part_i] = true;
                 } else {
                     costs[part_i][col_i] = i32::MAX;
@@ -591,15 +820,48 @@ impl ColumnFinder {
         }
         let mut any_multi_column = false;
         let (mut start, mut end) = (0i32, 0i32);
-        while self.biggest_unassigned_range(set_count as i32, &any_columns_possible, &mut start, &mut end) {
-            let column_set_id = range_modal_column_set(&costs, &assigned_costs, start, end, column_count);
-            shrink_range_to_longest_run(&costs, &assigned_costs, &any_columns_possible, column_set_id, &mut start, &mut end);
-            extend_range_past_small_gaps(&costs, &assigned_costs, &any_columns_possible, column_set_id, -1, -1, &mut start);
+        while self.biggest_unassigned_range(
+            set_count as i32,
+            &any_columns_possible,
+            &mut start,
+            &mut end,
+        ) {
+            let column_set_id =
+                range_modal_column_set(&costs, &assigned_costs, start, end, column_count);
+            shrink_range_to_longest_run(
+                &costs,
+                &assigned_costs,
+                &any_columns_possible,
+                column_set_id,
+                &mut start,
+                &mut end,
+            );
+            extend_range_past_small_gaps(
+                &costs,
+                &assigned_costs,
+                &any_columns_possible,
+                column_set_id,
+                -1,
+                -1,
+                &mut start,
+            );
             end -= 1;
-            extend_range_past_small_gaps(&costs, &assigned_costs, &any_columns_possible, column_set_id, 1, set_count as i32, &mut end);
+            extend_range_past_small_gaps(
+                &costs,
+                &assigned_costs,
+                &any_columns_possible,
+                column_set_id,
+                1,
+                set_count as i32,
+                &mut end,
+            );
             end += 1;
             self.assign_column_to_range(column_set_id, start, end, &costs, &mut assigned_costs);
-            if self.sets.good_column_count(&self.ps, self.column_sets[column_set_id]) > 1 {
+            if self
+                .sets
+                .good_column_count(&self.ps, self.column_sets[column_set_id])
+                > 1
+            {
                 any_multi_column = true;
             }
         }
@@ -611,7 +873,13 @@ impl ColumnFinder {
     }
 
     /// `BiggestUnassignedRange`
-    fn biggest_unassigned_range(&self, set_count: i32, any_columns_possible: &[bool], best_start: &mut i32, best_end: &mut i32) -> bool {
+    fn biggest_unassigned_range(
+        &self,
+        set_count: i32,
+        any_columns_possible: &[bool],
+        best_start: &mut i32,
+        best_end: &mut i32,
+    ) -> bool {
         let mut best_range_size = 0;
         *best_start = set_count;
         *best_end = set_count;
@@ -619,7 +887,8 @@ impl ColumnFinder {
         let mut start = 0;
         while start < self.gridheight() {
             while start < set_count {
-                if self.best_columns[start as usize] == NIL && any_columns_possible[start as usize] {
+                if self.best_columns[start as usize] == NIL && any_columns_possible[start as usize]
+                {
                     break;
                 }
                 start += 1;
@@ -647,7 +916,14 @@ impl ColumnFinder {
     }
 
     /// `AssignColumnToRange`
-    fn assign_column_to_range(&mut self, column_set_id: usize, start: i32, end: i32, costs: &[Vec<i32>], assigned_costs: &mut [i32]) {
+    fn assign_column_to_range(
+        &mut self,
+        column_set_id: usize,
+        start: i32,
+        end: i32,
+        costs: &[Vec<i32>],
+        assigned_costs: &mut [i32],
+    ) {
         let column_set = self.column_sets[column_set_id];
         for i in start..end {
             assigned_costs[i as usize] = costs[i as usize][column_set_id];
@@ -661,7 +937,14 @@ impl ColumnFinder {
         for i in 0..self.gridheight() as usize {
             let bc = self.best_columns[i];
             assert!(bc != NIL);
-            self.sets.accumulate_column_widths_and_gaps(&self.ps, bc, &mut total_width, &mut width_samples, &mut total_gap, &mut gap_samples);
+            self.sets.accumulate_column_widths_and_gaps(
+                &self.ps,
+                bc,
+                &mut total_width,
+                &mut width_samples,
+                &mut total_gap,
+                &mut gap_samples,
+            );
         }
         self.mean_column_gap = if any_multi_column && gap_samples > 0 {
             total_gap / gap_samples
@@ -675,7 +958,13 @@ impl ColumnFinder {
     /// `ReleaseBlobsAndCleanupUnused(block)`
     fn release_blobs_and_cleanup_unused(&mut self, h: &mut Heap, tb: u32) {
         let t = &h.to_blocks[tb as usize];
-        let lists = [t.blobs, t.small_blobs, t.noise_blobs, t.large_blobs, self.image_bblobs];
+        let lists = [
+            t.blobs,
+            t.small_blobs,
+            t.noise_blobs,
+            t.large_blobs,
+            self.image_bblobs,
+        ];
         for l in lists {
             // ReleaseAllBlobsAndDeleteUnused: empty the list (unowned blobs are deleted)
             h.bbl.clear(l);
@@ -696,7 +985,9 @@ impl ColumnFinder {
                 continue;
             }
             let column_set = self.best_columns[gs.grid_y() as usize];
-            let (mut first_col, mut last_col) = self.ps.column_range(&self.sets, self.tf.resolution, part, column_set);
+            let (mut first_col, mut last_col) =
+                self.ps
+                    .column_range(&self.sets, self.tf.resolution, part, column_set);
             if first_col > 0 {
                 first_col -= 1;
             }
@@ -707,12 +998,16 @@ impl ColumnFinder {
             }
             let y = self.ps[part].mid_y();
             let mut margin_box = self.ps[part].bounding_box;
-            let column = self.sets.get_column_by_index(&self.ps, column_set, first_col);
+            let column = self
+                .sets
+                .get_column_by_index(&self.ps, column_set, first_col);
             if column == NIL {
                 continue;
             }
             margin_box.set_left(self.ps[column].right_at_y(y) + 2);
-            let column = self.sets.get_column_by_index(&self.ps, column_set, last_col);
+            let column = self
+                .sets
+                .get_column_by_index(&self.ps, column_set, last_col);
             if column == NIL {
                 continue;
             }
@@ -796,7 +1091,10 @@ impl ColumnFinder {
                     }
                     let h_gap = pb.l.max(nb.l) - pb.r.min(nb.r);
                     let mcg = self.mean_column_gap;
-                    if (h_gap as f64) < mcg as f64 * K_HORIZONTAL_GAP_MERGE_FRACTION || pb.width() < mcg || nb.width() < mcg {
+                    if (h_gap as f64) < mcg as f64 * K_HORIZONTAL_GAP_MERGE_FRACTION
+                        || pb.width() < mcg
+                        || nb.width() < mcg
+                    {
                         self.part_grid.gs_remove(&mut rs, &self.ps);
                         if !modified_box {
                             self.part_grid.gs_remove(&mut gs, &self.ps);
@@ -836,13 +1134,20 @@ impl ColumnFinder {
                 if self.ps[part].is_unmergeable_type() {
                     continue;
                 }
-                let distance = self.projection.distance_of_box_from_partition(&h.bb[blob as usize].bx, &self.ps[part], &self.denorm);
+                let distance = self.projection.distance_of_box_from_partition(
+                    &h.bb[blob as usize].bx,
+                    &self.ps[part],
+                    &self.denorm,
+                );
                 if best_part == NIL || distance < best_distance {
                     best_part = part;
                     best_distance = distance;
                 }
             }
-            if best_part != NIL && (best_distance as f64) < K_MAX_DIST_TO_PART_SIZE_RATIO * self.ps[best_part].median_height as f64 {
+            if best_part != NIL
+                && (best_distance as f64)
+                    < K_MAX_DIST_TO_PART_SIZE_RATIO * self.ps[best_part].median_height as f64
+            {
                 self.part_grid.remove(&self.ps, best_part);
                 self.ps.add_box(&h.bb, best_part, blob);
                 self.part_grid.insert(&self.ps, true, true, best_part);
@@ -888,7 +1193,10 @@ impl ColumnFinder {
                     if line_box.b <= text_bottom && text_bottom <= search_box.t {
                         touched_text = true;
                     }
-                } else if c.blob_type == RegionType::HLine && line_box.contains(&c.bounding_box) && !c.bounding_box.contains(&line_box) {
+                } else if c.blob_type == RegionType::HLine
+                    && line_box.contains(&c.bounding_box)
+                    && !c.bounding_box.contains(&line_box)
+                {
                     line_part = covered;
                 }
             }
@@ -904,7 +1212,14 @@ impl ColumnFinder {
         for hline in self.tf.tvs.ids(self.horizontal_lines) {
             let line_box = box_from_hline(&self.tf.tvs.v[hline as usize]);
             let vs = self.tf.vertical_skew;
-            let part = self.ps.make_line_partition(RegionType::HLine, vs, line_box.l, line_box.b, line_box.r, line_box.t);
+            let part = self.ps.make_line_partition(
+                RegionType::HLine,
+                vs,
+                line_box.l,
+                line_box.b,
+                line_box.r,
+                line_box.t,
+            );
             self.ps[part].type_ = PolyType::HorzLine;
             if !self.any_image_in(&line_box) {
                 self.part_grid.insert(&self.ps, true, true, part);
@@ -948,7 +1263,9 @@ impl ColumnFinder {
             }
             let (sy, ey) = (tv.startpt.y, tv.endpt.y);
             let vs = self.tf.vertical_skew;
-            let part = self.ps.make_line_partition(RegionType::VLine, vs, left, sy, right, ey);
+            let part = self
+                .ps
+                .make_line_partition(RegionType::VLine, vs, left, sy, right, ey);
             self.ps[part].type_ = PolyType::VertLine;
             let pb = self.ps[part].bounding_box;
             if !self.any_image_in(&pb) {
@@ -985,7 +1302,11 @@ impl ColumnFinder {
             }
             let partner = self.ps.singleton_partner(part, true);
             if partner != NIL {
-                assert_eq!(self.ps.singleton_partner(partner, false), part, "SmoothPartnerRuns: inconsistent partner");
+                assert_eq!(
+                    self.ps.singleton_partner(partner, false),
+                    part,
+                    "SmoothPartnerRuns: inconsistent partner"
+                );
             } else if self.ps.singleton_partner(part, false) != NIL {
                 let column_set = self.best_columns[gs.grid_y() as usize];
                 let column_count = self.sets.column_count(&self.ps, column_set);
@@ -1000,7 +1321,8 @@ impl ColumnFinder {
         let lower = self.ps.singleton_partner(part, false);
         let mut pos = temp.len();
         for (i, &test_part) in temp.iter().enumerate() {
-            if self.ps[part].type_ == PolyType::Noise || self.ps[test_part].type_ == PolyType::Noise {
+            if self.ps[part].type_ == PolyType::Noise || self.ps[test_part].type_ == PolyType::Noise
+            {
                 continue;
             }
             if test_part == lower {
@@ -1014,7 +1336,9 @@ impl ColumnFinder {
                 pos = i;
                 break;
             }
-            if !self.ps[part].h_overlaps(&self.ps[test_part]) && !self.ps[part].within_same_margins(&self.ps[test_part]) {
+            if !self.ps[part].h_overlaps(&self.ps[test_part])
+                && !self.ps[part].within_same_margins(&self.ps[test_part])
+            {
                 continue;
             }
         }
@@ -1023,9 +1347,15 @@ impl ColumnFinder {
 
     /// `EmptyTempPartList(temp_list, work_set)`
     fn empty_temp_part_list(&mut self, h: &mut Heap, temp: &mut Vec<u32>, work_set: ListId) {
-        let (bl, tr, res, gp) = (self.bleft(), self.tright(), self.tf.resolution, self.good_parts);
+        let (bl, tr, res, gp) = (
+            self.bleft(),
+            self.tright(),
+            self.tf.resolution,
+            self.good_parts,
+        );
         for part in temp.drain(..) {
-            self.ps.add_to_working_set(&mut self.ws, h, part, bl, tr, res, gp, work_set);
+            self.ps
+                .add_to_working_set(&mut self.ws, h, part, bl, tr, res, gp, work_set);
         }
     }
 
@@ -1050,8 +1380,23 @@ impl ColumnFinder {
             if self.best_columns[grid_y as usize] != column_set {
                 column_set = self.best_columns[grid_y as usize];
                 assert!(column_set != NIL);
-                let (bl, tr, res, gp) = (self.bleft(), self.tright(), self.tf.resolution, self.good_parts);
-                self.sets.change_work_columns(&mut self.ps, &mut self.ws, h, column_set, bl, tr, res, gp, work_set);
+                let (bl, tr, res, gp) = (
+                    self.bleft(),
+                    self.tright(),
+                    self.tf.resolution,
+                    self.good_parts,
+                );
+                self.sets.change_work_columns(
+                    &mut self.ps,
+                    &mut self.ws,
+                    h,
+                    column_set,
+                    bl,
+                    tr,
+                    res,
+                    gp,
+                    work_set,
+                );
             }
             if self.ps[part].type_ == PolyType::Noise {
                 self.ps.l.push_back(self.noise_parts, part);
@@ -1061,10 +1406,25 @@ impl ColumnFinder {
         }
         self.empty_temp_part_list(h, &mut temp, work_set);
         let mut work_it = EIt::new(&self.ws.l, work_set);
-        let (bl, tr, res, gp) = (self.bleft(), self.tright(), self.tf.resolution, self.good_parts);
+        let (bl, tr, res, gp) = (
+            self.bleft(),
+            self.tright(),
+            self.tf.resolution,
+            self.good_parts,
+        );
         while !work_it.empty(&self.ws.l) {
             let w = work_it.extract(&mut self.ws.l);
-            self.ws.extract_completed_blocks(&mut self.ps, h, w, bl, tr, res, gp, blocks, to_blocks);
+            self.ws.extract_completed_blocks(
+                &mut self.ps,
+                h,
+                w,
+                bl,
+                tr,
+                res,
+                gp,
+                blocks,
+                to_blocks,
+            );
             work_it.forward(&self.ws.l);
         }
     }
@@ -1072,7 +1432,13 @@ impl ColumnFinder {
     /// `ReflectForRtl(input_block, bblobs)`
     fn reflect_for_rtl(&mut self, h: &mut Heap, tb: u32) {
         let t = &h.to_blocks[tb as usize];
-        let lists = [self.image_bblobs, t.blobs, t.small_blobs, t.noise_blobs, t.large_blobs];
+        let lists = [
+            self.image_bblobs,
+            t.blobs,
+            t.small_blobs,
+            t.noise_blobs,
+            t.large_blobs,
+        ];
         for l in lists {
             for b in h.bbl.ids(l) {
                 h.reflect_box_in_y_axis(b);
@@ -1111,7 +1477,10 @@ impl ColumnFinder {
                 let bl = h.rows[r as usize].blobs;
                 rotate_and_explode_blob_list(h, blob_rotation, bl, &mut widths, &mut heights);
             }
-            h.ocr.blocks[block as usize].median_size = ((widths.median() + 0.5) as i32, (heights.median() + 0.5) as i32);
+            h.ocr.blocks[block as usize].median_size = (
+                (widths.median() + 0.5) as i32,
+                (heights.median() + 0.5) as i32,
+            );
         }
     }
 
@@ -1119,9 +1488,16 @@ impl ColumnFinder {
     fn compute_block_and_classify_rotation(&self, h: &mut Heap, block: u32) -> FCoord {
         let mut classify_rotation = self.text_rotation;
         let mut block_rotation = FCoord::new(1.0, 0.0);
-        let is_vert = h.ocr.blocks[block as usize].poly.as_ref().is_some_and(|p| p.kind == PolyType::VerticalText);
+        let is_vert = h.ocr.blocks[block as usize]
+            .poly
+            .as_ref()
+            .is_some_and(|p| p.kind == PolyType::VerticalText);
         if is_vert {
-            block_rotation = if self.rerotate.x == 0.0 { self.rerotate } else { FCoord::new(0.0, -1.0) };
+            block_rotation = if self.rerotate.x == 0.0 {
+                self.rerotate
+            } else {
+                FCoord::new(0.0, -1.0)
+            };
             block_rotate(h, block, block_rotation);
             classify_rotation = FCoord::new(1.0, 0.0);
         }
@@ -1147,11 +1523,20 @@ fn box_from_hline(hline: &super::tabvector::TabVector) -> TBox {
             top += 1;
         }
     }
-    TBox::from_pts(ICoord::new(hline.startpt.x, bottom), ICoord::new(hline.endpt.x, top))
+    TBox::from_pts(
+        ICoord::new(hline.startpt.x, bottom),
+        ICoord::new(hline.endpt.x, top),
+    )
 }
 
 /// `RangeModalColumnSet`
-fn range_modal_column_set(costs: &[Vec<i32>], assigned_costs: &[i32], start: i32, end: i32, column_count: usize) -> usize {
+fn range_modal_column_set(
+    costs: &[Vec<i32>],
+    assigned_costs: &[i32],
+    start: i32,
+    end: i32,
+    column_count: usize,
+) -> usize {
     let mut column_stats = Stats::new(0, column_count as i32 - 1);
     for part_i in start..end {
         for col_j in 0..column_count {
@@ -1165,7 +1550,14 @@ fn range_modal_column_set(costs: &[Vec<i32>], assigned_costs: &[i32], start: i32
 }
 
 /// `ShrinkRangeToLongestRun`
-fn shrink_range_to_longest_run(costs: &[Vec<i32>], assigned_costs: &[i32], any_columns_possible: &[bool], column_set_id: usize, best_start: &mut i32, best_end: &mut i32) {
+fn shrink_range_to_longest_run(
+    costs: &[Vec<i32>],
+    assigned_costs: &[i32],
+    any_columns_possible: &[bool],
+    column_set_id: usize,
+    best_start: &mut i32,
+    best_end: &mut i32,
+) {
     let orig_start = *best_start;
     let orig_end = *best_end;
     let mut best_range_size = 0;
@@ -1175,14 +1567,18 @@ fn shrink_range_to_longest_run(costs: &[Vec<i32>], assigned_costs: &[i32], any_c
     let mut start = orig_start;
     while start < orig_end {
         while start < orig_end {
-            if costs[start as usize][column_set_id] < assigned_costs[start as usize] || !any_columns_possible[start as usize] {
+            if costs[start as usize][column_set_id] < assigned_costs[start as usize]
+                || !any_columns_possible[start as usize]
+            {
                 break;
             }
             start += 1;
         }
         end = start + 1;
         while end < orig_end {
-            if costs[end as usize][column_set_id] >= assigned_costs[start as usize] && any_columns_possible[end as usize] {
+            if costs[end as usize][column_set_id] >= assigned_costs[start as usize]
+                && any_columns_possible[end as usize]
+            {
                 break;
             }
             end += 1;
@@ -1197,7 +1593,15 @@ fn shrink_range_to_longest_run(costs: &[Vec<i32>], assigned_costs: &[i32], any_c
 }
 
 /// `ExtendRangePastSmallGaps`
-fn extend_range_past_small_gaps(costs: &[Vec<i32>], assigned_costs: &[i32], any_columns_possible: &[bool], column_set_id: usize, step: i32, end: i32, start: &mut i32) {
+fn extend_range_past_small_gaps(
+    costs: &[Vec<i32>],
+    assigned_costs: &[i32],
+    any_columns_possible: &[bool],
+    column_set_id: usize,
+    step: i32,
+    end: i32,
+    start: &mut i32,
+) {
     if *start == end {
         return;
     }
@@ -1267,7 +1671,13 @@ pub fn block_reflect_polygon_in_y_axis(h: &mut Heap, block: u32) {
 }
 
 /// `RotateAndExplodeBlobList(blob_rotation, bblobs, widths, heights)`
-fn rotate_and_explode_blob_list(h: &mut Heap, blob_rotation: FCoord, bblobs: ListId, widths: &mut Stats, heights: &mut Stats) {
+fn rotate_and_explode_blob_list(
+    h: &mut Heap,
+    blob_rotation: FCoord,
+    bblobs: ListId,
+    widths: &mut Stats,
+    heights: &mut Stats,
+) {
     let mut it = EIt::new(&h.bbl, bblobs);
     it.mark_cycle_pt();
     while !it.cycled_list(&h.bbl) {
@@ -1314,14 +1724,27 @@ pub struct AutoSegOut {
 /// `Tesseract::AutoPageSeg` (+ `SetupPageSegAndDetectOrientation`): column/block finding on the binary image `bin` (lines are
 /// removed). `rtl`: the main language is right-to-left (`right_to_left()`).
 /// Returns the Heap and the block lists; if the blocks are empty the page is empty.
-pub fn auto_page_seg(bin: &mut Bitmap, source_resolution: i32, pageseg_mode: i32, rtl: bool, lp: &super::lparams::LayoutParams) -> (Heap, AutoSegOut) {
+pub fn auto_page_seg(
+    bin: &mut Bitmap,
+    source_resolution: i32,
+    pageseg_mode: i32,
+    rtl: bool,
+    lp: &super::lparams::LayoutParams,
+) -> (Heap, AutoSegOut) {
     auto_page_seg_in(bin, false, source_resolution, pageseg_mode, rtl, lp)
 }
 
 /// [`auto_page_seg`]; `release`: the caller does not need `bin` afterwards, its memory is freed (`bin` becomes
 /// empty) as soon as the components have been found (the rest of the analysis works on the blobs and the
 /// packed masks).
-pub(crate) fn auto_page_seg_in(bin: &mut Bitmap, release: bool, source_resolution: i32, pageseg_mode: i32, rtl: bool, lp: &super::lparams::LayoutParams) -> (Heap, AutoSegOut) {
+pub(crate) fn auto_page_seg_in(
+    bin: &mut Bitmap,
+    release: bool,
+    source_resolution: i32,
+    pageseg_mode: i32,
+    rtl: bool,
+    lp: &super::lparams::LayoutParams,
+) -> (Heap, AutoSegOut) {
     let osd: Option<&crate::osd::OsdCtx> = lp.osd.as_deref();
     let tdbg = std::env::var_os("CFTIME").is_some();
     let t0 = std::time::Instant::now();
@@ -1332,7 +1755,8 @@ pub(crate) fn auto_page_seg_in(bin: &mut Bitmap, release: bool, source_resolutio
         }
     };
     // LineFinder::FindAndRemoveLines + ImageFind::FindImages
-    let mut prep = super::linefind::prepare_lines(bin, source_resolution, psm::col_find_enabled(pageseg_mode));
+    let mut prep =
+        super::linefind::prepare_lines(bin, source_resolution, psm::col_find_enabled(pageseg_mode));
     let bits = prep.bits.take().expect("prepare_lines packs the image");
     tick("linefind");
     // ImageFind::FindImages and textord_.find_components(pix_binary_, ...) only read the line-free image ->
@@ -1367,7 +1791,14 @@ pub(crate) fn auto_page_seg_in(bin: &mut Bitmap, release: bool, source_resolutio
     let blocks = h.ocr.blockl.new_list();
     let to_blocks = h.tbl.new_list();
     let diacritic_blobs = h.bbl.new_list();
-    let mut out = AutoSegOut { blocks, to_blocks, deskew: FCoord::new(1.0, 0.0), reskew: FCoord::new(1.0, 0.0), resolution: source_resolution, diacritic_blobs };
+    let mut out = AutoSegOut {
+        blocks,
+        to_blocks,
+        deskew: FCoord::new(1.0, 0.0),
+        reskew: FCoord::new(1.0, 0.0),
+        resolution: source_resolution,
+        diacritic_blobs,
+    };
     let blkbox = h.ocr.blocks[block as usize].bx;
     let mut estimated_resolution = source_resolution;
     let line_size = h.to_blocks[tb as usize].line_size;
@@ -1386,7 +1817,20 @@ pub(crate) fn auto_page_seg_in(bin: &mut Bitmap, release: bool, source_resolutio
     let mut tvs = prep.tvs;
     tvs.vertical_gap_fraction = lp.textord_tabvector_vertical_gap_fraction;
     tvs.vertical_box_ratio = lp.textord_tabvector_vertical_box_ratio;
-    let mut finder = ColumnFinder::new(&mut h, line_size as i32, blkbox.botleft(), blkbox.topright(), estimated_resolution, lp.textord_use_cjk_fp_model, lp.textord_tabfind_aligned_gap_fraction, tvs, prep.v_lines, prep.h_lines, prep.vertical_x, prep.vertical_y);
+    let mut finder = ColumnFinder::new(
+        &mut h,
+        line_size as i32,
+        blkbox.botleft(),
+        blkbox.topright(),
+        estimated_resolution,
+        lp.textord_use_cjk_fp_model,
+        lp.textord_tabfind_aligned_gap_fraction,
+        tvs,
+        prep.v_lines,
+        prep.h_lines,
+        prep.vertical_x,
+        prep.vertical_y,
+    );
     finder.messages = lp.messages.clone();
     finder.setup_and_filter_noise(&mut h, pageseg_mode, &mut photo_mask, tb);
     tick("setup_and_filter_noise");
@@ -1394,13 +1838,31 @@ pub(crate) fn auto_page_seg_in(bin: &mut Bitmap, release: bool, source_resolutio
     let mut vertical_text = pageseg_mode == psm::SINGLE_BLOCK_VERT_TEXT;
     let mut osd_blobs = Vec::new();
     if !vertical_text && psm::orientation_enabled(pageseg_mode) {
-        vertical_text = finder.stroke_width.as_mut().unwrap().test_vertical_text_direction(&mut h, lp.textord_tabfind_vertical_text_ratio, tb, &mut osd_blobs);
+        vertical_text = finder
+            .stroke_width
+            .as_mut()
+            .unwrap()
+            .test_vertical_text_direction(
+                &mut h,
+                lp.textord_tabfind_vertical_text_ratio,
+                tb,
+                &mut osd_blobs,
+            );
     }
     // OSD (PSM 1/12; if osd_tess and osr exist): os_detect_blobs + orientation decision
     let mut osd_orientation = 0;
     if let Some(ctx) = osd.filter(|_| psm::osd_enabled(pageseg_mode)) {
-        let cbs: Vec<_> = osd_blobs.iter().map(|&b| h.cblobs[h.bb[b as usize].cblob as usize]).collect();
-        match ctx.detect_for_layout(&h.ols, &cbs, vertical_text, pageseg_mode == psm::OSD_ONLY, lp.messages.as_ref()) {
+        let cbs: Vec<_> = osd_blobs
+            .iter()
+            .map(|&b| h.cblobs[h.bb[b as usize].cblob as usize])
+            .collect();
+        match ctx.detect_for_layout(
+            &h.ols,
+            &cbs,
+            vertical_text,
+            pageseg_mode == psm::OSD_ONLY,
+            lp.messages.as_ref(),
+        ) {
             Ok(d) => {
                 finder.cjk_script |= d.cjk;
                 osd_orientation = d.osd_orientation;
@@ -1414,7 +1876,15 @@ pub(crate) fn auto_page_seg_in(bin: &mut Bitmap, release: bool, source_resolutio
         }
     }
     finder.correct_orientation(&mut h, tb, vertical_text, osd_orientation);
-    let result = finder.find_blocks(&mut h, pageseg_mode, tb, &mut photo_mask, blocks, Some(diacritic_blobs), to_blocks);
+    let result = finder.find_blocks(
+        &mut h,
+        pageseg_mode,
+        tb,
+        &mut photo_mask,
+        blocks,
+        Some(diacritic_blobs),
+        to_blocks,
+    );
     super::colpartgrid::PixIntegral::release_buffers();
     tick("find_blocks");
     if result >= 0 {

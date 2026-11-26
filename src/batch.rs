@@ -41,12 +41,26 @@ pub fn physical_cores() -> usize {
 #[cfg(target_os = "macos")]
 fn os_physical_cores() -> Option<usize> {
     unsafe extern "C" {
-        fn sysctlbyname(name: *const std::ffi::c_char, oldp: *mut std::ffi::c_void, oldlenp: *mut usize, newp: *mut std::ffi::c_void, newlen: usize) -> i32;
+        fn sysctlbyname(
+            name: *const std::ffi::c_char,
+            oldp: *mut std::ffi::c_void,
+            oldlenp: *mut usize,
+            newp: *mut std::ffi::c_void,
+            newlen: usize,
+        ) -> i32;
     }
     let mut v: i32 = 0;
     let mut len = std::mem::size_of::<i32>();
     // SAFETY: read-only sysctl into a correctly sized buffer
-    let r = unsafe { sysctlbyname(c"hw.physicalcpu".as_ptr(), (&mut v as *mut i32).cast(), &mut len, std::ptr::null_mut(), 0) };
+    let r = unsafe {
+        sysctlbyname(
+            c"hw.physicalcpu".as_ptr(),
+            (&mut v as *mut i32).cast(),
+            &mut len,
+            std::ptr::null_mut(),
+            0,
+        )
+    };
     (r == 0 && v > 0).then_some(v as usize)
 }
 
@@ -58,14 +72,17 @@ fn os_physical_cores() -> Option<usize> {
     for cpu in parse_cpu_list(online.trim()) {
         let base = format!("/sys/devices/system/cpu/cpu{cpu}/topology");
         let core = std::fs::read_to_string(format!("{base}/core_id")).ok()?;
-        let pkg = std::fs::read_to_string(format!("{base}/physical_package_id")).unwrap_or_default();
+        let pkg =
+            std::fs::read_to_string(format!("{base}/physical_package_id")).unwrap_or_default();
         cores.insert((pkg.trim().to_string(), core.trim().to_string()));
     }
     (!cores.is_empty()).then_some(cores.len())
 }
 
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
-fn os_physical_cores() -> Option<usize> { None }
+fn os_physical_cores() -> Option<usize> {
+    None
+}
 
 /// Linux CPU list syntax ("0-3,8,10-11").
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
@@ -87,7 +104,9 @@ fn parse_cpu_list(s: &str) -> Vec<usize> {
 /// Default number of jobs (`jobs = 0` / `--jobs auto`): the physical cores ([`physical_cores`]). SMT
 /// siblings add little for this workload (the int8 GEMM and the layout code both saturate a core) while
 /// every extra job costs a page of memory.
-pub fn auto_jobs() -> usize { physical_cores() }
+pub fn auto_jobs() -> usize {
+    physical_cores()
+}
 
 /// Resolves a requested job count (0 = [`auto_jobs`]) for `n` inputs (`None` = unknown):
 /// `(workers, in-page threads per worker)`.
@@ -148,7 +167,14 @@ where
     // several workers in one address space: no transparent-huge-page faults while they run
     // (`platform::thp_policy`, CLI default)
     let _thp = crate::platform::batch_thp_scope(workers);
-    let st = Mutex::new(State { source, next: 0, consumed: 0, exhausted: false, stop: false, done: BTreeMap::new() });
+    let st = Mutex::new(State {
+        source,
+        next: 0,
+        consumed: 0,
+        exhausted: false,
+        stop: false,
+        done: BTreeMap::new(),
+    });
     let cv = Condvar::new();
     let lock = || st.lock().unwrap_or_else(|e| e.into_inner());
     std::thread::scope(|sc| {
@@ -229,13 +255,21 @@ where
 /// otherwise 2. `TESSEROXIDE_BATCH_WINDOW=k` forces k pages per worker.
 pub fn page_window(workers: usize, light: bool) -> usize {
     static K: std::sync::OnceLock<Option<usize>> = std::sync::OnceLock::new();
-    let k = K.get_or_init(|| std::env::var("TESSEROXIDE_BATCH_WINDOW").ok().and_then(|v| v.trim().parse().ok()).filter(|&k| k > 0));
+    let k = K.get_or_init(|| {
+        std::env::var("TESSEROXIDE_BATCH_WINDOW")
+            .ok()
+            .and_then(|v| v.trim().parse().ok())
+            .filter(|&k| k > 0)
+    });
     workers * k.unwrap_or(if light { 8 } else { 2 })
 }
 
 fn page_result(r: std::thread::Result<Result<Page>>) -> Result<Page> {
     r.unwrap_or_else(|p| {
-        let m = p.downcast_ref::<&str>().map(|s| s.to_string()).or_else(|| p.downcast_ref::<String>().cloned());
+        let m = p
+            .downcast_ref::<&str>()
+            .map(|s| s.to_string())
+            .or_else(|| p.downcast_ref::<String>().cloned());
         Err(Error::Panic(m.unwrap_or_else(|| "unknown panic".into())))
     })
 }
@@ -245,20 +279,34 @@ impl Engine {
     /// thread split). Results in input order, each identical to [`Engine::recognize_page`] with `opt`
     /// (`opt.threads` is replaced by the per-worker budget). A panic on one page becomes that page's
     /// `Err(Error::Panic)`.
-    pub fn recognize_pages<T>(&self, imgs: &[T], opt: &PageOptions, jobs: usize) -> Vec<Result<Page>>
+    pub fn recognize_pages<T>(
+        &self,
+        imgs: &[T],
+        opt: &PageOptions,
+        jobs: usize,
+    ) -> Vec<Result<Page>>
     where
         T: Sync,
         for<'a> &'a T: Into<ImageRef<'a>>,
     {
         let (workers, threads) = plan(jobs, Some(imgs.len()));
-        let opt = PageOptions { threads, ..opt.clone() };
+        let opt = PageOptions {
+            threads,
+            ..opt.clone()
+        };
         collect_pages(imgs, workers, |img: &T| self.recognize_page(img, &opt))
     }
 
     /// Streaming variant of [`Engine::recognize_pages`]: images are pulled lazily from `inputs` and
     /// `on_page(index, image, result)` is called in input order (stop by returning `false`). At most ~2
     /// pages per worker are in flight. Returns `false` if stopped by `on_page`.
-    pub fn recognize_pages_each<I, T>(&self, inputs: I, opt: &PageOptions, jobs: usize, on_page: impl FnMut(usize, T, Result<Page>) -> bool) -> bool
+    pub fn recognize_pages_each<I, T>(
+        &self,
+        inputs: I,
+        opt: &PageOptions,
+        jobs: usize,
+        on_page: impl FnMut(usize, T, Result<Page>) -> bool,
+    ) -> bool
     where
         I: IntoIterator<Item = T>,
         I::IntoIter: Send,
@@ -271,26 +319,50 @@ impl Engine {
             _ => None,
         };
         let (workers, threads) = plan(jobs, n);
-        let opt = PageOptions { threads, ..opt.clone() };
-        each_page(it, workers, |img: &T| self.recognize_page(img, &opt), on_page)
+        let opt = PageOptions {
+            threads,
+            ..opt.clone()
+        };
+        each_page(
+            it,
+            workers,
+            |img: &T| self.recognize_page(img, &opt),
+            on_page,
+        )
     }
 }
 
 impl MultiEngine {
     /// [`Engine::recognize_pages`] for multi-language (`-l a+b`) recognition
     /// (`page::api::recognize_page_multi`).
-    pub fn recognize_pages<T>(&self, imgs: &[T], opt: &PageOptions, jobs: usize) -> Vec<Result<Page>>
+    pub fn recognize_pages<T>(
+        &self,
+        imgs: &[T],
+        opt: &PageOptions,
+        jobs: usize,
+    ) -> Vec<Result<Page>>
     where
         T: Sync,
         for<'a> &'a T: Into<ImageRef<'a>>,
     {
         let (workers, threads) = plan(jobs, Some(imgs.len()));
-        let opt = PageOptions { threads, ..opt.clone() };
-        collect_pages(imgs, workers, |img: &T| crate::page::api::recognize_page_multi(self, img.into(), &opt))
+        let opt = PageOptions {
+            threads,
+            ..opt.clone()
+        };
+        collect_pages(imgs, workers, |img: &T| {
+            crate::page::api::recognize_page_multi(self, img.into(), &opt)
+        })
     }
 
     /// [`Engine::recognize_pages_each`] for multi-language recognition.
-    pub fn recognize_pages_each<I, T>(&self, inputs: I, opt: &PageOptions, jobs: usize, on_page: impl FnMut(usize, T, Result<Page>) -> bool) -> bool
+    pub fn recognize_pages_each<I, T>(
+        &self,
+        inputs: I,
+        opt: &PageOptions,
+        jobs: usize,
+        on_page: impl FnMut(usize, T, Result<Page>) -> bool,
+    ) -> bool
     where
         I: IntoIterator<Item = T>,
         I::IntoIter: Send,
@@ -303,23 +375,45 @@ impl MultiEngine {
             _ => None,
         };
         let (workers, threads) = plan(jobs, n);
-        let opt = PageOptions { threads, ..opt.clone() };
-        each_page(it, workers, |img: &T| crate::page::api::recognize_page_multi(self, img.into(), &opt), on_page)
+        let opt = PageOptions {
+            threads,
+            ..opt.clone()
+        };
+        each_page(
+            it,
+            workers,
+            |img: &T| crate::page::api::recognize_page_multi(self, img.into(), &opt),
+            on_page,
+        )
     }
 }
 
 /// Shared driver of the `recognize_pages` variants (slice input).
-fn collect_pages<T: Sync>(imgs: &[T], workers: usize, rec: impl Fn(&T) -> Result<Page> + Sync) -> Vec<Result<Page>> {
+fn collect_pages<T: Sync>(
+    imgs: &[T],
+    workers: usize,
+    rec: impl Fn(&T) -> Result<Page> + Sync,
+) -> Vec<Result<Page>> {
     let mut out = Vec::with_capacity(imgs.len());
-    each_page(imgs.iter(), workers, |img: &&T| rec(img), |_, _, r| {
-        out.push(r);
-        true
-    });
+    each_page(
+        imgs.iter(),
+        workers,
+        |img: &&T| rec(img),
+        |_, _, r| {
+            out.push(r);
+            true
+        },
+    );
     out
 }
 
 /// Shared driver of the `recognize_pages_each` variants (panics -> `Error::Panic` per page).
-fn each_page<I, T>(it: I, workers: usize, rec: impl Fn(&T) -> Result<Page> + Sync, mut on_page: impl FnMut(usize, T, Result<Page>) -> bool) -> bool
+fn each_page<I, T>(
+    it: I,
+    workers: usize,
+    rec: impl Fn(&T) -> Result<Page> + Sync,
+    mut on_page: impl FnMut(usize, T, Result<Page>) -> bool,
+) -> bool
 where
     I: Iterator<Item = T> + Send,
     T: Send,
@@ -355,7 +449,9 @@ mod tests {
                     let f = in_flight.fetch_add(1, Ordering::SeqCst) + 1;
                     max_seen.fetch_max(f, Ordering::SeqCst);
                     // uneven work so that results arrive out of order
-                    std::thread::sleep(std::time::Duration::from_micros(((x * 7919) % 13) as u64 * 50));
+                    std::thread::sleep(std::time::Duration::from_micros(
+                        ((x * 7919) % 13) as u64 * 50,
+                    ));
                     in_flight.fetch_sub(1, Ordering::SeqCst);
                     (i, x * 2)
                 },
@@ -378,10 +474,16 @@ mod tests {
             pulled.fetch_add(1, Ordering::SeqCst);
         });
         let mut seen = 0;
-        let ok = ordered_each(src, 4, 8, |_, x: i32| x, |k, _| {
-            seen += 1;
-            k < 9
-        });
+        let ok = ordered_each(
+            src,
+            4,
+            8,
+            |_, x: i32| x,
+            |k, _| {
+                seen += 1;
+                k < 9
+            },
+        );
         assert!(!ok);
         assert_eq!(seen, 10);
         // the window bounds how far the source was read ahead of the consumer
@@ -391,7 +493,13 @@ mod tests {
     #[test]
     fn ordered_each_propagates_panics() {
         let r = std::panic::catch_unwind(|| {
-            ordered_each(0..50, 3, 6, |_, x: i32| if x == 17 { panic!("boom") } else { x }, |_, _| true)
+            ordered_each(
+                0..50,
+                3,
+                6,
+                |_, x: i32| if x == 17 { panic!("boom") } else { x },
+                |_, _| true,
+            )
         });
         assert!(r.is_err());
     }
@@ -399,9 +507,24 @@ mod tests {
     /// `recognize_pages` (any job count) == `recognize_page` one by one (system eng model + committed images).
     #[test]
     fn recognize_pages_matches_sequential() {
-        let mut dirs: Vec<std::path::PathBuf> = std::env::var_os("TESSDATA_PREFIX").map(std::path::PathBuf::from).into_iter().collect();
-        dirs.extend(["/opt/homebrew/share/tessdata", "/usr/local/share/tessdata", "/usr/share/tesseract-ocr/5/tessdata", "/usr/share/tessdata"].map(std::path::PathBuf::from));
-        let Some(model) = dirs.into_iter().map(|d| d.join("eng.traineddata")).find(|p| p.is_file()) else {
+        let mut dirs: Vec<std::path::PathBuf> = std::env::var_os("TESSDATA_PREFIX")
+            .map(std::path::PathBuf::from)
+            .into_iter()
+            .collect();
+        dirs.extend(
+            [
+                "/opt/homebrew/share/tessdata",
+                "/usr/local/share/tessdata",
+                "/usr/share/tesseract-ocr/5/tessdata",
+                "/usr/share/tessdata",
+            ]
+            .map(std::path::PathBuf::from),
+        );
+        let Some(model) = dirs
+            .into_iter()
+            .map(|d| d.join("eng.traineddata"))
+            .find(|p| p.is_file())
+        else {
             eprintln!("no eng.traineddata, skipped");
             return;
         };
@@ -412,14 +535,31 @@ mod tests {
             eprintln!("tests/data missing, skipped");
             return;
         };
-        let mut names: Vec<_> = dir.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "png")).collect();
+        let mut names: Vec<_> = dir
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|x| x == "png"))
+            .collect();
         names.sort();
-        let imgs: Vec<crate::Pix> = names.iter().map(|p| crate::Pix::open(p.to_str().unwrap()).unwrap()).collect();
+        let imgs: Vec<crate::Pix> = names
+            .iter()
+            .map(|p| crate::Pix::open(p.to_str().unwrap()).unwrap())
+            .collect();
         for psm in [3, 6, 11] {
-            let opt = PageOptions { psm, ..PageOptions::default() };
-            let seq: Vec<String> = imgs.iter().map(|i| format!("{:?}", engine.recognize_page(i, &opt))).collect();
+            let opt = PageOptions {
+                psm,
+                ..PageOptions::default()
+            };
+            let seq: Vec<String> = imgs
+                .iter()
+                .map(|i| format!("{:?}", engine.recognize_page(i, &opt)))
+                .collect();
             for jobs in [1, 3, 8] {
-                let par: Vec<String> = engine.recognize_pages(&imgs, &opt, jobs).iter().map(|r| format!("{r:?}")).collect();
+                let par: Vec<String> = engine
+                    .recognize_pages(&imgs, &opt, jobs)
+                    .iter()
+                    .map(|r| format!("{r:?}"))
+                    .collect();
                 assert_eq!(par, seq, "psm {psm} jobs {jobs}");
             }
             let mut streamed = vec![];

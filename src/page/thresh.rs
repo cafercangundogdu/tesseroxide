@@ -20,8 +20,8 @@
 //!
 //! Leptonica floating-point operations are emulated with clang FMA fusion (`mul_add`, per disassembly).
 
-use crate::act::ContractFma;
 use super::outline::Bitmap;
+use crate::act::ContractFma;
 use crate::image::ImageRef;
 use crate::netinput::Pix;
 use crate::preprocess::Gray;
@@ -68,7 +68,15 @@ pub struct ThresholdParams {
 
 impl Default for ThresholdParams {
     fn default() -> Self {
-        ThresholdParams { method: ThresholdMethod::Otsu, window_size: 0.33, kfactor: 0.34, tile_size: 0.33, smooth_kernel_size: 0.0, score_fraction: 0.1, binary_input: false }
+        ThresholdParams {
+            method: ThresholdMethod::Otsu,
+            window_size: 0.33,
+            kfactor: 0.34,
+            tile_size: 0.33,
+            smooth_kernel_size: 0.0,
+            score_fraction: 0.1,
+            binary_input: false,
+        }
     }
 }
 
@@ -89,7 +97,9 @@ pub fn effective_dpi(image_dpi: i32, user_dpi: i32) -> i32 {
 }
 
 /// Binarizes the image like Tesseract (1 = black). `dpi`: the result of [`effective_dpi`] (Tesseract `yres_`).
-pub fn threshold(pix: &Pix, dpi: i32, p: &ThresholdParams) -> Bitmap { threshold_ref(pix.into(), dpi, p) }
+pub fn threshold(pix: &Pix, dpi: i32, p: &ThresholdParams) -> Bitmap {
+    threshold_ref(pix.into(), dpi, p)
+}
 
 /// [`threshold`] on a borrowed image (a gray image is not copied).
 pub fn threshold_ref(img: ImageRef<'_>, dpi: i32, p: &ThresholdParams) -> Bitmap {
@@ -101,7 +111,11 @@ pub fn threshold_ref(img: ImageRef<'_>, dpi: i32, p: &ThresholdParams) -> Bitmap
     if p.binary_input
         && let Some(g) = gray
     {
-        return Bitmap { w, h, data: g.data.iter().map(|&v| (v == 0) as u8).collect() };
+        return Bitmap {
+            w,
+            h,
+            data: g.data.iter().map(|&v| (v == 0) as u8).collect(),
+        };
     }
     match p.method {
         ThresholdMethod::Otsu => otsu_page(img),
@@ -193,12 +207,20 @@ pub fn threshold_gray(g: &Gray, dpi: i32, p: &ThresholdParams) -> Bitmap {
             ny = pix_h / (half + 2);
         }
         let kfactor = p.kfactor.max(0.0);
-        sauvola_binarize_tiled(g, half, kfactor as f32, nx, ny).unwrap_or_else(|| Bitmap::new(pix_w, pix_h))
+        sauvola_binarize_tiled(g, half, kfactor as f32, nx, ny)
+            .unwrap_or_else(|| Bitmap::new(pix_w, pix_h))
     } else {
         let tile_size = ((p.tile_size * yres as f64) as i32).max(16);
         let smooth = (p.smooth_kernel_size.max(0.0) * yres as f64) as i32;
         let half_smooth = smooth / 2;
-        otsu_adaptive_threshold(g, tile_size, tile_size, half_smooth, half_smooth, p.score_fraction as f32)
+        otsu_adaptive_threshold(
+            g,
+            tile_size,
+            tile_size,
+            half_smooth,
+            half_smooth,
+            p.score_fraction as f32,
+        )
     }
 }
 
@@ -218,7 +240,14 @@ fn tile_span(n: i32, total: i32, idx: i32) -> (i32, i32) {
 }
 
 /// `pixOtsuAdaptiveThreshold` (binary output)
-pub fn otsu_adaptive_threshold(g: &Gray, sx: i32, sy: i32, smoothx: i32, smoothy: i32, scorefract: f32) -> Bitmap {
+pub fn otsu_adaptive_threshold(
+    g: &Gray,
+    sx: i32,
+    sy: i32,
+    smoothx: i32,
+    smoothy: i32,
+    scorefract: f32,
+) -> Bitmap {
     let (w, h) = (g.w as i32, g.h as i32);
     let mut out = Bitmap::new(w, h);
     if w == 0 || h == 0 {
@@ -292,9 +321,17 @@ fn split_distribution(na: &[f32; 256], scorefract: f32) -> i32 {
         let val = na[i];
         let fi = i as f32;
         let num1 = num1prev + val;
-        let ave1 = if num1 == 0.0 { ave1prev } else { num1prev.fma_c(ave1prev, val * fi) / num1 };
+        let ave1 = if num1 == 0.0 {
+            ave1prev
+        } else {
+            num1prev.fma_c(ave1prev, val * fi) / num1
+        };
         let num2 = num2prev - val;
-        let ave2 = if num2 == 0.0 { ave2prev } else { num2prev.fma_c(ave2prev, -(val * fi)) / num2 };
+        let ave2 = if num2 == 0.0 {
+            ave2prev
+        } else {
+            num2prev.fma_c(ave2prev, -(val * fi)) / num2
+        };
         let fract1 = num1 / sum;
         let d = ave2 - ave1;
         let score = d * (d * (norm * (fract1 * (1.0 - fract1))));
@@ -366,7 +403,10 @@ fn blockconv_gray(src: &[u8], w: i32, h: i32, wc: i32, hc: i32) -> Vec<u8> {
         for j in 0..w {
             let jmin = (j - 1 - wc).max(0);
             let jmax = (j + wc).min(w - 1);
-            let val = a(imax, jmax).wrapping_sub(a(imax, jmin)).wrapping_add(a(imin, jmin)).wrapping_sub(a(imin, jmax));
+            let val = a(imax, jmax)
+                .wrapping_sub(a(imax, jmin))
+                .wrapping_add(a(imin, jmin))
+                .wrapping_sub(a(imin, jmax));
             d[(i * w + j) as usize] = (((norm * val as f32) as f64 + 0.5) as i32) as u8;
         }
     }
@@ -434,7 +474,10 @@ fn accum_u32(src: &[u8], w: i32, h: i32) -> Vec<u32> {
                 (0, 0) => v,
                 (0, _) => a[j - 1].wrapping_add(v),
                 (_, 0) => v.wrapping_add(a[(i - 1) * w]),
-                _ => v.wrapping_add(a[i * w + j - 1]).wrapping_add(a[(i - 1) * w + j]).wrapping_sub(a[(i - 1) * w + j - 1]),
+                _ => v
+                    .wrapping_add(a[i * w + j - 1])
+                    .wrapping_add(a[(i - 1) * w + j])
+                    .wrapping_sub(a[(i - 1) * w + j - 1]),
             };
         }
     }
@@ -443,7 +486,13 @@ fn accum_u32(src: &[u8], w: i32, h: i32) -> Vec<u32> {
 
 // ------------------------------------------------------------------ Sauvola
 /// `pixSauvolaBinarizeTiled` (binary output). None = Leptonica returns an error (Tesseract counts thresholding as failed).
-pub fn sauvola_binarize_tiled(g: &Gray, whsize: i32, factor: f32, nx: i32, ny: i32) -> Option<Bitmap> {
+pub fn sauvola_binarize_tiled(
+    g: &Gray,
+    whsize: i32,
+    factor: f32,
+    nx: i32,
+    ny: i32,
+) -> Option<Bitmap> {
     let (w, h) = (g.w as i32, g.h as i32);
     if whsize < 2 || w < 2 * whsize + 3 || h < 2 * whsize + 3 || factor < 0.0 {
         return None;
@@ -482,12 +531,29 @@ pub fn sauvola_binarize_tiled(g: &Gray, whsize: i32, factor: f32, nx: i32, ny: i
 /// Sauvola for the inner region [x0,x1) x [y0,y1): the window is mirrored at image borders (pixAddMirroredBorder;
 /// real pixels if the tile overlap is inside the image).
 #[allow(clippy::too_many_arguments)]
-fn sauvola_region(g: &Gray, whsize: i32, factor: f32, x0: i32, y0: i32, x1: i32, y1: i32, out: &mut Bitmap) {
+fn sauvola_region(
+    g: &Gray,
+    whsize: i32,
+    factor: f32,
+    x0: i32,
+    y0: i32,
+    x1: i32,
+    y1: i32,
+    out: &mut Bitmap,
+) {
     let (w, h) = (g.w as i32, g.h as i32);
     let b = whsize + 1;
     // expanded region: [x0-b, x1+b) x [y0-b, y1+b), mirrored
     let (pw, ph) = (x1 - x0 + 2 * b, y1 - y0 + 2 * b);
-    let mirror = |v: i32, n: i32| if v < 0 { -1 - v } else if v >= n { 2 * n - 1 - v } else { v };
+    let mirror = |v: i32, n: i32| {
+        if v < 0 {
+            -1 - v
+        } else if v >= n {
+            2 * n - 1 - v
+        } else {
+            v
+        }
+    };
     let mut pad = vec![0u8; (pw * ph) as usize];
     for py in 0..ph {
         let sy = mirror(y0 - b + py, h);
@@ -508,7 +574,10 @@ fn sauvola_region(g: &Gray, whsize: i32, factor: f32, x0: i32, y0: i32, x1: i32,
                 (0, 0) => vv,
                 (0, _) => accsq[j - 1] + vv,
                 (_, 0) => accsq[(i - 1) * pwu] + vv,
-                _ => accsq[i * pwu + j - 1] + accsq[(i - 1) * pwu + j] - accsq[(i - 1) * pwu + j - 1] + vv,
+                _ => {
+                    accsq[i * pwu + j - 1] + accsq[(i - 1) * pwu + j] - accsq[(i - 1) * pwu + j - 1]
+                        + vv
+                }
             };
         }
     }
@@ -523,9 +592,13 @@ fn sauvola_region(g: &Gray, whsize: i32, factor: f32, x0: i32, y0: i32, x1: i32,
         for j in 0..wd {
             let (r1, r2) = (i, i + hincr);
             let (c1, c2) = (j, j + wincr);
-            let s = acc[r2 * pwu + c2].wrapping_sub(acc[r2 * pwu + c1]).wrapping_sub(acc[r1 * pwu + c2]).wrapping_add(acc[r1 * pwu + c1]);
+            let s = acc[r2 * pwu + c2]
+                .wrapping_sub(acc[r2 * pwu + c1])
+                .wrapping_sub(acc[r1 * pwu + c2])
+                .wrapping_add(acc[r1 * pwu + c1]);
             let mv = ((normf * s as f32) as i32) as u8 as i32;
-            let sq = accsq[r2 * pwu + c2] - accsq[r2 * pwu + c1] - accsq[r1 * pwu + c2] + accsq[r1 * pwu + c1];
+            let sq = accsq[r2 * pwu + c2] - accsq[r2 * pwu + c1] - accsq[r1 * pwu + c2]
+                + accsq[r1 * pwu + c1];
             let ms = normd.fma_c(sq, 0.5) as u32 as i64;
             let var = ms - (mv * mv) as i64;
             let sd = (var as f32).sqrt();
@@ -559,23 +632,63 @@ mod tests {
                 // kind: 0 dark text on light, 1 light on dark, 2 noise, 3 one flat channel
                 let px = |r: u64| -> u8 {
                     match kind {
-                        0 => if r % 10 == 0 { (r >> 8) as u8 % 60 } else { 200 + (r >> 8) as u8 % 50 },
-                        1 => if r % 10 == 0 { 200 + (r >> 8) as u8 % 50 } else { (r >> 8) as u8 % 60 },
+                        0 => {
+                            if r % 10 == 0 {
+                                (r >> 8) as u8 % 60
+                            } else {
+                                200 + (r >> 8) as u8 % 50
+                            }
+                        }
+                        1 => {
+                            if r % 10 == 0 {
+                                200 + (r >> 8) as u8 % 50
+                            } else {
+                                (r >> 8) as u8 % 60
+                            }
+                        }
                         _ => (r >> 8) as u8,
                     }
                 };
-                let g = Gray { w, h, data: (0..w * h).map(|_| px(rnd())).collect() };
+                let g = Gray {
+                    w,
+                    h,
+                    data: (0..w * h).map(|_| px(rnd())).collect(),
+                };
                 let want = Bitmap::from_bools(&crate::layout::binarize(&[&g]), w, h);
                 for n in [1, 4] {
-                    assert_eq!(crate::page::par::with_threads(n, || otsu_page((&g).into())), want);
+                    assert_eq!(
+                        crate::page::par::with_threads(n, || otsu_page((&g).into())),
+                        want
+                    );
                 }
-                let rgb: Vec<u8> = (0..w * h * 3).map(|i| if kind == 3 && i % 3 == 1 { 77 } else { px(rnd()) }).collect();
-                let planes: Vec<Gray> = (0..3).map(|k| Gray { w, h, data: rgb.iter().skip(k).step_by(3).copied().collect() }).collect();
+                let rgb: Vec<u8> = (0..w * h * 3)
+                    .map(|i| {
+                        if kind == 3 && i % 3 == 1 {
+                            77
+                        } else {
+                            px(rnd())
+                        }
+                    })
+                    .collect();
+                let planes: Vec<Gray> = (0..3)
+                    .map(|k| Gray {
+                        w,
+                        h,
+                        data: rgb.iter().skip(k).step_by(3).copied().collect(),
+                    })
+                    .collect();
                 let refs: Vec<&Gray> = planes.iter().collect();
                 let want = Bitmap::from_bools(&crate::layout::binarize(&refs), w, h);
                 for n in [1, 4] {
-                    let c = crate::netinput::Rgb { w, h, data: rgb.clone() };
-                    assert_eq!(crate::page::par::with_threads(n, || otsu_page((&Pix::Rgb(c)).into())), want);
+                    let c = crate::netinput::Rgb {
+                        w,
+                        h,
+                        data: rgb.clone(),
+                    };
+                    assert_eq!(
+                        crate::page::par::with_threads(n, || otsu_page((&Pix::Rgb(c)).into())),
+                        want
+                    );
                 }
             }
         }
@@ -591,15 +704,30 @@ mod tests {
 
     #[test]
     fn simple_image_three_methods() {
-        let mut g = Gray { w: 60, h: 40, data: vec![230; 2400] };
+        let mut g = Gray {
+            w: 60,
+            h: 40,
+            data: vec![230; 2400],
+        };
         for y in 10..30 {
             for x in 20..25 {
                 g.data[y * 60 + x] = 20;
             }
         }
         let pix = Pix::Gray(g);
-        for m in [ThresholdMethod::Otsu, ThresholdMethod::LeptonicaOtsu, ThresholdMethod::Sauvola] {
-            let b = threshold(&pix, 70, &ThresholdParams { method: m, ..Default::default() });
+        for m in [
+            ThresholdMethod::Otsu,
+            ThresholdMethod::LeptonicaOtsu,
+            ThresholdMethod::Sauvola,
+        ] {
+            let b = threshold(
+                &pix,
+                70,
+                &ThresholdParams {
+                    method: m,
+                    ..Default::default()
+                },
+            );
             assert_eq!(b.count(), 100, "{m:?}");
         }
     }

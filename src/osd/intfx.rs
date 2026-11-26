@@ -8,7 +8,7 @@
 //! `poly_allow_detailed_fx = false`; `classify_nonlinear_norm = false`). Baseline (bl)
 //! features are only for the adaptive classifier, not used in OSD.
 use super::poly::TBlob;
-use crate::page::geom::{int_cast_rounded, int_cast_rounded_f, FCoord};
+use crate::page::geom::{FCoord, int_cast_rounded, int_cast_rounded_f};
 
 /// intfx.h kStandardFeatureLength
 pub const STANDARD_FEATURE_LENGTH: f64 = 64.0 / 5.0;
@@ -28,7 +28,11 @@ impl IntFeature {
             let i = ((v as f64 + 0.5) as i32) as i16; // static_cast<int16_t>(double)
             i.clamp(0, 255) as u8
         };
-        IntFeature { x: c(pos.x), y: c(pos.y), theta }
+        IntFeature {
+            x: c(pos.x),
+            y: c(pos.y),
+            theta,
+        }
     }
 }
 
@@ -86,8 +90,19 @@ fn compute_features(start: FCoord, end: FCoord, feature_length: f64, out: &mut V
 /// The blob must be normalized with `TBLOB::Normalize`.
 pub fn extract_cn_features(blob: &TBlob) -> (Vec<IntFeature>, FxInfo) {
     let (center, sm, length) = blob.compute_moments();
-    let fx = FxInfo { length, rx: int_cast_rounded_f(sm.y), ry: int_cast_rounded_f(sm.x), xmean: int_cast_rounded_f(center.x), ymean: int_cast_rounded_f(center.y) };
-    let dn = CnDenorm { x_origin: center.x, y_origin: center.y, x_scale: 51.2f32 / sm.x, y_scale: 51.2f32 / sm.y };
+    let fx = FxInfo {
+        length,
+        rx: int_cast_rounded_f(sm.y),
+        ry: int_cast_rounded_f(sm.x),
+        xmean: int_cast_rounded_f(center.x),
+        ymean: int_cast_rounded_f(center.y),
+    };
+    let dn = CnDenorm {
+        x_origin: center.x,
+        y_origin: center.y,
+        x_scale: 51.2f32 / sm.x,
+        y_scale: 51.2f32 / sm.y,
+    };
     let mut feats = Vec::new();
     for o in &blob.outlines {
         let n = o.pts.len();

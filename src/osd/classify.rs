@@ -18,8 +18,11 @@
 //! Parameters are the Tesseract defaults (osd.traineddata contains no configuration).
 //! FMA fusion of float expressions follows the clang `-ffp-contract=on` rule (within a single expression
 //! `a*b + c`); [`crate::act::fma_contract`] tells whether the reference build fuses.
-use super::intfx::{extract_cn_features, FxInfo, IntFeature, STANDARD_FEATURE_LENGTH};
-use super::model::{IntClass, OsdModel, MAX_NUM_CONFIGS, MAX_NUM_PROTOS, NUM_CP_BUCKETS, NUM_PP_BUCKETS, PROTOS_PER_PROTO_SET};
+use super::intfx::{FxInfo, IntFeature, STANDARD_FEATURE_LENGTH, extract_cn_features};
+use super::model::{
+    IntClass, MAX_NUM_CONFIGS, MAX_NUM_PROTOS, NUM_CP_BUCKETS, NUM_PP_BUCKETS, OsdModel,
+    PROTOS_PER_PROTO_SET,
+};
 use super::poly::TBlob;
 use crate::page::geom::int_cast_rounded;
 
@@ -50,9 +53,21 @@ const UNICHAR_SPACE: i32 = 0;
 
 /// `a*b + c` with Tesseract's rounding on this target (clang: fused within a single expression).
 #[inline(always)]
-fn fma32(a: f32, b: f32, c: f32) -> f32 { if crate::act::fma_contract() { a.mul_add(b, c) } else { a * b + c } }
+fn fma32(a: f32, b: f32, c: f32) -> f32 {
+    if crate::act::fma_contract() {
+        a.mul_add(b, c)
+    } else {
+        a * b + c
+    }
+}
 #[inline(always)]
-fn fma64(a: f64, b: f64, c: f64) -> f64 { if crate::act::fma_contract() { a.mul_add(b, c) } else { a * b + c } }
+fn fma64(a: f64, b: f64, c: f64) -> f64 {
+    if crate::act::fma_contract() {
+        a.mul_add(b, c)
+    } else {
+        a * b + c
+    }
+}
 
 /// UnicharRating
 #[derive(Clone, Debug)]
@@ -211,7 +226,14 @@ pub fn prune_classes(m: &OsdModel, features: &[IntFeature], norm_factors: &[u8])
     }
     // NormalizeForXheight
     // pruner_norm_array: zero past the unicharset size (std::vector)
-    let norm_count: Vec<i32> = (0..max_classes).map(|c| class_count[c] - ((CLASSIFY_CLASS_PRUNER_MULTIPLIER * norm_factors.get(c).copied().unwrap_or(0) as i32) >> 8)).collect();
+    let norm_count: Vec<i32> = (0..max_classes)
+        .map(|c| {
+            class_count[c]
+                - ((CLASSIFY_CLASS_PRUNER_MULTIPLIER
+                    * norm_factors.get(c).copied().unwrap_or(0) as i32)
+                    >> 8)
+        })
+        .collect();
     // PruneAndSort(classify_class_pruner_threshold, -1, true)
     let mut max_count = 0;
     for (c, &nc) in norm_count.iter().enumerate() {
@@ -238,7 +260,10 @@ pub fn prune_classes(m: &OsdModel, features: &[IntFeature], norm_factors: &[u8])
     }
     // SetupResults
     (0..num_classes)
-        .map(|c| CpResult { class: sort_index[num_classes - c], rating: 1.0f32 - sort_key[num_classes - c] as f32 / (3.0f32 * num_features as f32) })
+        .map(|c| CpResult {
+            class: sort_index[num_classes - c],
+            rating: 1.0f32 - sort_key[num_classes - c] as f32 / (3.0f32 * num_features as f32),
+        })
         .collect()
 }
 
@@ -289,7 +314,9 @@ fn insert_evidence_portable(pe: &mut [u8; 24], evidence: u8, len: usize) {
 }
 
 #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
-const LANE_IDX: [u8; 24] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23];
+const LANE_IDX: [u8; 24] = [
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23,
+];
 
 #[cfg(target_arch = "aarch64")]
 #[inline(always)]
@@ -300,7 +327,8 @@ unsafe fn insert_evidence_neon(pe: &mut [u8; 24], evidence: u8, len: usize) {
         let hi = vld1_u8(pe.as_ptr().add(16));
         let e = vdupq_n_u8(evidence);
         // p = #(pe[k] >= evidence): mask bytes 0xff -> 1
-        let c = vaddvq_u8(vshrq_n_u8::<7>(vcgeq_u8(lo, e))) as usize + vaddv_u8(vshr_n_u8::<7>(vcge_u8(hi, vget_low_u8(e)))) as usize;
+        let c = vaddvq_u8(vshrq_n_u8::<7>(vcgeq_u8(lo, e))) as usize
+            + vaddv_u8(vshr_n_u8::<7>(vcge_u8(hi, vget_low_u8(e)))) as usize;
         if c >= len {
             return;
         }
@@ -308,11 +336,22 @@ unsafe fn insert_evidence_neon(pe: &mut [u8; 24], evidence: u8, len: usize) {
         let sh_lo = vextq_u8::<15>(vdupq_n_u8(0), lo);
         let sh_hi = vext_u8::<7>(vget_high_u8(lo), hi);
         let (p, l) = (vdupq_n_u8(c as u8), vdupq_n_u8(len as u8));
-        let (ilo, ihi) = (vld1q_u8(LANE_IDX.as_ptr()), vld1_u8(LANE_IDX.as_ptr().add(16)));
+        let (ilo, ihi) = (
+            vld1q_u8(LANE_IDX.as_ptr()),
+            vld1_u8(LANE_IDX.as_ptr().add(16)),
+        );
         // k < p: pe[k]; k == p: evidence; k < len: sh[k]; otherwise pe[k]
-        let olo = vbslq_u8(vcltq_u8(ilo, p), lo, vbslq_u8(vceqq_u8(ilo, p), e, vbslq_u8(vcltq_u8(ilo, l), sh_lo, lo)));
+        let olo = vbslq_u8(
+            vcltq_u8(ilo, p),
+            lo,
+            vbslq_u8(vceqq_u8(ilo, p), e, vbslq_u8(vcltq_u8(ilo, l), sh_lo, lo)),
+        );
         let (p8, l8, e8) = (vget_low_u8(p), vget_low_u8(l), vget_low_u8(e));
-        let ohi = vbsl_u8(vclt_u8(ihi, p8), hi, vbsl_u8(vceq_u8(ihi, p8), e8, vbsl_u8(vclt_u8(ihi, l8), sh_hi, hi)));
+        let ohi = vbsl_u8(
+            vclt_u8(ihi, p8),
+            hi,
+            vbsl_u8(vceq_u8(ihi, p8), e8, vbsl_u8(vclt_u8(ihi, l8), sh_hi, hi)),
+        );
         vst1q_u8(pe.as_mut_ptr(), olo);
         vst1_u8(pe.as_mut_ptr().add(16), ohi);
     }
@@ -329,7 +368,8 @@ unsafe fn insert_evidence_sse2(pe: &mut [u8; 24], evidence: u8, len: usize) {
         // a >= e (unsigned) <=> max(a, e) == a; the top 8 bytes of hi are 0 (evidence > 0: not counted)
         let ge_lo = _mm_cmpeq_epi8(_mm_max_epu8(lo, e), lo);
         let ge_hi = _mm_cmpeq_epi8(_mm_max_epu8(hi, e), hi);
-        let c = (_mm_movemask_epi8(ge_lo) as u32).count_ones() as usize + (_mm_movemask_epi8(ge_hi) as u32 & 0xff).count_ones() as usize;
+        let c = (_mm_movemask_epi8(ge_lo) as u32).count_ones() as usize
+            + (_mm_movemask_epi8(ge_hi) as u32 & 0xff).count_ones() as usize;
         if c >= len {
             return;
         }
@@ -339,10 +379,21 @@ unsafe fn insert_evidence_sse2(pe: &mut [u8; 24], evidence: u8, len: usize) {
         let (p, l) = (_mm_set1_epi8(c as i8), _mm_set1_epi8(len as i8));
         let ilo = _mm_loadu_si128(LANE_IDX.as_ptr() as *const __m128i);
         let ihi = _mm_loadl_epi64(LANE_IDX.as_ptr().add(16) as *const __m128i);
-        let sel = |m: __m128i, a: __m128i, b: __m128i| _mm_or_si128(_mm_and_si128(m, a), _mm_andnot_si128(m, b));
-        let pick = |i: __m128i, v: __m128i, sh: __m128i| sel(_mm_cmplt_epi8(i, p), v, sel(_mm_cmpeq_epi8(i, p), e, sel(_mm_cmplt_epi8(i, l), sh, v)));
+        let sel = |m: __m128i, a: __m128i, b: __m128i| {
+            _mm_or_si128(_mm_and_si128(m, a), _mm_andnot_si128(m, b))
+        };
+        let pick = |i: __m128i, v: __m128i, sh: __m128i| {
+            sel(
+                _mm_cmplt_epi8(i, p),
+                v,
+                sel(_mm_cmpeq_epi8(i, p), e, sel(_mm_cmplt_epi8(i, l), sh, v)),
+            )
+        };
         _mm_storeu_si128(pe.as_mut_ptr() as *mut __m128i, pick(ilo, lo, sh_lo));
-        _mm_storel_epi64(pe.as_mut_ptr().add(16) as *mut __m128i, pick(ihi, hi, sh_hi));
+        _mm_storel_epi64(
+            pe.as_mut_ptr().add(16) as *mut __m128i,
+            pick(ihi, hi, sh_hi),
+        );
     }
 }
 
@@ -362,7 +413,9 @@ fn update_tables_for_feature(se: &[u8; 512], c: &IntClass, f: &IntFeature, s: &m
                 let bit = word.trailing_zeros() as usize;
                 word &= word - 1;
                 let proto = &ps.protos[proto_num + bit];
-                let mut a3: i32 = ((proto.a as i32 * (f.x as i32 - 128)) * 2) - (proto.b as i32 * (f.y as i32 - 128)) + (proto.c as i32 * 512);
+                let mut a3: i32 = ((proto.a as i32 * (f.x as i32 - 128)) * 2)
+                    - (proto.b as i32 * (f.y as i32 - 128))
+                    + (proto.c as i32 * 512);
                 let mut m3: i32 = ((f.theta.wrapping_sub(proto.angle) as i8) as i32 * 128) * 2;
                 if a3 < 0 {
                     a3 = !a3;
@@ -410,7 +463,15 @@ fn update_tables_for_feature(se: &[u8; 512], c: &IntClass, f: &IntFeature, s: &m
 fn integer_match(se: &[u8; 512], c: &IntClass, features: &[IntFeature]) -> UnicharRating {
     let nc = c.num_configs as usize;
     let np = c.num_protos as usize;
-    let mut s = Scratch { feature_evidence: [0; MAX_NUM_CONFIGS], sum_feature_evidence: [0; MAX_NUM_CONFIGS], proto_evidence: vec![[0u8; 24]; np.max(c.proto_sets.len() * PROTOS_PER_PROTO_SET).min(MAX_NUM_PROTOS)] };
+    let mut s = Scratch {
+        feature_evidence: [0; MAX_NUM_CONFIGS],
+        sum_feature_evidence: [0; MAX_NUM_CONFIGS],
+        proto_evidence: vec![
+            [0u8; 24];
+            np.max(c.proto_sets.len() * PROTOS_PER_PROTO_SET)
+                .min(MAX_NUM_PROTOS)
+        ],
+    };
     let mut misses: u16 = 0;
     for f in features {
         if update_tables_for_feature(se, c, f, &mut s) == 0 {
@@ -425,7 +486,10 @@ fn integer_match(se: &[u8; 512], c: &IntClass, features: &[IntFeature]) -> Unich
                 break;
             }
             let len = (c.proto_lengths[actual] as usize).min(24);
-            let temp: i32 = s.proto_evidence[actual][..len].iter().map(|&v| v as i32).sum();
+            let temp: i32 = s.proto_evidence[actual][..len]
+                .iter()
+                .map(|&v| v as i32)
+                .sum();
             let mut cw = proto.configs0;
             let mut k = 0usize;
             while cw != 0 {
@@ -441,7 +505,8 @@ fn integer_match(se: &[u8; 512], c: &IntClass, features: &[IntFeature]) -> Unich
     // NormalizeSums
     let nf = features.len() as i32;
     for i in 0..nc.min(MAX_NUM_CONFIGS) {
-        s.sum_feature_evidence[i] = (s.sum_feature_evidence[i] << 8) / (nf + c.config_lengths[i] as i32);
+        s.sum_feature_evidence[i] =
+            (s.sum_feature_evidence[i] << 8) / (nf + c.config_lengths[i] as i32);
     }
     // FindBestMatch
     let mut best = 0;
@@ -455,16 +520,31 @@ fn integer_match(se: &[u8; 512], c: &IntClass, features: &[IntFeature]) -> Unich
         }
         fonts.push((ci as i32, r as u16));
     }
-    UnicharRating { unichar_id: 0, rating: best as f32 / 65536.0f32, config, feature_misses: misses, fonts }
+    UnicharRating {
+        unichar_id: 0,
+        rating: best as f32 / 65536.0f32,
+        config,
+        feature_misses: misses,
+        fonts,
+    }
 }
 
 /// `IntegerMatcher::ApplyCNCorrection`
-fn apply_cn_correction(rating: f32, blob_length: i32, normalization_factor: i32, matcher_multiplier: i32) -> f32 {
+fn apply_cn_correction(
+    rating: f32,
+    blob_length: i32,
+    normalization_factor: i32,
+    matcher_multiplier: i32,
+) -> f32 {
     let divisor = blob_length + matcher_multiplier;
     if divisor == 0 {
         1.0
     } else {
-        fma32(rating, blob_length as f32, (matcher_multiplier * normalization_factor) as f32 / 256.0f32) / divisor as f32
+        fma32(
+            rating,
+            blob_length as f32,
+            (matcher_multiplier * normalization_factor) as f32 / 256.0f32,
+        ) / divisor as f32
     }
 }
 
@@ -512,7 +592,13 @@ fn compute_norm_match(m: &OsdModel, mut class_id: usize, feat: &[f32; 4]) -> f32
 /// `ComputeIntCharNormArray`
 fn compute_int_char_norm_array(m: &OsdModel, feat: &[f32; 4]) -> Vec<u8> {
     (0..m.us.len())
-        .map(|i| if i < m.templates.num_classes { ((256.0f32 * compute_norm_match(m, i, feat)) as i32).clamp(0, 255) as u8 } else { 255 })
+        .map(|i| {
+            if i < m.templates.num_classes {
+                ((256.0f32 * compute_norm_match(m, i, feat)) as i32).clamp(0, 255) as u8
+            } else {
+                255
+            }
+        })
         .collect()
 }
 
@@ -525,13 +611,25 @@ struct AdaptResults {
 }
 
 impl AdaptResults {
-    fn new() -> Self { AdaptResults { blob_length: i32::MAX, has_nonfragment: false, best_rating: 0.0, matches: Vec::new() } }
+    fn new() -> Self {
+        AdaptResults {
+            blob_length: i32::MAX,
+            has_nonfragment: false,
+            best_rating: 0.0,
+            matches: Vec::new(),
+        }
+    }
 }
 
 /// `Classify::AddNewResult`
 fn add_new_result(m: &OsdModel, r: &UnicharRating, res: &mut AdaptResults) {
-    let old = res.matches.iter().position(|x| x.unichar_id == r.unichar_id);
-    if (r.rating as f64 + MATCHER_BAD_MATCH_PAD) < res.best_rating as f64 || old.is_some_and(|o| r.rating <= res.matches[o].rating) {
+    let old = res
+        .matches
+        .iter()
+        .position(|x| x.unichar_id == r.unichar_id);
+    if (r.rating as f64 + MATCHER_BAD_MATCH_PAD) < res.best_rating as f64
+        || old.is_some_and(|o| r.rating <= res.matches[o].rating)
+    {
         return;
     }
     let frag = m.fragment[r.unichar_id as usize];
@@ -550,7 +648,9 @@ fn add_new_result(m: &OsdModel, r: &UnicharRating, res: &mut AdaptResults) {
 fn sort_descending_rating(v: &mut [UnicharRating]) {
     v.sort_by(|a, b| {
         if a.rating != b.rating {
-            b.rating.partial_cmp(&a.rating).unwrap_or(std::cmp::Ordering::Equal)
+            b.rating
+                .partial_cmp(&a.rating)
+                .unwrap_or(std::cmp::Ordering::Equal)
         } else {
             a.unichar_id.cmp(&b.unichar_id)
         }
@@ -558,7 +658,11 @@ fn sort_descending_rating(v: &mut [UnicharRating]) {
 }
 
 /// `Classify::CharNormTrainingSample(false, -1, sample, results)`
-pub fn char_norm_training_sample(m: &OsdModel, features: &[IntFeature], fx: &FxInfo) -> Vec<UnicharRating> {
+pub fn char_norm_training_sample(
+    m: &OsdModel,
+    features: &[IntFeature],
+    fx: &FxInfo,
+) -> Vec<UnicharRating> {
     // TrainingSample::CopyFromFeatures cn_feature_
     let feat = [
         MF_SCALE_FACTOR * (fx.ymean - K_BLN_BASELINE_OFFSET) as f32,
@@ -580,10 +684,19 @@ pub fn char_norm_training_sample(m: &OsdModel, features: &[IntFeature], fx: &FxI
         ir.unichar_id = class_id;
         // ExpandShapesAndApplyCorrections: configuration -> font id
         for f in &mut ir.fonts {
-            f.0 = if c.font_set_id < 0 { K_BLANK_FONTINFO_ID } else { m.font_sets[c.font_set_id as usize][f.0 as usize] };
+            f.0 = if c.font_set_id < 0 {
+                K_BLANK_FONTINFO_ID
+            } else {
+                m.font_sets[c.font_set_id as usize][f.0 as usize]
+            };
         }
         // ComputeCorrectedRating (classify_misfit_junk_penalty = 0)
-        let cn_corrected = apply_cn_correction((1.0 - ir.rating as f64) as f32, res.blob_length, char_norm[class_id as usize] as i32, CLASSIFY_INTEGER_MATCHER_MULTIPLIER) as f64;
+        let cn_corrected = apply_cn_correction(
+            (1.0 - ir.rating as f64) as f32,
+            res.blob_length,
+            char_norm[class_id as usize] as i32,
+            CLASSIFY_INTEGER_MATCHER_MULTIPLIER,
+        ) as f64;
         let miss_penalty = TESSEDIT_CLASS_MISS_SCALE * ir.feature_misses as f64;
         let mut result = 1.0 - (cn_corrected + miss_penalty + 0.0);
         if result < 0.0 {
@@ -622,7 +735,13 @@ pub fn adaptive_classifier(m: &OsdModel, blob: &TBlob) -> Vec<BlobChoice> {
             let mut rating = (res.blob_length as f64 / MATCHER_AVG_NOISE_SIZE) as f32;
             rating *= rating;
             rating /= 1.0 + rating;
-            let r = UnicharRating { unichar_id: UNICHAR_SPACE, rating: 1.0 - rating, config: 0, feature_misses: 0, fonts: Vec::new() };
+            let r = UnicharRating {
+                unichar_id: UNICHAR_SPACE,
+                rating: 1.0 - rating,
+                config: 0,
+                feature_misses: 0,
+                fonts: Vec::new(),
+            };
             add_new_result(m, &r, &mut res);
         }
     }
@@ -679,7 +798,13 @@ pub fn adaptive_classifier(m: &OsdModel, blob: &TBlob) -> Vec<BlobChoice> {
                 font = fid;
             }
         }
-        choices.push(BlobChoice { unichar_id: r.unichar_id, rating, certainty, script_id: m.script_of[r.unichar_id as usize], fontinfo_id: font });
+        choices.push(BlobChoice {
+            unichar_id: r.unichar_id,
+            rating,
+            certainty,
+            script_id: m.script_of[r.unichar_id as usize],
+            fontinfo_id: font,
+        });
         contains_nonfrag |= !frag;
         if choices.len() >= MAX_MATCHES {
             break;
@@ -696,7 +821,13 @@ pub fn adaptive_classifier(m: &OsdModel, blob: &TBlob) -> Vec<BlobChoice> {
             rating = (w.rating as f64 + SPECKLE_RATING_PENALTY) as f32;
             certainty = (-(rating as f64) * CERTAINTY_SCALE / (RATING_SCALE * bl as f64)) as f32;
         }
-        choices.push(BlobChoice { unichar_id: UNICHAR_SPACE, rating, certainty, script_id: -1, fontinfo_id: -1 });
+        choices.push(BlobChoice {
+            unichar_id: UNICHAR_SPACE,
+            rating,
+            certainty,
+            script_id: -1,
+            fontinfo_id: -1,
+        });
     }
     choices
 }
@@ -704,7 +835,7 @@ pub fn adaptive_classifier(m: &OsdModel, blob: &TBlob) -> Vec<BlobChoice> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::osd::model::{cp_rows_of, CP_WORDS};
+    use crate::osd::model::{CP_WORDS, cp_rows_of};
 
     /// Plain version of Tesseract `ComputeScores` (reference)
     fn compute_scores_ref(pruners: &[Vec<u32>], features: &[IntFeature], class_count: &mut [i32]) {
@@ -739,7 +870,11 @@ mod tests {
                 for _ in 0..(rnd() % 60) {
                     let r = rnd();
                     // small value set: ties are frequent
-                    let ev = if r & 1 == 0 { (r >> 8) as u8 % 6 } else { (r >> 8) as u8 };
+                    let ev = if r & 1 == 0 {
+                        (r >> 8) as u8 % 6
+                    } else {
+                        (r >> 8) as u8
+                    };
                     let mut c = b;
                     if ev > 0 {
                         insert_evidence_portable(&mut c, ev, len);
@@ -769,14 +904,40 @@ mod tests {
             s ^= s << 17;
             s
         };
-        for &(np, nf, full) in &[(1usize, 0usize, false), (1, 1, true), (3, 84, false), (3, 85, true), (5, 86, true), (7, 400, true), (2, 1000, false)] {
+        for &(np, nf, full) in &[
+            (1usize, 0usize, false),
+            (1, 1, true),
+            (3, 84, false),
+            (3, 85, true),
+            (5, 86, true),
+            (7, 400, true),
+            (2, 1000, false),
+        ] {
             // full: all 2-bit values are 3 (the overflow limit of the byte lanes)
-            let pruners: Vec<Vec<u32>> = (0..np).map(|_| (0..CP_WORDS).map(|_| if full { u32::MAX } else { rnd() as u32 }).collect()).collect();
+            let pruners: Vec<Vec<u32>> = (0..np)
+                .map(|_| {
+                    (0..CP_WORDS)
+                        .map(|_| if full { u32::MAX } else { rnd() as u32 })
+                        .collect()
+                })
+                .collect();
             // bucket repetition: many features in the same bucket (overflow attempt) + random
             let features: Vec<IntFeature> = (0..nf)
                 .map(|i| {
                     let r = rnd();
-                    if i % 3 == 0 { IntFeature { x: 255, y: 0, theta: 128 } } else { IntFeature { x: r as u8, y: (r >> 8) as u8, theta: (r >> 16) as u8 } }
+                    if i % 3 == 0 {
+                        IntFeature {
+                            x: 255,
+                            y: 0,
+                            theta: 128,
+                        }
+                    } else {
+                        IntFeature {
+                            x: r as u8,
+                            y: (r >> 8) as u8,
+                            theta: (r >> 16) as u8,
+                        }
+                    }
                 })
                 .collect();
             let mut a = vec![0i32; np * 32];

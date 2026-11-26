@@ -7,7 +7,10 @@ fn unhex(s: &str) -> String {
     if s == "-" {
         return String::new();
     }
-    let b: Vec<u8> = (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap()).collect();
+    let b: Vec<u8> = (0..s.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap())
+        .collect();
     String::from_utf8_lossy(&b).into_owned()
 }
 
@@ -27,10 +30,22 @@ fn main() {
             let p: Vec<&str> = lines[i + 1].split_whitespace().collect();
             let npts: usize = p[1].parse().unwrap();
             let (poly, bb) = if npts > 0 {
-                let pts: Vec<ICoord> = (0..npts).map(|k| ICoord::new(p[2 + 2 * k].parse().unwrap(), p[3 + 2 * k].parse().unwrap())).collect();
+                let pts: Vec<ICoord> = (0..npts)
+                    .map(|k| {
+                        ICoord::new(p[2 + 2 * k].parse().unwrap(), p[3 + 2 * k].parse().unwrap())
+                    })
+                    .collect();
                 (Some(pts), TBox::NULL)
             } else {
-                (None, TBox::new(p[3].parse().unwrap(), p[4].parse().unwrap(), p[5].parse().unwrap(), p[6].parse().unwrap()))
+                (
+                    None,
+                    TBox::new(
+                        p[3].parse().unwrap(),
+                        p[4].parse().unwrap(),
+                        p[5].parse().unwrap(),
+                        p[6].parse().unwrap(),
+                    ),
+                )
             };
             let mut rows = Vec::new();
             let mut want = Vec::new();
@@ -39,8 +54,17 @@ fn main() {
                 let n = |j: usize| t[j].parse::<i32>().unwrap();
                 let f = |j: usize| t[j].parse::<f32>().unwrap();
                 let nb: usize = t[19].parse().unwrap();
-                let blobs = (0..nb).map(|q| TBox::new(n(20 + 4 * q), n(21 + 4 * q), n(22 + 4 * q), n(23 + 4 * q))).collect();
-                rows.push(MarginRow { bbox: TBox::new(n(1), n(2), n(3), n(4)), base_at_left: f(6), base_at_right: f(7), xheight: f(9), space: n(11), first_word_blobs: blobs });
+                let blobs = (0..nb)
+                    .map(|q| TBox::new(n(20 + 4 * q), n(21 + 4 * q), n(22 + 4 * q), n(23 + 4 * q)))
+                    .collect();
+                rows.push(MarginRow {
+                    bbox: TBox::new(n(1), n(2), n(3), n(4)),
+                    base_at_left: f(6),
+                    base_at_right: f(7),
+                    xheight: f(9),
+                    space: n(11),
+                    first_word_blobs: blobs,
+                });
                 want.push((n(13), n(15), n(17) != 0));
             }
             let got = compute_row_margins(bb, poly.as_deref(), &rows);
@@ -71,9 +95,20 @@ fn main() {
                     None
                 } else {
                     let n = |j: usize| t[j].parse::<i32>().unwrap();
-                    Some(ParagraphModel { justification: n(8), margin: n(9), first_indent: n(10), body_indent: n(11), tolerance: n(12) })
+                    Some(ParagraphModel {
+                        justification: n(8),
+                        margin: n(9),
+                        first_indent: n(10),
+                        body_indent: n(11),
+                        tolerance: n(12),
+                    })
                 };
-                want_paras.push(ParagraphOut { model, is_list_item: t[2] == "1", is_very_first_or_continuation: t[4] == "1", has_drop_cap: t[6] == "1" });
+                want_paras.push(ParagraphOut {
+                    model,
+                    is_list_item: t[2] == "1",
+                    is_very_first_or_continuation: t[4] == "1",
+                    has_drop_cap: t[6] == "1",
+                });
                 i += 1;
             }
             let mut rows = Vec::new();
@@ -81,7 +116,14 @@ fn main() {
             for _ in 0..nrows {
                 let t: Vec<&str> = lines[i].split_whitespace().collect();
                 let nw: usize = t[14].parse().unwrap();
-                let mut r = ParaRow { lmargin: t[2].parse().unwrap(), rmargin: t[4].parse().unwrap(), space: t[6].parse().unwrap(), xheight: t[8].parse().unwrap(), has_drop_cap: t[10] == "1", words: vec![] };
+                let mut r = ParaRow {
+                    lmargin: t[2].parse().unwrap(),
+                    rmargin: t[4].parse().unwrap(),
+                    space: t[6].parse().unwrap(),
+                    xheight: t[8].parse().unwrap(),
+                    has_drop_cap: t[10] == "1",
+                    words: vec![],
+                };
                 want_rows.push(t[12].parse::<i64>().unwrap());
                 i += 1;
                 for _ in 0..nw {
@@ -92,15 +134,31 @@ fn main() {
                         .map(|k| {
                             let c = w[11 + k];
                             if c == "X" {
-                                return ParaChar { illegal: true, ..Default::default() };
+                                return ParaChar {
+                                    illegal: true,
+                                    ..Default::default()
+                                };
                             }
                             let (fu, rest) = c.split_once(':').unwrap();
                             let (fl, dir) = rest.split_once(':').unwrap();
                             let fb = fl.as_bytes();
-                            ParaChar { first_uni: i32::from_str_radix(fu, 16).unwrap(), is_alpha: fb[0] == b'1', is_digit: fb[1] == b'1', is_punct: fb[2] == b'1', is_upper: fb[3] == b'1', direction: dir.parse().unwrap(), illegal: false }
+                            ParaChar {
+                                first_uni: i32::from_str_radix(fu, 16).unwrap(),
+                                is_alpha: fb[0] == b'1',
+                                is_digit: fb[1] == b'1',
+                                is_punct: fb[2] == b'1',
+                                is_upper: fb[3] == b'1',
+                                direction: dir.parse().unwrap(),
+                                illegal: false,
+                            }
                         })
                         .collect();
-                    r.words.push(ParaWord { bbox: TBox::new(n(1), n(2), n(3), n(4)), text: unhex(w[8]), chars, rep_char: w[6] == "1" });
+                    r.words.push(ParaWord {
+                        bbox: TBox::new(n(1), n(2), n(3), n(4)),
+                        text: unhex(w[8]),
+                        chars,
+                        rep_char: w[6] == "1",
+                    });
                     i += 1;
                 }
                 rows.push(r);
@@ -111,7 +169,10 @@ fn main() {
             if gr == want_rows && got_paras == want_paras {
                 same += 1;
             } else {
-                println!("DIFF block {}: tess row {:?} rust {:?}", nblocks, want_rows, gr);
+                println!(
+                    "DIFF block {}: tess row {:?} rust {:?}",
+                    nblocks, want_rows, gr
+                );
                 if got_paras != want_paras {
                     println!("  tess {:?}\n  rust {:?}", want_paras, got_paras);
                 }

@@ -6,7 +6,7 @@
 //! GIF -> [`Image`] (Leptonica `gifToPix`, giflib `DGifSlurp`): only the first (and sole) frame; if there are
 //! multiple frames, error like Leptonica. Image size is taken from the frame descriptor (screen size and frame
 //! position are treated as absent); depth is chosen from the palette size (<=2: 1, <=4: 2, <=16: 4, else 8 bpp), palette kept.
-use super::{err, Image, ImageFormat};
+use super::{Image, ImageFormat, err};
 use crate::error::Result;
 
 pub(super) fn decode(bytes: &[u8]) -> Result<Image> {
@@ -24,7 +24,10 @@ pub(super) fn decode(bytes: &[u8]) -> Result<Image> {
         if first.is_none() {
             let (w, h, local) = (f.width as usize, f.height as usize, f.palette.clone());
             // Leptonica pixCreate limits before the buffer is allocated (d from the palette; see the choice below)
-            let ncolors = local.as_ref().or(global.as_ref()).map_or(256, |p| p.len() / 3);
+            let ncolors = local
+                .as_ref()
+                .or(global.as_ref())
+                .map_or(256, |p| p.len() / 3);
             if w > 0 && h > 0 {
                 super::check_pix_create("gif", w, h, depth_for(ncolors))?;
             }
@@ -36,11 +39,15 @@ pub(super) fn decode(bytes: &[u8]) -> Result<Image> {
     if count > 1 {
         return err("gif", format!("{count} frames; animation not supported"));
     }
-    let Some((w, h, raster, local)) = first else { return err("gif", "no image") };
+    let Some((w, h, raster, local)) = first else {
+        return err("gif", "no image");
+    };
     if w == 0 || h == 0 {
         return err("gif", "invalid size");
     }
-    let Some(pal) = local.or(global) else { return err("gif", "no palette") };
+    let Some(pal) = local.or(global) else {
+        return err("gif", "no palette");
+    };
     let ncolors = pal.len() / 3;
     if ncolors == 0 || ncolors > 256 {
         return err("gif", "invalid palette");
@@ -48,9 +55,22 @@ pub(super) fn decode(bytes: &[u8]) -> Result<Image> {
     let d = depth_for(ncolors) as u8;
     let mut img = Image::new(w, h, d);
     img.format = ImageFormat::Gif;
-    img.cmap = Some(pal.chunks_exact(3).map(|c| [c[0], c[1], c[2], 255]).collect());
+    img.cmap = Some(
+        pal.chunks_exact(3)
+            .map(|c| [c[0], c[1], c[2], 255])
+            .collect(),
+    );
     for (y, src) in raster.chunks(w).enumerate().take(h) {
-        let vals: Vec<u32> = src.iter().map(|&v| if d == 1 { (v != 0) as u32 } else { v as u32 & ((1u32 << d) - 1) }).collect();
+        let vals: Vec<u32> = src
+            .iter()
+            .map(|&v| {
+                if d == 1 {
+                    (v != 0) as u32
+                } else {
+                    v as u32 & ((1u32 << d) - 1)
+                }
+            })
+            .collect();
         if vals.len() == w {
             img.set_row_values(y, &vals);
         } else {

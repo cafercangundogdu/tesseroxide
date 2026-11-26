@@ -20,13 +20,13 @@
 #![allow(unused_assignments)]
 #![allow(clippy::too_many_arguments)]
 
-use crate::act::ContractFma;
 use super::blobbox::{Heap, PitchType};
 use super::elist::EIt;
 use super::geom::{ICoord, Stats};
-use super::makerow::{mark_repeated_chars, TEXTORD_MIN_XHEIGHT};
+use super::makerow::{TEXTORD_MIN_XHEIGHT, mark_repeated_chars};
 use super::ocr::{W_DONT_CHOP, W_REP_CHAR};
 use super::wordseg::make_real_word;
+use crate::act::ContractFma;
 
 // tovars.cpp / topitch.cpp / pitsync1.cpp defaults
 const TEXTORD_DOTMATRIX_GAP: i32 = 3;
@@ -68,7 +68,10 @@ pub fn compute_fixed_pitch(h: &mut Heap, tbs: &[u32], _gradient: f32) {
             with_rows.push(tb);
         }
     }
-    let rows: Vec<u32> = with_rows.iter().flat_map(|&tb| h.rowl.ids(h.to_blocks[tb as usize].rows)).collect();
+    let rows: Vec<u32> = with_rows
+        .iter()
+        .flat_map(|&tb| h.rowl.ids(h.to_blocks[tb as usize].rows))
+        .collect();
     let hr: &Heap = h;
     let projs = super::par::map(&rows, 8, |&r| hr.vertical_projection_of(r));
     for (&r, p) in rows.iter().zip(projs) {
@@ -92,12 +95,20 @@ pub fn compute_fixed_pitch(h: &mut Heap, tbs: &[u32], _gradient: f32) {
     for &tb in tbs {
         let blk = h.to_blocks[tb as usize].block;
         if h.ocr.blocks[blk as usize].is_text() {
-            todo.extend(h.rowl.ids(h.to_blocks[tb as usize].rows).into_iter().filter(|&r| h.rows[r as usize].fixed_pitch > 0.0));
+            todo.extend(
+                h.rowl
+                    .ids(h.to_blocks[tb as usize].rows)
+                    .into_iter()
+                    .filter(|&r| h.rows[r as usize].fixed_pitch > 0.0),
+            );
         }
     }
     let hr: &Heap = h;
     let tuned_all = super::par::map(&todo, 1, |&row| tune_fixed_pitch_row(hr, row));
-    let mut tuned = todo.into_iter().zip(tuned_all).collect::<std::collections::HashMap<u32, TunedRow>>();
+    let mut tuned = todo
+        .into_iter()
+        .zip(tuned_all)
+        .collect::<std::collections::HashMap<u32, TunedRow>>();
     for (i, &tb) in tbs.iter().enumerate() {
         try_rows_fixed(h, tb, i as i32 + 1, &mut tuned);
     }
@@ -138,7 +149,9 @@ fn fix_row_pitch(h: &mut Heap, bad_row: u32, tbs: &[u32], block_target: i32) {
                 let similar = (ballcaps
                     && ((r.xheight + r.ascrise) as f64) < ((bxh + basc) as f64) * (1.0 + sim)
                     && ((r.xheight + r.ascrise) as f64) > ((bxh + basc) as f64) * (1.0 - sim))
-                    || (!ballcaps && (r.xheight as f64) < bxh as f64 * (1.0 + sim) && (r.xheight as f64) > bxh as f64 * (1.0 - sim));
+                    || (!ballcaps
+                        && (r.xheight as f64) < bxh as f64 * (1.0 + sim)
+                        && (r.xheight as f64) > bxh as f64 * (1.0 - sim));
                 let d = r.pitch_decision;
                 if similar {
                     if block_index == block_target {
@@ -223,7 +236,15 @@ fn fix_row_pitch(h: &mut Heap, bad_row: u32, tbs: &[u32], block_target: i32) {
             let mut cells = Vec::new();
             let mut sp_sd = 0f32;
             let mut mid_cuts = 0i16;
-            tune_row_pitch(h, bad_row, space, &mut pitch, &mut sp_sd, &mut mid_cuts, &mut cells);
+            tune_row_pitch(
+                h,
+                bad_row,
+                space,
+                &mut pitch,
+                &mut sp_sd,
+                &mut mid_cuts,
+                &mut cells,
+            );
             let r = &mut h.rows[bad_row as usize];
             r.fixed_pitch = pitch;
             r.char_cells = cells;
@@ -259,7 +280,9 @@ fn block_pitch_setup(h: &mut Heap, tb: u32) -> bool {
 fn compute_rows_pitch_projected(h: &mut Heap, tb: u32, block_index: i32) {
     for row in h.rowl.ids(h.to_blocks[tb as usize].rows) {
         let maxwidth = (h.rows[row as usize].xheight as f64 * TEXTORD_WORDS_MAXSPACE).ceil() as i32;
-        if row_pitch_stats(h, row, maxwidth) && find_row_pitch(h, row, maxwidth, TEXTORD_DOTMATRIX_GAP + 1, tb, block_index) {
+        if row_pitch_stats(h, row, maxwidth)
+            && find_row_pitch(h, row, maxwidth, TEXTORD_DOTMATRIX_GAP + 1, tb, block_index)
+        {
             let r = &mut h.rows[row as usize];
             if r.fixed_pitch == 0.0 {
                 r.space_size = r.pr_space;
@@ -296,7 +319,9 @@ fn compute_rows_pitch(h: &mut Heap, tb: u32, block_index: i32) {
     for row in h.rowl.ids(h.to_blocks[tb as usize].rows) {
         h.compute_vertical_projection(row);
         let maxwidth = (h.rows[row as usize].xheight as f64 * TEXTORD_WORDS_MAXSPACE).ceil() as i32;
-        if row_pitch_stats(h, row, maxwidth) && find_row_pitch(h, row, maxwidth, TEXTORD_DOTMATRIX_GAP + 1, tb, block_index) {
+        if row_pitch_stats(h, row, maxwidth)
+            && find_row_pitch(h, row, maxwidth, TEXTORD_DOTMATRIX_GAP + 1, tb, block_index)
+        {
             let r = &mut h.rows[row as usize];
             if r.fixed_pitch == 0.0 {
                 r.space_size = r.pr_space;
@@ -312,11 +337,18 @@ fn compute_rows_pitch(h: &mut Heap, tb: u32, block_index: i32) {
 
 /// `try_rows_fixed`
 /// `tuned`: the lines' pitch tunings computed in advance (see [`compute_fixed_pitch`]); missing ones are computed here.
-fn try_rows_fixed(h: &mut Heap, tb: u32, block_index: i32, tuned: &mut std::collections::HashMap<u32, TunedRow>) {
+fn try_rows_fixed(
+    h: &mut Heap,
+    tb: u32,
+    block_index: i32,
+    tuned: &mut std::collections::HashMap<u32, TunedRow>,
+) {
     let blk = h.to_blocks[tb as usize].block;
     let rows: Vec<u32> = h.rowl.ids(h.to_blocks[tb as usize].rows);
     for row in rows {
-        if h.rows[row as usize].fixed_pitch > 0.0 && fixed_pitch_row(h, row, blk, block_index, tuned.remove(&row)) {
+        if h.rows[row as usize].fixed_pitch > 0.0
+            && fixed_pitch_row(h, row, blk, block_index, tuned.remove(&row))
+        {
             let r = &mut h.rows[row as usize];
             if r.fixed_pitch == 0.0 {
                 r.space_size = r.pr_space;
@@ -379,10 +411,18 @@ fn row_pitch_stats(h: &mut Heap, row: u32, maxwidth: i32) -> bool {
     let lower = (xh as f64 * WORDS_INITIAL_LOWER) as f32;
     let upper = (xh as f64 * WORDS_INITIAL_UPPER) as f32;
     gap_stats.smooth(smooth_factor);
-    let mut cluster_stats: Vec<Stats> = (0..=BLOCK_STATS_CLUSTERS).map(|_| Stats::new(0, 1)).collect();
+    let mut cluster_stats: Vec<Stats> = (0..=BLOCK_STATS_CLUSTERS)
+        .map(|_| Stats::new(0, 1))
+        .collect();
     loop {
         let prev_count = cluster_count;
-        cluster_count = gap_stats.cluster(lower, upper, TEXTORD_SPACESIZE_RATIOPROP as f32, BLOCK_STATS_CLUSTERS as i32, &mut cluster_stats);
+        cluster_count = gap_stats.cluster(
+            lower,
+            upper,
+            TEXTORD_SPACESIZE_RATIOPROP as f32,
+            BLOCK_STATS_CLUSTERS as i32,
+            &mut cluster_stats,
+        );
         if !(cluster_count > prev_count && cluster_count < BLOCK_STATS_CLUSTERS as i32) {
             break;
         }
@@ -391,7 +431,9 @@ fn row_pitch_stats(h: &mut Heap, row: u32, maxwidth: i32) -> bool {
         return false;
     }
     let cc = cluster_count as usize;
-    let mut gaps: Vec<f32> = (0..cc).map(|i| cluster_stats[i + 1].ile(0.5) as f32).collect();
+    let mut gaps: Vec<f32> = (0..cc)
+        .map(|i| cluster_stats[i + 1].ile(0.5) as f32)
+        .collect();
     gaps.sort_by(|a, b| a.partial_cmp(b).unwrap());
     let r = &mut h.rows[row as usize];
     let lower = (xh as f64 * WORDS_DEFAULT_PROP_NONSPACE) as f32;
@@ -435,7 +477,14 @@ fn row_pitch_stats(h: &mut Heap, row: u32, maxwidth: i32) -> bool {
 }
 
 /// `find_row_pitch`
-fn find_row_pitch(h: &mut Heap, row: u32, maxwidth: i32, dm_gap: i32, tb: u32, _block_index: i32) -> bool {
+fn find_row_pitch(
+    h: &mut Heap,
+    row: u32,
+    maxwidth: i32,
+    dm_gap: i32,
+    tb: u32,
+    _block_index: i32,
+) -> bool {
     let mut gap_stats = Stats::new(0, maxwidth - 1);
     let mut pitch_stats = Stats::new(0, maxwidth - 1);
     let (xh, fp_space, fp_nonsp) = {
@@ -453,7 +502,17 @@ fn find_row_pitch(h: &mut Heap, row: u32, maxwidth: i32, dm_gap: i32, tb: u32, _
     }
     let mut min_space = (initial_pitch + non_space) / 2.0;
     let (dm_gap_iqr, dm_pitch_iqr, dm_pitch);
-    if !count_pitch_stats(h, row, &mut gap_stats, &mut pitch_stats, initial_pitch, min_space, true, false, dm_gap) {
+    if !count_pitch_stats(
+        h,
+        row,
+        &mut gap_stats,
+        &mut pitch_stats,
+        initial_pitch,
+        min_space,
+        true,
+        false,
+        dm_gap,
+    ) {
         dm_gap_iqr = 0.0001f32;
         dm_pitch_iqr = maxwidth as f32 * 2.0;
         dm_pitch = initial_pitch;
@@ -465,14 +524,36 @@ fn find_row_pitch(h: &mut Heap, row: u32, maxwidth: i32, dm_gap: i32, tb: u32, _
     gap_stats.clear();
     pitch_stats.clear();
     let (mut gap_iqr, mut pitch_iqr);
-    if !count_pitch_stats(h, row, &mut gap_stats, &mut pitch_stats, initial_pitch, min_space, true, false, 0) {
+    if !count_pitch_stats(
+        h,
+        row,
+        &mut gap_stats,
+        &mut pitch_stats,
+        initial_pitch,
+        min_space,
+        true,
+        false,
+        0,
+    ) {
         gap_iqr = 0.0001f32;
         pitch_iqr = maxwidth as f32 * 3.0;
     } else {
         gap_iqr = (gap_stats.ile(0.75) - gap_stats.ile(0.25)) as f32;
         pitch_iqr = (pitch_stats.ile(0.75) - pitch_stats.ile(0.25)) as f32;
         initial_pitch = pitch_stats.ile(0.5) as f32;
-        if min_space > initial_pitch && count_pitch_stats(h, row, &mut gap_stats, &mut pitch_stats, initial_pitch, initial_pitch, true, false, 0) {
+        if min_space > initial_pitch
+            && count_pitch_stats(
+                h,
+                row,
+                &mut gap_stats,
+                &mut pitch_stats,
+                initial_pitch,
+                initial_pitch,
+                true,
+                false,
+                0,
+            )
+        {
             min_space = initial_pitch;
             gap_iqr = (gap_stats.ile(0.75) - gap_stats.ile(0.25)) as f32;
             pitch_iqr = (pitch_stats.ile(0.75) - pitch_stats.ile(0.25)) as f32;
@@ -530,19 +611,45 @@ struct TunedRow {
 }
 
 fn tune_fixed_pitch_row(h: &Heap, row: u32) -> TunedRow {
-    let (fp, fp_nonsp) = (h.rows[row as usize].fixed_pitch, h.rows[row as usize].fp_nonsp);
+    let (fp, fp_nonsp) = (
+        h.rows[row as usize].fixed_pitch,
+        h.rows[row as usize].fp_nonsp,
+    );
     let non_space = if fp_nonsp > fp { fp } else { fp_nonsp };
     let mut pitch = fp;
     let mut sp_sd = 0f32;
     let mut mid_cuts = 0i16;
     let mut cells = h.rows[row as usize].char_cells.clone();
-    let pitch_sd = tune_row_pitch(h, row, (fp + non_space * 3.0) / 4.0, &mut pitch, &mut sp_sd, &mut mid_cuts, &mut cells);
-    TunedRow { pitch, sp_sd, mid_cuts, cells, pitch_sd }
+    let pitch_sd = tune_row_pitch(
+        h,
+        row,
+        (fp + non_space * 3.0) / 4.0,
+        &mut pitch,
+        &mut sp_sd,
+        &mut mid_cuts,
+        &mut cells,
+    );
+    TunedRow {
+        pitch,
+        sp_sd,
+        mid_cuts,
+        cells,
+        pitch_sd,
+    }
 }
 
 /// `pre`: a previously (in parallel) computed tuning result; if absent it is computed here.
-fn fixed_pitch_row(h: &mut Heap, row: u32, block: u32, _block_index: i32, pre: Option<TunedRow>) -> bool {
-    let (fp, fp_nonsp) = (h.rows[row as usize].fixed_pitch, h.rows[row as usize].fp_nonsp);
+fn fixed_pitch_row(
+    h: &mut Heap,
+    row: u32,
+    block: u32,
+    _block_index: i32,
+    pre: Option<TunedRow>,
+) -> bool {
+    let (fp, fp_nonsp) = (
+        h.rows[row as usize].fixed_pitch,
+        h.rows[row as usize].fp_nonsp,
+    );
     let mut non_space = fp_nonsp;
     if non_space > fp {
         non_space = fp;
@@ -552,19 +659,36 @@ fn fixed_pitch_row(h: &mut Heap, row: u32, block: u32, _block_index: i32, pre: O
         h.rows[row as usize].pitch_decision = PitchType::DefProp;
     } else {
         let _ = non_space;
-        let TunedRow { pitch, sp_sd, mid_cuts, cells, pitch_sd } = pre.unwrap_or_else(|| tune_fixed_pitch_row(h, row));
+        let TunedRow {
+            pitch,
+            sp_sd,
+            mid_cuts,
+            cells,
+            pitch_sd,
+        } = pre.unwrap_or_else(|| tune_fixed_pitch_row(h, row));
         let r = &mut h.rows[row as usize];
         r.char_cells = cells;
         r.fixed_pitch = pitch;
         let v = PITSYNC_LINEAR_VERSION & 3;
         let fpf = r.fixed_pitch as f64;
-        if (pitch_sd as f64) < TEXTORD_WORDS_PITCHSD_THRESHOLD * fpf && (v < 3 || (v >= 3 && (r.used_dm_model || sp_sd > 20.0 || (pitch_sd == 0.0 && sp_sd > 10.0)))) {
-            if (pitch_sd as f64) < TEXTORD_WORDS_DEF_FIXED * fpf && !r.all_caps && (v < 3 || sp_sd > 20.0) {
+        if (pitch_sd as f64) < TEXTORD_WORDS_PITCHSD_THRESHOLD * fpf
+            && (v < 3
+                || (v >= 3
+                    && (r.used_dm_model || sp_sd > 20.0 || (pitch_sd == 0.0 && sp_sd > 10.0))))
+        {
+            if (pitch_sd as f64) < TEXTORD_WORDS_DEF_FIXED * fpf
+                && !r.all_caps
+                && (v < 3 || sp_sd > 20.0)
+            {
                 r.pitch_decision = PitchType::DefFixed;
             } else {
                 r.pitch_decision = PitchType::MaybeFixed;
             }
-        } else if v < 3 || sp_sd > 20.0 || mid_cuts > 0 || pitch_sd as f64 >= TEXTORD_WORDS_PITCHSD_THRESHOLD * fpf {
+        } else if v < 3
+            || sp_sd > 20.0
+            || mid_cuts > 0
+            || pitch_sd as f64 >= TEXTORD_WORDS_PITCHSD_THRESHOLD * fpf
+        {
             if (pitch_sd as f64) < TEXTORD_WORDS_DEF_PROP * fpf {
                 r.pitch_decision = PitchType::MaybeProp;
             } else {
@@ -578,7 +702,17 @@ fn fixed_pitch_row(h: &mut Heap, row: u32, block: u32, _block_index: i32, pre: O
 }
 
 /// `count_pitch_stats`
-fn count_pitch_stats(h: &Heap, row: u32, gap_stats: &mut Stats, pitch_stats: &mut Stats, initial_pitch: f32, min_space: f32, ignore_outsize: bool, split_outsize: bool, dm_gap: i32) -> bool {
+fn count_pitch_stats(
+    h: &Heap,
+    row: u32,
+    gap_stats: &mut Stats,
+    pitch_stats: &mut Stats,
+    initial_pitch: f32,
+    min_space: f32,
+    ignore_outsize: bool,
+    split_outsize: bool,
+    dm_gap: i32,
+) -> bool {
     gap_stats.clear();
     pitch_stats.clear();
     let bl = h.rows[row as usize].blobs;
@@ -595,7 +729,9 @@ fn count_pitch_stats(h: &Heap, row: u32, gap_stats: &mut Stats, pitch_stats: &mu
         let b = &h.bb[it.data() as usize];
         if !b.joined {
             let blob_box = b.bx;
-            if (blob_box.l - joined_box.r < dm_gap && !it.at_first(&h.bbl)) || b.cblob == super::elist::NIL {
+            if (blob_box.l - joined_box.r < dm_gap && !it.at_first(&h.bbl))
+                || b.cblob == super::elist::NIL
+            {
                 joined_box.add(&blob_box);
             } else {
                 let blob_width = joined_box.width();
@@ -607,13 +743,21 @@ fn count_pitch_stats(h: &Heap, row: u32, gap_stats: &mut Stats, pitch_stats: &mu
                     wu - 1
                 } else if ignore_outsize {
                     let width = blob_width as f32 / initial_pitch;
-                    if (width as f64) < 1.0 + WORDS_DEFAULT_FIXED_LIMIT && (width as f64) > 1.0 - WORDS_DEFAULT_FIXED_LIMIT { 0 } else { -1 }
+                    if (width as f64) < 1.0 + WORDS_DEFAULT_FIXED_LIMIT
+                        && (width as f64) > 1.0 - WORDS_DEFAULT_FIXED_LIMIT
+                    {
+                        0
+                    } else {
+                        -1
+                    }
                 } else {
                     0
                 };
                 // FMA: blob_width - width_units*initial_pitch fused
                 let wuf = width_units as f32;
-                let x_centre = (joined_box.l as f32 + (-wuf).fma_c(initial_pitch, blob_width as f32) * 0.5) as i32;
+                let x_centre = (joined_box.l as f32
+                    + (-wuf).fma_c(initial_pitch, blob_width as f32) * 0.5)
+                    as i32;
                 if prev_valid && width_units >= 0 {
                     gap_stats.add(joined_box.l - prev_right, 1);
                     pitch_stats.add(x_centre - prev_centre, 1);
@@ -633,8 +777,26 @@ fn count_pitch_stats(h: &Heap, row: u32, gap_stats: &mut Stats, pitch_stats: &mu
 }
 
 /// `tune_row_pitch` (textord_fast_pitch_test off)
-fn tune_row_pitch(h: &Heap, row: u32, space_size: f32, initial_pitch: &mut f32, best_sp_sd: &mut f32, best_mid_cuts: &mut i16, best_cells: &mut Vec<ICoord>) -> f32 {
-    let initial_sd = compute_pitch_sd(h, row, space_size, *initial_pitch, best_sp_sd, best_mid_cuts, best_cells, 0, 0);
+fn tune_row_pitch(
+    h: &Heap,
+    row: u32,
+    space_size: f32,
+    initial_pitch: &mut f32,
+    best_sp_sd: &mut f32,
+    best_mid_cuts: &mut i16,
+    best_cells: &mut Vec<ICoord>,
+) -> f32 {
+    let initial_sd = compute_pitch_sd(
+        h,
+        row,
+        space_size,
+        *initial_pitch,
+        best_sp_sd,
+        best_mid_cuts,
+        best_cells,
+        0,
+        0,
+    );
     let mut best_sd = initial_sd;
     let mut best_pitch = *initial_pitch;
     for dir in [1.0f32, -1.0] {
@@ -643,7 +805,17 @@ fn tune_row_pitch(h: &Heap, row: u32, space_size: f32, initial_pitch: &mut f32, 
             let mut mid_cuts = 0i16;
             let mut test_cells = Vec::new();
             let p = *initial_pitch + dir * pd as f32;
-            let pitch_sd = compute_pitch_sd(h, row, space_size, p, &mut sp_sd, &mut mid_cuts, &mut test_cells, 0, 0);
+            let pitch_sd = compute_pitch_sd(
+                h,
+                row,
+                space_size,
+                p,
+                &mut sp_sd,
+                &mut mid_cuts,
+                &mut test_cells,
+                0,
+                0,
+            );
             if pitch_sd < best_sd {
                 best_sd = pitch_sd;
                 *best_mid_cuts = mid_cuts;
@@ -661,15 +833,43 @@ fn tune_row_pitch(h: &Heap, row: u32, space_size: f32, initial_pitch: &mut f32, 
 }
 
 /// `compute_pitch_sd` -> `compute_pitch_sd2` (pitsync_linear_version & 3 > 1)
-fn compute_pitch_sd(h: &Heap, row: u32, _space_size: f32, initial_pitch: f32, sp_sd: &mut f32, mid_cuts: &mut i16, row_cells: &mut Vec<ICoord>, start: i32, end: i32) -> f32 {
+fn compute_pitch_sd(
+    h: &Heap,
+    row: u32,
+    _space_size: f32,
+    initial_pitch: f32,
+    sp_sd: &mut f32,
+    mid_cuts: &mut i16,
+    row_cells: &mut Vec<ICoord>,
+    start: i32,
+    end: i32,
+) -> f32 {
     let mut occupation = 0i16;
-    let ws = compute_pitch_sd2(h, row, initial_pitch, &mut occupation, mid_cuts, row_cells, start, end);
+    let ws = compute_pitch_sd2(
+        h,
+        row,
+        initial_pitch,
+        &mut occupation,
+        mid_cuts,
+        row_cells,
+        start,
+        end,
+    );
     *sp_sd = occupation as f32;
     ws
 }
 
 /// `compute_pitch_sd2`
-fn compute_pitch_sd2(h: &Heap, row: u32, initial_pitch: f32, occupation: &mut i16, mid_cuts: &mut i16, row_cells: &mut Vec<ICoord>, start: i32, end: i32) -> f32 {
+fn compute_pitch_sd2(
+    h: &Heap,
+    row: u32,
+    initial_pitch: f32,
+    occupation: &mut i16,
+    mid_cuts: &mut i16,
+    row_cells: &mut Vec<ICoord>,
+    start: i32,
+    end: i32,
+) -> f32 {
     *mid_cuts = 0;
     let r = &h.rows[row as usize];
     let mut it = EIt::new(&h.bbl, r.blobs);
@@ -685,14 +885,30 @@ fn compute_pitch_sd2(h: &Heap, row: u32, initial_pitch: f32, occupation: &mut i1
         }
     }
     let proj_scale = (r.xheight as f64 * TEXTORD_PROJECTION_SCALE) as f32;
-    let (word_sync, segs) = check_pitch_sync2(h, &it, initial_pitch as i16 as i32, 2, &r.projection, r.projection_left, r.projection_right, proj_scale, occupation, start, end);
+    let (word_sync, segs) = check_pitch_sync2(
+        h,
+        &it,
+        initial_pitch as i16 as i32,
+        2,
+        &r.projection,
+        r.projection_left,
+        r.projection_right,
+        proj_scale,
+        occupation,
+        start,
+        end,
+    );
     for (i, s) in segs.iter().enumerate() {
         row_cells.push(ICoord::new(s.xpos as i16 as i32, 0));
         if i + 1 == segs.len() {
             *mid_cuts = s.mid_cuts;
         }
     }
-    if *occupation > 0 { (word_sync / *occupation as f64).sqrt() as f32 } else { initial_pitch * 10.0 }
+    if *occupation > 0 {
+        (word_sync / *occupation as f64).sqrt() as f32
+    } else {
+        initial_pitch * 10.0
+    }
 }
 
 // ------------------------------------------------------------------ pithsync.cpp
@@ -732,10 +948,24 @@ fn half_pitch_flag(pitch: i32) -> (i32, u32) {
     (hp, 1u32 << hp)
 }
 
-fn cut_setup(c: &mut [FpCutPt], origin: i32, proj: &Stats, zero_count: i32, pitch: i32, x: i32, offset: i32) {
+fn cut_setup(
+    c: &mut [FpCutPt],
+    origin: i32,
+    proj: &Stats,
+    zero_count: i32,
+    pitch: i32,
+    x: i32,
+    offset: i32,
+) {
     let (half_pitch, lead_flag) = half_pitch_flag(pitch);
     let i = (x - origin) as usize;
-    let mut p = FpCutPt { pred: -1, mean_sum: 0.0, sq_sum: (offset * offset) as f64, xpos: x, ..Default::default() };
+    let mut p = FpCutPt {
+        pred: -1,
+        mean_sum: 0.0,
+        sq_sum: (offset * offset) as f64,
+        xpos: x,
+        ..Default::default()
+    };
     p.cost = p.sq_sum;
     if x == origin {
         p.back_balance = 0;
@@ -761,7 +991,14 @@ fn cut_setup(c: &mut [FpCutPt], origin: i32, proj: &Stats, zero_count: i32, pitc
     c[i] = p;
 }
 
-fn balance_head(c: &[FpCutPt], i: usize, x: i32, proj: &Stats, zero_count: i32, pitch: i32) -> (u32, u32) {
+fn balance_head(
+    c: &[FpCutPt],
+    i: usize,
+    x: i32,
+    proj: &Stats,
+    zero_count: i32,
+    pitch: i32,
+) -> (u32, u32) {
     let (half_pitch, lead_flag) = half_pitch_flag(pitch);
     let prev = c[i - 1];
     let mut back = prev.back_balance << 1;
@@ -778,7 +1015,13 @@ fn balance_head(c: &[FpCutPt], i: usize, x: i32, proj: &Stats, zero_count: i32, 
 
 /// Cost of a candidate predecessor (the shared body of assign/assign_cheap)
 #[inline(always)]
-fn cut_cost(seg: &FpCutPt, x: i32, balance_count: i16, offset: i32, pitch: i32) -> (f64, f64, f64, i16) {
+fn cut_cost(
+    seg: &FpCutPt,
+    x: i32,
+    balance_count: i16,
+    offset: i32,
+    pitch: i32,
+) -> (f64, f64, f64, i16) {
     let dist = x - seg.xpos;
     let r_index = seg.region_index + 1;
     let total = seg.mean_sum + dist as f64;
@@ -815,15 +1058,25 @@ impl ZeroFlags {
                 rv[k / 64] |= 1 << (k % 64);
             }
         }
-        ZeroFlags { lo, n, fw, rv, bal: Vec::new() }
+        ZeroFlags {
+            lo,
+            n,
+            fw,
+            rv,
+            bal: Vec::new(),
+        }
     }
     /// Table for balance scaling (k = 0..=kmax)
     fn with_balance(mut self, kmax: i32, projection_scale: f32) -> ZeroFlags {
-        self.bal = (0..=kmax.max(0)).map(|k| Self::scale_balance(k, projection_scale)).collect();
+        self.bal = (0..=kmax.max(0))
+            .map(|k| Self::scale_balance(k, projection_scale))
+            .collect();
         self
     }
     #[inline(always)]
-    fn scale_balance(k: i32, projection_scale: f32) -> i32 { (k as i16 as f64 * TEXTORD_BALANCE_FACTOR / projection_scale as f64) as i16 as i32 }
+    fn scale_balance(k: i32, projection_scale: f32) -> i32 {
+        (k as i16 as f64 * TEXTORD_BALANCE_FACTOR / projection_scale as f64) as i16 as i32
+    }
     #[inline(always)]
     fn balance(&self, k: i32, projection_scale: f32) -> i32 {
         match self.bal.get(k as usize) {
@@ -842,19 +1095,30 @@ impl ZeroFlags {
     #[inline(always)]
     fn xor_count(&self, a: i32, b: i32, m: i32, proj: &Stats, zero_count: i32) -> i32 {
         let (i0, j0) = (a - self.lo, b - self.lo);
-        if m > 0 && i0 >= 0 && j0 - m + 1 >= 0 && ((i0 + m) as usize) <= self.n && (j0 as usize) < self.n {
+        if m > 0
+            && i0 >= 0
+            && j0 - m + 1 >= 0
+            && ((i0 + m) as usize) <= self.n
+            && (j0 as usize) < self.n
+        {
             let (i0, m) = (i0 as usize, m as usize);
             let c0 = self.n - 1 - j0 as usize; // position of b in the reversed array
             if m <= 64 {
                 let mask = u64::MAX >> (64 - m);
-                return ((Self::win(&self.fw, i0) ^ Self::win(&self.rv, c0)) & mask).count_ones() as i32;
+                return ((Self::win(&self.fw, i0) ^ Self::win(&self.rv, c0)) & mask).count_ones()
+                    as i32;
             }
             let mut total = 0u32;
             let mut k = 0;
             while k < m {
                 let len = (m - k).min(64);
-                let mask = if len == 64 { u64::MAX } else { (1u64 << len) - 1 };
-                total += ((Self::win(&self.fw, i0 + k) ^ Self::win(&self.rv, c0 + k)) & mask).count_ones();
+                let mask = if len == 64 {
+                    u64::MAX
+                } else {
+                    (1u64 << len) - 1
+                };
+                total += ((Self::win(&self.fw, i0 + k) ^ Self::win(&self.rv, c0 + k)) & mask)
+                    .count_ones();
                 k += 64;
             }
             return total as i32;
@@ -865,17 +1129,44 @@ impl ZeroFlags {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn cut_assign(c: &mut [FpCutPt], origin: i32, x: i32, faking: bool, mid_cut: bool, offset: i32, proj: &Stats, zf: &ZeroFlags, projection_scale: f32, zero_count: i32, pitch: i32, pitch_error: i32) {
+fn cut_assign(
+    c: &mut [FpCutPt],
+    origin: i32,
+    x: i32,
+    faking: bool,
+    mid_cut: bool,
+    offset: i32,
+    proj: &Stats,
+    zf: &ZeroFlags,
+    projection_scale: f32,
+    zero_count: i32,
+    pitch: i32,
+    pitch_error: i32,
+) {
     let i = (x - origin) as usize;
     let (back, fwd) = balance_head(c, i, x, proj, zero_count, pitch);
-    let mut p = FpCutPt { back_balance: back, fwd_balance: fwd, xpos: x, cost: f32::MAX as f64, pred: -1, faked: faking, terminal: false, region_index: 0, fake_count: i16::MAX, ..Default::default() };
+    let mut p = FpCutPt {
+        back_balance: back,
+        fwd_balance: fwd,
+        xpos: x,
+        cost: f32::MAX as f64,
+        pred: -1,
+        faked: faking,
+        terminal: false,
+        region_index: 0,
+        fake_count: i16::MAX,
+        ..Default::default()
+    };
     // candidate predecessors: [x - pitch - pitch_error, x - pitch + pitch_error] ∩ [origin, ...). In the selection only
     // (cost, fake count, candidate) is tracked (branchless); since on every acceptance all fields are written together,
     // the last accepted candidate's fields are recomputed at the end (same operations -> same values).
     let bal = |index: i32| -> i16 {
         if TEXTORD_BALANCE_FACTOR > 0.0 {
             // bi = 0, 1, ... (index + bi < x - bi): m = ceil((x - index) / 2) steps
-            zf.balance(zf.xor_count(index, x, (x - index + 1) / 2, proj, zero_count), projection_scale) as i16
+            zf.balance(
+                zf.xor_count(index, x, (x - index + 1) / 2, proj, zero_count),
+                projection_scale,
+            ) as i16
         } else {
             0
         }
@@ -906,10 +1197,32 @@ fn cut_assign(c: &mut [FpCutPt], origin: i32, x: i32, faking: bool, mid_cut: boo
     c[i] = p;
 }
 
-fn cut_assign_cheap(c: &mut [FpCutPt], origin: i32, x: i32, faking: bool, mid_cut: bool, offset: i32, proj: &Stats, projection_scale: f32, zero_count: i32, pitch: i32) {
+fn cut_assign_cheap(
+    c: &mut [FpCutPt],
+    origin: i32,
+    x: i32,
+    faking: bool,
+    mid_cut: bool,
+    offset: i32,
+    proj: &Stats,
+    projection_scale: f32,
+    zero_count: i32,
+    pitch: i32,
+) {
     let i = (x - origin) as usize;
     let (back, fwd) = balance_head(c, i, x, proj, zero_count, pitch);
-    let mut p = FpCutPt { back_balance: back, fwd_balance: fwd, xpos: x, cost: f32::MAX as f64, pred: -1, faked: faking, terminal: false, region_index: 0, fake_count: i16::MAX, ..Default::default() };
+    let mut p = FpCutPt {
+        back_balance: back,
+        fwd_balance: fwd,
+        xpos: x,
+        cost: f32::MAX as f64,
+        pred: -1,
+        faked: faking,
+        terminal: false,
+        region_index: 0,
+        fake_count: i16::MAX,
+        ..Default::default()
+    };
     let index = x - pitch;
     if index >= origin {
         let seg = c[(index - origin) as usize];
@@ -921,9 +1234,11 @@ fn cut_assign_cheap(c: &mut [FpCutPt], origin: i32, x: i32, faking: bool, mid_cu
                     balance_count += 1;
                     lf &= lf - 1;
                 }
-                balance_count = (balance_count as f64 * TEXTORD_BALANCE_FACTOR / projection_scale as f64) as i16 as i32;
+                balance_count = (balance_count as f64 * TEXTORD_BALANCE_FACTOR
+                    / projection_scale as f64) as i16 as i32;
             }
-            let (factor, total, sq_dist, r_index) = cut_cost(&seg, x, balance_count as i16, offset, pitch);
+            let (factor, total, sq_dist, r_index) =
+                cut_cost(&seg, x, balance_count as i16, offset, pitch);
             p.cost = factor;
             p.pred = index - origin;
             p.mean_sum = total;
@@ -937,7 +1252,19 @@ fn cut_assign_cheap(c: &mut [FpCutPt], origin: i32, x: i32, faking: bool, mid_cu
 }
 
 /// `check_pitch_sync2` (version >= 4: `check_pitch_sync3`). Returns: (value, segment points left to right).
-fn check_pitch_sync2(h: &Heap, blob_it: &EIt, pitch: i32, pitch_error: i32, proj: &Stats, projection_left: i32, projection_right: i32, projection_scale: f32, occupation: &mut i16, start: i32, end: i32) -> (f64, Vec<SegPt>) {
+fn check_pitch_sync2(
+    h: &Heap,
+    blob_it: &EIt,
+    pitch: i32,
+    pitch_error: i32,
+    proj: &Stats,
+    projection_left: i32,
+    projection_right: i32,
+    projection_scale: f32,
+    occupation: &mut i16,
+    start: i32,
+    end: i32,
+) -> (f64, Vec<SegPt>) {
     let mut pitch = pitch;
     let mut pitch_error = pitch_error;
     if pitch < 3 {
@@ -948,11 +1275,33 @@ fn check_pitch_sync2(h: &Heap, blob_it: &EIt, pitch: i32, pitch_error: i32, proj
     }
     let mut this_it = *blob_it;
     let _ = h.box_next(&mut this_it);
-    check_pitch_sync3(projection_left, projection_right, 0, pitch, pitch_error, proj, projection_scale, occupation, start, end)
+    check_pitch_sync3(
+        projection_left,
+        projection_right,
+        0,
+        pitch,
+        pitch_error,
+        proj,
+        projection_scale,
+        occupation,
+        start,
+        end,
+    )
 }
 
 /// `check_pitch_sync3`
-fn check_pitch_sync3(projection_left: i32, projection_right: i32, zero_count: i32, pitch: i32, pitch_error: i32, proj: &Stats, projection_scale: f32, occupation_count: &mut i16, start: i32, end: i32) -> (f64, Vec<SegPt>) {
+fn check_pitch_sync3(
+    projection_left: i32,
+    projection_right: i32,
+    zero_count: i32,
+    pitch: i32,
+    pitch_error: i32,
+    proj: &Stats,
+    projection_scale: f32,
+    occupation_count: &mut i16,
+    start: i32,
+    end: i32,
+) -> (f64, Vec<SegPt>) {
     let mut pitch = pitch;
     let mut pitch_error = pitch_error;
     let end = (end - start) % pitch.max(1);
@@ -973,13 +1322,20 @@ fn check_pitch_sync3(projection_left: i32, projection_right: i32, zero_count: i3
     }
     let origin = left_edge - pitch;
     // balance count at most ceil((pitch + pitch_error) / 2)
-    let zf = ZeroFlags::new(proj, zero_count, origin, right_edge + pitch).with_balance((pitch + pitch_error + 1) / 2 + 1, projection_scale);
+    let zf = ZeroFlags::new(proj, zero_count, origin, right_edge + pitch)
+        .with_balance((pitch + pitch_error + 1) / 2 + 1, projection_scale);
     let mut c = vec![FpCutPt::default(); (right_edge - left_edge + pitch * 2 + 1) as usize];
     let mut mins = vec![false; (pitch_error * 2 + 1) as usize];
     // local_min queries over x - pitch_error .. right_edge: precomputed table
     let (lm_lo, lm_hi) = (left_edge - pitch_error - 1, right_edge + pitch_error + 1);
     let lm_tab = proj.local_min_table(lm_lo, lm_hi);
-    let local_min = |v: i32| if v >= lm_lo && v <= lm_hi { lm_tab[(v - lm_lo) as usize] } else { proj.local_min(v) };
+    let local_min = |v: i32| {
+        if v >= lm_lo && v <= lm_hi {
+            lm_tab[(v - lm_lo) as usize]
+        } else {
+            proj.local_min(v)
+        }
+    };
     let mut x = origin;
     while x < left_edge {
         cut_setup(&mut c, origin, proj, zero_count, pitch, x, 0);
@@ -1018,7 +1374,9 @@ fn check_pitch_sync3(projection_left: i32, projection_right: i32, zero_count: i3
         } else {
             offset = 1;
             while offset <= pitch_error {
-                if proj.pile_count(x + offset) <= zero_count || proj.pile_count(x - offset) <= zero_count {
+                if proj.pile_count(x + offset) <= zero_count
+                    || proj.pile_count(x - offset) <= zero_count
+                {
                     break;
                 }
                 offset += 1;
@@ -1058,7 +1416,20 @@ fn check_pitch_sync3(projection_left: i32, projection_right: i32, zero_count: i3
         }
         // textord_fast_pitch_test off: always full assign
         let _ = end;
-        cut_assign(&mut c, origin, x, faking, mid_cut, offset as i16 as i32, proj, &zf, projection_scale, zero_count, pitch, pitch_error);
+        cut_assign(
+            &mut c,
+            origin,
+            x,
+            faking,
+            mid_cut,
+            offset as i16 as i32,
+            proj,
+            &zf,
+            projection_scale,
+            zero_count,
+            pitch,
+            pitch_error,
+        );
         x += 1;
         if next_zero < x || next_zero == x + zero_offset {
             next_zero = x + zero_offset + 1;
@@ -1073,18 +1444,36 @@ fn check_pitch_sync3(projection_left: i32, projection_right: i32, zero_count: i3
     let (mut best_left_x, mut best_right_x) = (0i32, 0i32);
     while x < right_edge + pitch {
         let offset = if x < right_edge { right_edge - x } else { 0 };
-        cut_assign(&mut c, origin, x, false, false, offset, proj, &zf, projection_scale, zero_count, pitch, pitch_error);
+        cut_assign(
+            &mut c,
+            origin,
+            x,
+            false,
+            false,
+            offset,
+            proj,
+            &zf,
+            projection_scale,
+            zero_count,
+            pitch,
+            pitch_error,
+        );
         let i = (x - origin) as usize;
         c[i].terminal = true;
         let p = c[i];
         if p.region_index as i32 + p.fake_count as i32 <= best_count + best_fake {
-            if (p.fake_count as i32) < best_fake || (p.fake_count as i32 == best_fake && p.cost < best_cost) {
+            if (p.fake_count as i32) < best_fake
+                || (p.fake_count as i32 == best_fake && p.cost < best_cost)
+            {
                 best_fake = p.fake_count as i32;
                 best_cost = p.cost;
                 best_left_x = x;
                 best_right_x = x;
                 best_count = p.region_index as i32;
-            } else if p.fake_count as i32 == best_fake && x == best_right_x + 1 && p.cost == best_cost {
+            } else if p.fake_count as i32 == best_fake
+                && x == best_right_x + 1
+                && p.cost == best_cost
+            {
                 best_right_x = x;
             }
         }
@@ -1102,7 +1491,12 @@ fn check_pitch_sync3(projection_left: i32, projection_right: i32, zero_count: i3
         if xx < be.xpos - pitch_error {
             *occupation_count += 1;
         }
-        segs.push(SegPt { xpos: be.xpos, mean_sum: be.mean_sum, sq_sum: be.sq_sum, mid_cuts: be.mid_cuts });
+        segs.push(SegPt {
+            xpos: be.xpos,
+            mean_sum: be.mean_sum,
+            sq_sum: be.sq_sum,
+            mid_cuts: be.mid_cuts,
+        });
         best_end = be.pred;
         if best_end < 0 {
             break;
@@ -1145,7 +1539,9 @@ pub fn find_repeated_chars(h: &mut Heap, tb: u32) {
                 let rs = h.bb[d as usize].repeated_set;
                 let mut search_it = box_it;
                 search_it.forward(&h.bbl);
-                while !search_it.at_first(&h.bbl) && h.bb[search_it.data() as usize].repeated_set == rs {
+                while !search_it.at_first(&h.bbl)
+                    && h.bb[search_it.data() as usize].repeated_set == rs
+                {
                     blobcount += 1;
                     search_it.forward(&h.bbl);
                 }
@@ -1177,7 +1573,9 @@ mod tests {
         let mut seed = 7u64;
         let mut x = 0;
         while x < w {
-            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            seed = seed
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
             let cw = 8 + (seed >> 60) as i32;
             for k in 0..cw.min(w - x) {
                 proj.add(x + k, 3 + ((seed >> (k as u64 % 40)) & 15) as i32);
@@ -1185,13 +1583,17 @@ mod tests {
             x += cw + 3 + ((seed >> 50) & 3) as i32;
         }
         let mut occ = 0i16;
-        let n: i32 = std::env::var("SYNC3_N").ok().and_then(|v| v.parse().ok()).unwrap_or(300);
+        let n: i32 = std::env::var("SYNC3_N")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(300);
         let mut acc = 0.0;
         let mut best = f64::MAX;
         for _ in 0..15 {
             let t = std::time::Instant::now();
             for i in 0..n {
-                let (s, segs) = check_pitch_sync3(0, w, 0, 22 + (i % 3), 2, &proj, 4.2, &mut occ, 0, 0);
+                let (s, segs) =
+                    check_pitch_sync3(0, w, 0, 22 + (i % 3), 2, &proj, 4.2, &mut occ, 0, 0);
                 acc += s + segs.len() as f64;
             }
             best = best.min(t.elapsed().as_secs_f64() * 1e6 / n as f64);
@@ -1217,7 +1619,11 @@ mod tests {
                     for b in a..=(len + 2).min(a + 150) {
                         let m = (b - a + 1) / 2;
                         let want: i32 = (0..m).map(|bi| z(a + bi) ^ z(b - bi)).sum();
-                        assert_eq!(zf.xor_count(a, b, m, &proj, zc), want, "len {len} a {a} b {b}");
+                        assert_eq!(
+                            zf.xor_count(a, b, m, &proj, zc),
+                            want,
+                            "len {len} a {a} b {b}"
+                        );
                     }
                 }
             }

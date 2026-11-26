@@ -31,7 +31,9 @@ const BITS_MIN: u32 = 9;
 const BITS_MAX: u32 = 12;
 
 /// libtiff `LZWPreDecode`: old-style (LSB-first, "compat") codes if the strip starts with 0x00 and an odd byte.
-pub(super) fn is_compat(src: &[u8]) -> bool { src.len() >= 2 && src[0] == 0 && src[1] & 1 != 0 }
+pub(super) fn is_compat(src: &[u8]) -> bool {
+    src.len() >= 2 && src[0] == 0 && src[1] & 1 != 0
+}
 
 /// Decoding failed (libtiff returns 0). `out` holds what libtiff leaves there.
 #[derive(Debug, PartialEq, Eq)]
@@ -78,13 +80,17 @@ pub(super) fn decode(src: &[u8], out: &mut [u8]) -> Result<(), Fail> {
     };
 
     loop {
-        let Some(code) = next(&mut bitpos, nbits) else { return fail(out, op) };
+        let Some(code) = next(&mut bitpos, nbits) else {
+            return fail(out, op);
+        };
         if code == CODE_CLEAR {
             free_ent = CODE_FIRST;
             nbits = BITS_MIN;
             maxcode = (1 << BITS_MIN) - 2;
             let code = loop {
-                let Some(c) = next(&mut bitpos, nbits) else { return fail(out, op) };
+                let Some(c) = next(&mut bitpos, nbits) else {
+                    return fail(out, op);
+                };
                 if c != CODE_CLEAR {
                     break c;
                 }
@@ -186,24 +192,25 @@ pub(super) fn decode_compat(src: &[u8], out: &mut [u8]) -> Result<(), Fail> {
     let mut old: i32 = 0;
     let byte = |i: usize| src.get(i).copied().unwrap_or(0) as u64;
     // NextCode + GetNextCodeCompat
-    let mut next_code = |bp: &mut usize, nextdata: &mut u64, nextbits: &mut u32, nbits: u32, mask: u32| -> u32 {
-        if bitsleft < nbits as u64 {
-            return CODE_EOI; // "not terminated with EOI code" (warning)
-        }
-        *nextdata |= byte(*bp) << *nextbits;
-        *bp += 1;
-        *nextbits += 8;
-        if *nextbits < nbits {
+    let mut next_code =
+        |bp: &mut usize, nextdata: &mut u64, nextbits: &mut u32, nbits: u32, mask: u32| -> u32 {
+            if bitsleft < nbits as u64 {
+                return CODE_EOI; // "not terminated with EOI code" (warning)
+            }
             *nextdata |= byte(*bp) << *nextbits;
             *bp += 1;
             *nextbits += 8;
-        }
-        let code = (*nextdata & mask as u64) as u32;
-        *nextdata >>= nbits;
-        *nextbits -= nbits;
-        bitsleft -= nbits as u64;
-        code
-    };
+            if *nextbits < nbits {
+                *nextdata |= byte(*bp) << *nextbits;
+                *bp += 1;
+                *nextbits += 8;
+            }
+            let code = (*nextdata & mask as u64) as u32;
+            *nextdata >>= nbits;
+            *nextbits -= nbits;
+            bitsleft -= nbits as u64;
+            code
+        };
     while occ > 0 {
         let mut code = next_code(&mut bp, &mut nextdata, &mut nextbits, nbits, nbitsmask);
         if code == CODE_EOI {
@@ -246,7 +253,11 @@ pub(super) fn decode_compat(src: &[u8], out: &mut [u8]) -> Result<(), Fail> {
         next[fe] = old;
         first[fe] = first[old as usize];
         length[fe] = length[old as usize].wrapping_add(1);
-        value[fe] = if (c as i32) < free_ent { first[c] } else { first[fe] };
+        value[fe] = if (c as i32) < free_ent {
+            first[c]
+        } else {
+            first[fe]
+        };
         free_ent += 1;
         if free_ent > maxcode {
             nbits = (nbits + 1).min(BITS_MAX);
@@ -321,7 +332,11 @@ mod tests {
         let mut nbits = 9;
         put(256, nbits, &mut out);
         // after emitting a code an entry is added; full table -> CLEAR, else widen the codes
-        let added = |free_ent: &mut u32, nbits: &mut u32, dict: &mut std::collections::HashMap<(u32, u8), u32>, out: &mut Vec<u8>, put: &mut dyn FnMut(u32, u32, &mut Vec<u8>)| {
+        let added = |free_ent: &mut u32,
+                     nbits: &mut u32,
+                     dict: &mut std::collections::HashMap<(u32, u8), u32>,
+                     out: &mut Vec<u8>,
+                     put: &mut dyn FnMut(u32, u32, &mut Vec<u8>)| {
             *free_ent += 1;
             if *free_ent == 4094 {
                 put(256, *nbits, out);
@@ -373,7 +388,15 @@ mod tests {
         for case in 0..300 {
             let n = (rnd(&mut st) % 20000) as usize;
             let alphabet = 1 + (rnd(&mut st) % if case % 3 == 0 { 3 } else { 256 }) as u8 as u32;
-            let data: Vec<u8> = (0..n).map(|i| if case % 5 == 0 { (i / 7) as u8 } else { (rnd(&mut st) % alphabet as u64) as u8 }).collect();
+            let data: Vec<u8> = (0..n)
+                .map(|i| {
+                    if case % 5 == 0 {
+                        (i / 7) as u8
+                    } else {
+                        (rnd(&mut st) % alphabet as u64) as u8
+                    }
+                })
+                .collect();
             let enc = encode(&data);
             let mut d = weezl::decode::Decoder::with_tiff_size_switch(weezl::BitOrder::Msb, 8);
             let refd = d.decode(&enc).unwrap();

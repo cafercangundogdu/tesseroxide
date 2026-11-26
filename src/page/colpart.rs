@@ -12,12 +12,12 @@
 #![allow(dead_code)]
 #![allow(clippy::too_many_arguments)]
 
-use crate::act::ContractFma;
 use super::bbgrid::{sort_by_box_bottom, sort_by_box_left};
 use super::blobbox::{BlobNBox, FlowType, RegionType, dominates_in_merge};
 use super::elist::{CLinks, EIt, Links, ListId, NIL};
 use super::geom::{DetLineFit, ICoord, Stats, TBox};
 use super::ocr::PolyType;
+use crate::act::ContractFma;
 
 pub const K_MAX_SPACING_DRIFT: f64 = 1.0 / 72.0;
 pub const K_MAX_TOP_SPACING_FRACTION: f64 = 0.25;
@@ -66,53 +66,87 @@ pub fn nearly_equal_f64(x: f64, y: f64, tol: f64) -> bool {
 
 /// int16 truncation (ICOORD constructor)
 #[inline]
-pub fn w16(v: i32) -> i32 { v as i16 as i32 }
+pub fn w16(v: i32) -> i32 {
+    v as i16 as i32
+}
 
 /// `TabVector::SortKey(vertical, x, y)`: ICOORD(x, y) * vertical (with int16 truncation)
 #[inline]
 pub fn sort_key(vertical: ICoord, x: i32, y: i32) -> i32 {
     let (px, py) = (w16(x), w16(y));
-    px.wrapping_mul(vertical.y).wrapping_sub(py.wrapping_mul(vertical.x))
+    px.wrapping_mul(vertical.y)
+        .wrapping_sub(py.wrapping_mul(vertical.x))
 }
 /// `TabVector::XAtY(vertical, sort_key, y)`
 #[inline]
 pub fn x_at_y_key(vertical: ICoord, key: i32, y: i32) -> i32 {
-    if vertical.y != 0 { (vertical.x.wrapping_mul(y).wrapping_add(key)) / vertical.y } else { key }
+    if vertical.y != 0 {
+        (vertical.x.wrapping_mul(y).wrapping_add(key)) / vertical.y
+    } else {
+        key
+    }
 }
 
 /// `TabFind::DifferentSizes`
-pub fn different_sizes(size1: i32, size2: i32) -> bool { size1 > size2 * 2 || size2 > size1 * 2 }
+pub fn different_sizes(size1: i32, size2: i32) -> bool {
+    size1 > size2 * 2 || size2 > size1 * 2
+}
 /// `TabFind::VeryDifferentSizes`
-pub fn very_different_sizes(size1: i32, size2: i32) -> bool { size1 > size2 * 5 || size2 > size1 * 5 }
+pub fn very_different_sizes(size1: i32, size2: i32) -> bool {
+    size1 > size2 * 5 || size2 > size1 * 5
+}
 
 // ------------------------------------------------------------------ BLOBNBOX helpers
 /// `BLOBNBOX::IsLineType`
-pub fn is_line_type(t: RegionType) -> bool { t == RegionType::HLine || t == RegionType::VLine }
+pub fn is_line_type(t: RegionType) -> bool {
+    t == RegionType::HLine || t == RegionType::VLine
+}
 /// `BLOBNBOX::UnMergeableType`
-pub fn unmergeable_type(t: RegionType) -> bool { is_line_type(t) || t == RegionType::RectImage || t == RegionType::PolyImage }
+pub fn unmergeable_type(t: RegionType) -> bool {
+    is_line_type(t) || t == RegionType::RectImage || t == RegionType::PolyImage
+}
 /// `BLOBNBOX::IsImageType`
-pub fn is_image_type(t: RegionType) -> bool { t == RegionType::RectImage || t == RegionType::PolyImage }
+pub fn is_image_type(t: RegionType) -> bool {
+    t == RegionType::RectImage || t == RegionType::PolyImage
+}
 /// `BLOBNBOX::IsTextType`
-pub fn is_text_type(t: RegionType) -> bool { t == RegionType::Text || t == RegionType::VertText }
+pub fn is_text_type(t: RegionType) -> bool {
+    t == RegionType::Text || t == RegionType::VertText
+}
 
 impl BlobNBox {
     /// `GoodTextBlob`
-    pub fn good_text_blob(&self) -> i32 { self.good_stroke_neighbours.iter().filter(|&&g| g).count() as i32 }
+    pub fn good_text_blob(&self) -> i32 {
+        self.good_stroke_neighbours.iter().filter(|&&g| g).count() as i32
+    }
     /// `NoisyNeighbours`
     pub fn noisy_neighbours(bb: &[BlobNBox], id: u32) -> i32 {
-        bb[id as usize].neighbours.iter().filter(|&&n| n != NIL && bb[n as usize].region_type == RegionType::Noise).count() as i32
+        bb[id as usize]
+            .neighbours
+            .iter()
+            .filter(|&&n| n != NIL && bb[n as usize].region_type == RegionType::Noise)
+            .count() as i32
     }
     /// `MatchingStrokeWidth`
-    pub fn matching_stroke_width(&self, other: &BlobNBox, fractional_tolerance: f64, constant_tolerance: f64) -> bool {
+    pub fn matching_stroke_width(
+        &self,
+        other: &BlobNBox,
+        fractional_tolerance: f64,
+        constant_tolerance: f64,
+    ) -> bool {
         let p_width = self.area_stroke_width as f64;
         let n_p_width = other.area_stroke_width as f64;
-        let h_tolerance = (self.horz_stroke_width as f64).fma_c(fractional_tolerance, constant_tolerance) as f32;
-        let v_tolerance = (self.vert_stroke_width as f64).fma_c(fractional_tolerance, constant_tolerance) as f32;
+        let h_tolerance =
+            (self.horz_stroke_width as f64).fma_c(fractional_tolerance, constant_tolerance) as f32;
+        let v_tolerance =
+            (self.vert_stroke_width as f64).fma_c(fractional_tolerance, constant_tolerance) as f32;
         let p_tolerance = p_width.fma_c(fractional_tolerance, constant_tolerance);
         let h_zero = self.horz_stroke_width == 0.0 || other.horz_stroke_width == 0.0;
         let v_zero = self.vert_stroke_width == 0.0 || other.vert_stroke_width == 0.0;
-        let h_ok = !h_zero && nearly_equal_f32(self.horz_stroke_width, other.horz_stroke_width, h_tolerance);
-        let v_ok = !v_zero && nearly_equal_f32(self.vert_stroke_width, other.vert_stroke_width, v_tolerance);
+        let h_ok = !h_zero
+            && nearly_equal_f32(self.horz_stroke_width, other.horz_stroke_width, h_tolerance);
+        let v_ok = !v_zero
+            && nearly_equal_f32(self.vert_stroke_width, other.vert_stroke_width, v_tolerance);
         let p_ok = h_zero && v_zero && nearly_equal_f64(p_width, n_p_width, p_tolerance);
         p_ok || ((v_ok || h_ok) && (h_ok || h_zero) && (v_ok || v_zero))
     }
@@ -134,7 +168,9 @@ impl BlobNBox {
         true
     }
     /// `DeletableNoise`
-    pub fn deletable(&self) -> bool { self.owner == NIL && self.region_type == RegionType::Noise }
+    pub fn deletable(&self) -> bool {
+        self.owner == NIL && self.region_type == RegionType::Noise
+    }
 }
 
 // ------------------------------------------------------------------ DPPoint
@@ -150,10 +186,28 @@ pub struct DpPoint {
     sig_xsq: i64,
 }
 impl Default for DpPoint {
-    fn default() -> Self { DpPoint { local_cost: 0, total_cost: i32::MAX, total_steps: 1, best_prev: -1, n: 0, sig_x: 0, sig_xsq: 0 } }
+    fn default() -> Self {
+        DpPoint {
+            local_cost: 0,
+            total_cost: i32::MAX,
+            total_steps: 1,
+            best_prev: -1,
+            n: 0,
+            sig_x: 0,
+            sig_xsq: 0,
+        }
+    }
 }
 impl DpPoint {
-    fn update_if_better(&mut self, cost: i64, steps: i32, prev: i32, n: i32, sig_x: i32, sig_xsq: i64) {
+    fn update_if_better(
+        &mut self,
+        cost: i64,
+        steps: i32,
+        prev: i32,
+        n: i32,
+        sig_x: i32,
+        sig_xsq: i64,
+    ) {
         if cost < self.total_cost as i64 {
             self.total_cost = cost as i32;
             self.total_steps = steps;
@@ -195,9 +249,16 @@ impl DpPoint {
         }
         for i in 0..size as usize {
             for offset in min_step..=max_step {
-                let prev = if offset as usize <= i { Some(i - offset as usize) } else { None };
+                let prev = if offset as usize <= i {
+                    Some(i - offset as usize)
+                } else {
+                    None
+                };
                 let new_cost = DpPoint::cost_with_variance(pts, i, prev);
-                if pts[i].best_prev >= 0 && offset > min_step * 2 && new_cost > pts[i].total_cost as i64 {
+                if pts[i].best_prev >= 0
+                    && offset > min_step * 2
+                    && new_cost > pts[i].total_cost as i64
+                {
                     break;
                 }
             }
@@ -272,28 +333,60 @@ pub struct ColPartition {
 }
 
 impl ColPartition {
-    pub fn mid_y(&self) -> i32 { (self.bounding_box.t + self.bounding_box.b) / 2 }
-    pub fn median_y(&self) -> i32 { (self.median_top + self.median_bottom) / 2 }
-    pub fn mid_x(&self) -> i32 { (self.bounding_box.l + self.bounding_box.r) / 2 }
-    pub fn sort_key(&self, x: i32, y: i32) -> i32 { sort_key(self.vertical, x, y) }
-    pub fn x_at_y(&self, key: i32, y: i32) -> i32 { x_at_y_key(self.vertical, key, y) }
-    pub fn key_width(&self, left_key: i32, right_key: i32) -> i32 { (right_key - left_key) / self.vertical.y }
-    pub fn column_width(&self) -> i32 { self.key_width(self.left_key, self.right_key) }
-    pub fn box_left_key(&self) -> i32 { self.sort_key(self.bounding_box.l, self.mid_y()) }
-    pub fn box_right_key(&self) -> i32 { self.sort_key(self.bounding_box.r, self.mid_y()) }
-    pub fn left_at_y(&self, y: i32) -> i32 { self.x_at_y(self.left_key, y) }
-    pub fn right_at_y(&self, y: i32) -> i32 { self.x_at_y(self.right_key, y) }
-    pub fn is_left_of(&self, o: &ColPartition) -> bool { self.bounding_box.r < o.bounding_box.r }
-    pub fn column_contains(&self, x: i32, y: i32) -> bool { self.left_at_y(y) - 1 <= x && x <= self.right_at_y(y) + 1 }
-    pub fn h_overlaps(&self, o: &ColPartition) -> bool { self.bounding_box.x_overlap(&o.bounding_box) }
-    pub fn v_overlaps(&self, o: &ColPartition) -> bool { self.bounding_box.y_gap(&o.bounding_box) < 0 }
+    pub fn mid_y(&self) -> i32 {
+        (self.bounding_box.t + self.bounding_box.b) / 2
+    }
+    pub fn median_y(&self) -> i32 {
+        (self.median_top + self.median_bottom) / 2
+    }
+    pub fn mid_x(&self) -> i32 {
+        (self.bounding_box.l + self.bounding_box.r) / 2
+    }
+    pub fn sort_key(&self, x: i32, y: i32) -> i32 {
+        sort_key(self.vertical, x, y)
+    }
+    pub fn x_at_y(&self, key: i32, y: i32) -> i32 {
+        x_at_y_key(self.vertical, key, y)
+    }
+    pub fn key_width(&self, left_key: i32, right_key: i32) -> i32 {
+        (right_key - left_key) / self.vertical.y
+    }
+    pub fn column_width(&self) -> i32 {
+        self.key_width(self.left_key, self.right_key)
+    }
+    pub fn box_left_key(&self) -> i32 {
+        self.sort_key(self.bounding_box.l, self.mid_y())
+    }
+    pub fn box_right_key(&self) -> i32 {
+        self.sort_key(self.bounding_box.r, self.mid_y())
+    }
+    pub fn left_at_y(&self, y: i32) -> i32 {
+        self.x_at_y(self.left_key, y)
+    }
+    pub fn right_at_y(&self, y: i32) -> i32 {
+        self.x_at_y(self.right_key, y)
+    }
+    pub fn is_left_of(&self, o: &ColPartition) -> bool {
+        self.bounding_box.r < o.bounding_box.r
+    }
+    pub fn column_contains(&self, x: i32, y: i32) -> bool {
+        self.left_at_y(y) - 1 <= x && x <= self.right_at_y(y) + 1
+    }
+    pub fn h_overlaps(&self, o: &ColPartition) -> bool {
+        self.bounding_box.x_overlap(&o.bounding_box)
+    }
+    pub fn v_overlaps(&self, o: &ColPartition) -> bool {
+        self.bounding_box.y_gap(&o.bounding_box) < 0
+    }
     pub fn v_core_overlap(&self, o: &ColPartition) -> i32 {
         if self.median_bottom == i32::MAX || o.median_bottom == i32::MAX {
             return 0;
         }
         self.median_top.min(o.median_top) - self.median_bottom.max(o.median_bottom)
     }
-    pub fn h_core_overlap(&self, o: &ColPartition) -> i32 { self.median_right.min(o.median_right) - self.median_left.max(o.median_left) }
+    pub fn h_core_overlap(&self, o: &ColPartition) -> i32 {
+        self.median_right.min(o.median_right) - self.median_left.max(o.median_left)
+    }
     pub fn v_significant_core_overlap(&self, o: &ColPartition) -> bool {
         if self.median_bottom == i32::MAX || o.median_bottom == i32::MAX {
             return false;
@@ -303,24 +396,51 @@ impl ColPartition {
         overlap * 3 > height
     }
     pub fn within_same_margins(&self, o: &ColPartition) -> bool {
-        self.left_margin <= o.bounding_box.l && self.bounding_box.l >= o.left_margin && self.bounding_box.r <= o.right_margin && self.right_margin >= o.bounding_box.r
+        self.left_margin <= o.bounding_box.l
+            && self.bounding_box.l >= o.left_margin
+            && self.bounding_box.r <= o.right_margin
+            && self.right_margin >= o.bounding_box.r
     }
     pub fn types_match_t(t1: RegionType, t2: RegionType) -> bool {
-        (t1 == t2 || t1 == RegionType::Unknown || t2 == RegionType::Unknown) && !is_line_type(t1) && !is_line_type(t2)
+        (t1 == t2 || t1 == RegionType::Unknown || t2 == RegionType::Unknown)
+            && !is_line_type(t1)
+            && !is_line_type(t2)
     }
-    pub fn types_match(&self, o: &ColPartition) -> bool { ColPartition::types_match_t(self.blob_type, o.blob_type) }
+    pub fn types_match(&self, o: &ColPartition) -> bool {
+        ColPartition::types_match_t(self.blob_type, o.blob_type)
+    }
     pub fn types_similar(t1: PolyType, t2: PolyType) -> bool {
-        t1 == t2 || (t1 == PolyType::FlowingText && t2 == PolyType::InlineEquation) || (t2 == PolyType::FlowingText && t1 == PolyType::InlineEquation)
+        t1 == t2
+            || (t1 == PolyType::FlowingText && t2 == PolyType::InlineEquation)
+            || (t2 == PolyType::FlowingText && t1 == PolyType::InlineEquation)
     }
-    pub fn is_line_type(&self) -> bool { self.type_.is_line() }
-    pub fn is_image_type(&self) -> bool { self.type_.is_image() }
-    pub fn is_text_type(&self) -> bool { self.type_.is_text() }
-    pub fn is_pullout_type(&self) -> bool { self.type_ == PolyType::PulloutImage || self.type_ == PolyType::PulloutText }
-    pub fn is_vertical_type(&self) -> bool { self.blob_type == RegionType::VertText || self.blob_type == RegionType::VLine }
-    pub fn is_horizontal_type(&self) -> bool { self.blob_type == RegionType::Text || self.blob_type == RegionType::HLine }
-    pub fn is_unmergeable_type(&self) -> bool { unmergeable_type(self.blob_type) || self.type_ == PolyType::Noise }
-    pub fn is_vertical_line(&self) -> bool { self.is_vertical_type() && self.is_line_type() }
-    pub fn is_horizontal_line(&self) -> bool { self.is_horizontal_type() && self.is_line_type() }
+    pub fn is_line_type(&self) -> bool {
+        self.type_.is_line()
+    }
+    pub fn is_image_type(&self) -> bool {
+        self.type_.is_image()
+    }
+    pub fn is_text_type(&self) -> bool {
+        self.type_.is_text()
+    }
+    pub fn is_pullout_type(&self) -> bool {
+        self.type_ == PolyType::PulloutImage || self.type_ == PolyType::PulloutText
+    }
+    pub fn is_vertical_type(&self) -> bool {
+        self.blob_type == RegionType::VertText || self.blob_type == RegionType::VLine
+    }
+    pub fn is_horizontal_type(&self) -> bool {
+        self.blob_type == RegionType::Text || self.blob_type == RegionType::HLine
+    }
+    pub fn is_unmergeable_type(&self) -> bool {
+        unmergeable_type(self.blob_type) || self.type_ == PolyType::Noise
+    }
+    pub fn is_vertical_line(&self) -> bool {
+        self.is_vertical_type() && self.is_line_type()
+    }
+    pub fn is_horizontal_line(&self) -> bool {
+        self.is_horizontal_type() && self.is_line_type()
+    }
     pub fn set_table_type(&mut self) {
         if self.type_ != PolyType::Table {
             self.type_before_table = self.type_;
@@ -332,7 +452,9 @@ impl ColPartition {
             self.type_ = self.type_before_table;
         }
     }
-    pub fn is_in_same_column_as(&self, part: &ColPartition) -> bool { self.last_column >= part.first_column && self.first_column <= part.last_column }
+    pub fn is_in_same_column_as(&self, part: &ColPartition) -> bool {
+        self.last_column >= part.first_column && self.first_column <= part.last_column
+    }
     /// `SortByBBox`
     pub fn sort_by_bbox(p1: &ColPartition, p2: &ColPartition) -> i32 {
         let (b1, b2) = (&p1.bounding_box, &p2.bounding_box);
@@ -346,10 +468,18 @@ impl ColPartition {
     /// `MatchingColumns`
     pub fn matching_columns(&self, o: &ColPartition) -> bool {
         let y = (self.mid_y() + o.mid_y()) / 2;
-        if !nearly_equal(o.left_at_y(y) / K_COLUMN_WIDTH_FACTOR, self.left_at_y(y) / K_COLUMN_WIDTH_FACTOR, 1) {
+        if !nearly_equal(
+            o.left_at_y(y) / K_COLUMN_WIDTH_FACTOR,
+            self.left_at_y(y) / K_COLUMN_WIDTH_FACTOR,
+            1,
+        ) {
             return false;
         }
-        if !nearly_equal(o.right_at_y(y) / K_COLUMN_WIDTH_FACTOR, self.right_at_y(y) / K_COLUMN_WIDTH_FACTOR, 1) {
+        if !nearly_equal(
+            o.right_at_y(y) / K_COLUMN_WIDTH_FACTOR,
+            self.right_at_y(y) / K_COLUMN_WIDTH_FACTOR,
+            1,
+        ) {
             return false;
         }
         true
@@ -418,7 +548,11 @@ impl ColPartition {
     pub fn partition_type(&self, mut flow: Span) -> PolyType {
         use RegionType as R;
         if flow == Span::Noise {
-            if self.blob_type != R::HLine && self.blob_type != R::VLine && self.blob_type != R::RectImage && self.blob_type != R::VertText {
+            if self.blob_type != R::HLine
+                && self.blob_type != R::VLine
+                && self.blob_type != R::RectImage
+                && self.blob_type != R::VertText
+            {
                 return PolyType::Noise;
             }
             flow = Span::Flowing;
@@ -446,30 +580,50 @@ impl ColPartition {
     pub fn spacing_equal(&self, spacing: i32, resolution: i32) -> bool {
         let bottom_error = self.bottom_spacing_margin(resolution);
         let top_error = self.top_spacing_margin(resolution);
-        nearly_equal(self.bottom_spacing, spacing, bottom_error) && nearly_equal(self.top_spacing, spacing, top_error)
+        nearly_equal(self.bottom_spacing, spacing, bottom_error)
+            && nearly_equal(self.top_spacing, spacing, top_error)
     }
     /// `SpacingsEqual`
     pub fn spacings_equal(&self, o: &ColPartition, resolution: i32) -> bool {
-        let bottom_error = self.bottom_spacing_margin(resolution).max(o.bottom_spacing_margin(resolution));
-        let top_error = self.top_spacing_margin(resolution).max(o.top_spacing_margin(resolution));
+        let bottom_error = self
+            .bottom_spacing_margin(resolution)
+            .max(o.bottom_spacing_margin(resolution));
+        let top_error = self
+            .top_spacing_margin(resolution)
+            .max(o.top_spacing_margin(resolution));
         nearly_equal(self.bottom_spacing, o.bottom_spacing, bottom_error)
-            && (nearly_equal(self.top_spacing, o.top_spacing, top_error) || nearly_equal(self.top_spacing + o.top_spacing, self.bottom_spacing * 2, bottom_error))
+            && (nearly_equal(self.top_spacing, o.top_spacing, top_error)
+                || nearly_equal(
+                    self.top_spacing + o.top_spacing,
+                    self.bottom_spacing * 2,
+                    bottom_error,
+                ))
     }
     /// `SummedSpacingOK`
     pub fn summed_spacing_ok(&self, o: &ColPartition, spacing: i32, resolution: i32) -> bool {
-        let bottom_error = self.bottom_spacing_margin(resolution).max(o.bottom_spacing_margin(resolution));
-        let top_error = self.top_spacing_margin(resolution).max(o.top_spacing_margin(resolution));
+        let bottom_error = self
+            .bottom_spacing_margin(resolution)
+            .max(o.bottom_spacing_margin(resolution));
+        let top_error = self
+            .top_spacing_margin(resolution)
+            .max(o.top_spacing_margin(resolution));
         let bottom_total = self.bottom_spacing + o.bottom_spacing;
         let top_total = self.top_spacing + o.top_spacing;
-        (nearly_equal(spacing, bottom_total, bottom_error) && nearly_equal(spacing, top_total, top_error))
-            || (nearly_equal(spacing * 2, bottom_total, bottom_error) && nearly_equal(spacing * 2, top_total, top_error))
+        (nearly_equal(spacing, bottom_total, bottom_error)
+            && nearly_equal(spacing, top_total, top_error))
+            || (nearly_equal(spacing * 2, bottom_total, bottom_error)
+                && nearly_equal(spacing * 2, top_total, top_error))
     }
-    pub fn bottom_spacing_margin(&self, resolution: i32) -> i32 { (K_MAX_SPACING_DRIFT * resolution as f64 + 0.5) as i32 + self.side_step }
+    pub fn bottom_spacing_margin(&self, resolution: i32) -> i32 {
+        (K_MAX_SPACING_DRIFT * resolution as f64 + 0.5) as i32 + self.side_step
+    }
     pub fn top_spacing_margin(&self, resolution: i32) -> i32 {
-        (K_MAX_TOP_SPACING_FRACTION * self.median_height as f64 + 0.5) as i32 + self.bottom_spacing_margin(resolution)
+        (K_MAX_TOP_SPACING_FRACTION * self.median_height as f64 + 0.5) as i32
+            + self.bottom_spacing_margin(resolution)
     }
     pub fn sizes_similar(&self, o: &ColPartition) -> bool {
-        self.median_height as f64 <= o.median_height as f64 * K_MAX_SIZE_RATIO && o.median_height as f64 <= self.median_height as f64 * K_MAX_SIZE_RATIO
+        self.median_height as f64 <= o.median_height as f64 * K_MAX_SIZE_RATIO
+            && o.median_height as f64 <= self.median_height as f64 * K_MAX_SIZE_RATIO
     }
     /// `ThisPartitionBetter`
     pub fn this_partition_better(&self, bx: &TBox, other: &ColPartition) -> bool {
@@ -512,24 +666,42 @@ pub struct Parts {
 }
 
 impl Default for Parts {
-    fn default() -> Self { Parts::new() }
+    fn default() -> Self {
+        Parts::new()
+    }
 }
 
 impl std::ops::Index<u32> for Parts {
     type Output = ColPartition;
-    fn index(&self, i: u32) -> &ColPartition { &self.v[i as usize] }
+    fn index(&self, i: u32) -> &ColPartition {
+        &self.v[i as usize]
+    }
 }
 impl std::ops::IndexMut<u32> for Parts {
-    fn index_mut(&mut self, i: u32) -> &mut ColPartition { &mut self.v[i as usize] }
+    fn index_mut(&mut self, i: u32) -> &mut ColPartition {
+        &mut self.v[i as usize]
+    }
 }
 
 /// Box for the `SortByBoxLeft<ColPartition>` comparator
-fn pbox(v: &[ColPartition], id: u32) -> TBox { v[id as usize].bounding_box }
+fn pbox(v: &[ColPartition], id: u32) -> TBox {
+    v[id as usize].bounding_box
+}
 
 impl Parts {
-    pub fn new() -> Parts { Parts { v: Vec::new(), l: Links::new(true), cl: CLinks::new() } }
-    pub fn new_list(&mut self) -> ListId { self.l.new_list() }
-    pub fn new_clist(&mut self) -> ListId { self.cl.new_list() }
+    pub fn new() -> Parts {
+        Parts {
+            v: Vec::new(),
+            l: Links::new(true),
+            cl: CLinks::new(),
+        }
+    }
+    pub fn new_list(&mut self) -> ListId {
+        self.l.new_list()
+    }
+    pub fn new_clist(&mut self) -> ListId {
+        self.cl.new_list()
+    }
 
     /// `ColPartition(blob_type, vertical)`
     pub fn new_part(&mut self, blob_type: RegionType, vertical: ICoord) -> u32 {
@@ -587,12 +759,28 @@ impl Parts {
         id
     }
 
-    pub fn boxes(&self, p: u32) -> Vec<u32> { self.cl.items(self.v[p as usize].boxes) }
-    pub fn boxes_count(&self, p: u32) -> i32 { self.cl.length(self.v[p as usize].boxes) }
-    pub fn is_empty(&self, p: u32) -> bool { self.cl.empty(self.v[p as usize].boxes) }
-    pub fn is_singleton(&self, p: u32) -> bool { self.cl.singleton(self.v[p as usize].boxes) }
-    pub fn partners(&self, p: u32, upper: bool) -> ListId { if upper { self.v[p as usize].upper_partners } else { self.v[p as usize].lower_partners } }
-    pub fn partner_ids(&self, p: u32, upper: bool) -> Vec<u32> { self.cl.items(self.partners(p, upper)) }
+    pub fn boxes(&self, p: u32) -> Vec<u32> {
+        self.cl.items(self.v[p as usize].boxes)
+    }
+    pub fn boxes_count(&self, p: u32) -> i32 {
+        self.cl.length(self.v[p as usize].boxes)
+    }
+    pub fn is_empty(&self, p: u32) -> bool {
+        self.cl.empty(self.v[p as usize].boxes)
+    }
+    pub fn is_singleton(&self, p: u32) -> bool {
+        self.cl.singleton(self.v[p as usize].boxes)
+    }
+    pub fn partners(&self, p: u32, upper: bool) -> ListId {
+        if upper {
+            self.v[p as usize].upper_partners
+        } else {
+            self.v[p as usize].lower_partners
+        }
+    }
+    pub fn partner_ids(&self, p: u32, upper: bool) -> Vec<u32> {
+        self.cl.items(self.partners(p, upper))
+    }
     pub fn set_owns_blobs(&mut self, p: u32, owns: bool) {
         assert!(self.is_empty(p));
         self.v[p as usize].owns_blobs = owns;
@@ -610,7 +798,14 @@ impl Parts {
     }
 
     /// `FakePartition(box, block_type, blob_type, flow)`: partition with a fake blob (the new blob is added to the Heap)
-    pub fn fake_partition(&mut self, h: &mut super::blobbox::Heap, bx: TBox, block_type: PolyType, blob_type: RegionType, flow: FlowType) -> u32 {
+    pub fn fake_partition(
+        &mut self,
+        h: &mut super::blobbox::Heap,
+        bx: TBox,
+        block_type: PolyType,
+        blob_type: RegionType,
+        flow: FlowType,
+    ) -> u32 {
         let part = self.new_part(blob_type, ICoord { x: 0, y: 1 });
         self.v[part as usize].type_ = block_type;
         self.v[part as usize].flow = flow;
@@ -627,7 +822,12 @@ impl Parts {
     }
 
     /// `MakeBigPartition(box, big_part_list)`
-    pub fn make_big_partition(&mut self, bb: &mut [BlobNBox], b: u32, big_part_list: Option<ListId>) -> u32 {
+    pub fn make_big_partition(
+        &mut self,
+        bb: &mut [BlobNBox],
+        b: u32,
+        big_part_list: Option<ListId>,
+    ) -> u32 {
         bb[b as usize].owner = NIL;
         let single = self.new_part(RegionType::Unknown, ICoord { x: 0, y: 1 });
         self.v[single as usize].flow = FlowType::None;
@@ -643,7 +843,15 @@ impl Parts {
     }
 
     /// `MakeLinePartition(blob_type, vertical, left, bottom, right, top)`
-    pub fn make_line_partition(&mut self, blob_type: RegionType, vertical: ICoord, left: i32, bottom: i32, right: i32, top: i32) -> u32 {
+    pub fn make_line_partition(
+        &mut self,
+        blob_type: RegionType,
+        vertical: ICoord,
+        left: i32,
+        bottom: i32,
+        right: i32,
+        top: i32,
+    ) -> u32 {
         let p = self.new_part(blob_type, vertical);
         let c = &mut self.v[p as usize];
         c.bounding_box = TBox::new(left, bottom, right, top);
@@ -673,16 +881,20 @@ impl Parts {
         let bxf = |id: u32| bb[id as usize].bx;
         if self.v[p as usize].is_vertical_type() {
             if !self.v[p as usize].last_add_was_vertical {
-                self.cl.sort(boxes, |a, b| sort_by_box_bottom(&bxf(a), &bxf(b)));
+                self.cl
+                    .sort(boxes, |a, b| sort_by_box_bottom(&bxf(a), &bxf(b)));
                 self.v[p as usize].last_add_was_vertical = true;
             }
-            self.cl.add_sorted(boxes, |a, b| sort_by_box_bottom(&bxf(a), &bxf(b)), true, b);
+            self.cl
+                .add_sorted(boxes, |a, b| sort_by_box_bottom(&bxf(a), &bxf(b)), true, b);
         } else {
             if self.v[p as usize].last_add_was_vertical {
-                self.cl.sort(boxes, |a, b| sort_by_box_left(&bxf(a), &bxf(b)));
+                self.cl
+                    .sort(boxes, |a, b| sort_by_box_left(&bxf(a), &bxf(b)));
                 self.v[p as usize].last_add_was_vertical = false;
             }
-            self.cl.add_sorted(boxes, |a, b| sort_by_box_left(&bxf(a), &bxf(b)), true, b);
+            self.cl
+                .add_sorted(boxes, |a, b| sort_by_box_left(&bxf(a), &bxf(b)), true, b);
         }
         let c = &mut self.v[p as usize];
         if !c.left_key_tab {
@@ -835,7 +1047,10 @@ impl Parts {
 
     /// `ConfirmNoTabViolation`
     pub fn confirm_no_tab_violation(&self, bb: &[BlobNBox], p: u32, o: u32) -> bool {
-        let (a, b) = (&self.v[p as usize].bounding_box, &self.v[o as usize].bounding_box);
+        let (a, b) = (
+            &self.v[p as usize].bounding_box,
+            &self.v[o as usize].bounding_box,
+        );
         if a.r < b.l && a.r < self.left_blob_rule(bb, o) {
             return false;
         }
@@ -852,11 +1067,22 @@ impl Parts {
     }
 
     /// `MatchingStrokeWidth`
-    pub fn matching_stroke_width(&self, bb: &[BlobNBox], p: u32, o: u32, fractional_tolerance: f64, constant_tolerance: f64) -> bool {
+    pub fn matching_stroke_width(
+        &self,
+        bb: &[BlobNBox],
+        p: u32,
+        o: u32,
+        fractional_tolerance: f64,
+        constant_tolerance: f64,
+    ) -> bool {
         let (a, b) = (self.boxes(p), self.boxes(o));
         let (mut m, mut n) = (0, 0);
         for (x, y) in a.iter().zip(b.iter()) {
-            if bb[*x as usize].matching_stroke_width(&bb[*y as usize], fractional_tolerance, constant_tolerance) {
+            if bb[*x as usize].matching_stroke_width(
+                &bb[*y as usize],
+                fractional_tolerance,
+                constant_tolerance,
+            ) {
                 m += 1;
             } else {
                 n += 1;
@@ -886,13 +1112,25 @@ impl Parts {
     }
 
     /// `LeftBlobRule`
-    pub fn left_blob_rule(&self, bb: &[BlobNBox], p: u32) -> i32 { bb[self.cl.first_data(self.v[p as usize].boxes) as usize].left_rule }
+    pub fn left_blob_rule(&self, bb: &[BlobNBox], p: u32) -> i32 {
+        bb[self.cl.first_data(self.v[p as usize].boxes) as usize].left_rule
+    }
     /// `RightBlobRule`
-    pub fn right_blob_rule(&self, bb: &[BlobNBox], p: u32) -> i32 { bb[self.cl.last_data(self.v[p as usize].boxes) as usize].right_rule }
+    pub fn right_blob_rule(&self, bb: &[BlobNBox], p: u32) -> i32 {
+        bb[self.cl.last_data(self.v[p as usize].boxes) as usize].right_rule
+    }
 
     /// `SpecialBlobsCount`
-    pub fn special_blobs_count(&self, bb: &[BlobNBox], p: u32, t: super::blobbox::SpecialText) -> i32 {
-        self.boxes(p).iter().filter(|&&b| bb[b as usize].spt_type == t).count() as i32
+    pub fn special_blobs_count(
+        &self,
+        bb: &[BlobNBox],
+        p: u32,
+        t: super::blobbox::SpecialText,
+    ) -> i32 {
+        self.boxes(p)
+            .iter()
+            .filter(|&&b| bb[b as usize].spt_type == t)
+            .count() as i32
     }
     /// `ComputeSpecialBlobsDensity`
     pub fn compute_special_blobs_density(&mut self, bb: &[BlobNBox], p: u32) {
@@ -914,7 +1152,17 @@ impl Parts {
     pub fn add_partner(&mut self, p: u32, upper: bool, partner: u32) {
         let v = &self.v;
         let cmp = |a: u32, b: u32| sort_by_box_left(&pbox(v, a), &pbox(v, b));
-        let (pl, ml) = if upper { (v[partner as usize].lower_partners, v[p as usize].upper_partners) } else { (v[partner as usize].upper_partners, v[p as usize].lower_partners) };
+        let (pl, ml) = if upper {
+            (
+                v[partner as usize].lower_partners,
+                v[p as usize].upper_partners,
+            )
+        } else {
+            (
+                v[partner as usize].upper_partners,
+                v[p as usize].lower_partners,
+            )
+        };
         self.cl.add_sorted(pl, cmp, true, p);
         self.cl.add_sorted(ml, cmp, true, partner);
     }
@@ -941,14 +1189,24 @@ impl Parts {
     }
 
     /// `Absorb(other, cb)`: `other` is deleted.
-    pub fn absorb(&mut self, bb: &mut [BlobNBox], p: u32, other: u32, cb: Option<&dyn Fn(i32) -> bool>) {
-        assert_eq!(self.v[p as usize].owns_blobs, self.v[other as usize].owns_blobs);
+    pub fn absorb(
+        &mut self,
+        bb: &mut [BlobNBox],
+        p: u32,
+        other: u32,
+        cb: Option<&dyn Fn(i32) -> bool>,
+    ) {
+        assert_eq!(
+            self.v[p as usize].owns_blobs,
+            self.v[other as usize].owns_blobs
+        );
         // special_blobs_densities_ (as in Tesseract: zeroed first)
         self.v[p as usize].special_blobs_densities = [0.0; BSTT_COUNT];
         let w1 = self.boxes_count(p) as u32;
         let w2 = self.boxes_count(other) as u32;
         for t in 0..BSTT_COUNT {
-            let new_val = self.v[p as usize].special_blobs_densities[t] * w1 as f32 + self.v[other as usize].special_blobs_densities[t] * w2 as f32;
+            let new_val = self.v[p as usize].special_blobs_densities[t] * w1 as f32
+                + self.v[other as usize].special_blobs_densities[t] * w2 as f32;
             if w1 == 0 || w2 == 0 {
                 assert!(w1 + w2 > 0);
                 self.v[p as usize].special_blobs_densities[t] = new_val / (w1 + w2) as f32;
@@ -999,10 +1257,12 @@ impl Parts {
         {
             let bxf = |id: u32| bb[id as usize].bx;
             if self.v[p as usize].is_vertical_type() {
-                self.cl.sort(boxes, |a, b| sort_by_box_bottom(&bxf(a), &bxf(b)));
+                self.cl
+                    .sort(boxes, |a, b| sort_by_box_bottom(&bxf(a), &bxf(b)));
                 self.v[p as usize].last_add_was_vertical = true;
             } else {
-                self.cl.sort(boxes, |a, b| sort_by_box_left(&bxf(a), &bxf(b)));
+                self.cl
+                    .sort(boxes, |a, b| sort_by_box_left(&bxf(a), &bxf(b)));
                 self.v[p as usize].last_add_was_vertical = false;
             }
         }
@@ -1026,7 +1286,11 @@ impl Parts {
 
     /// `OKMergeOverlap`
     pub fn ok_merge_overlap(&self, p: u32, m1: u32, m2: u32, ok_box_overlap: i32) -> bool {
-        let (me, a, b) = (&self.v[p as usize], &self.v[m1 as usize], &self.v[m2 as usize]);
+        let (me, a, b) = (
+            &self.v[p as usize],
+            &self.v[m1 as usize],
+            &self.v[m2 as usize],
+        );
         if me.is_vertical_type() || a.is_vertical_type() || b.is_vertical_type() {
             return false;
         }
@@ -1034,7 +1298,11 @@ impl Parts {
             return false;
         }
         let merged = a.bounding_box.union(&b.bounding_box);
-        if merged.b < me.median_top && merged.t > me.median_bottom && merged.b < me.bounding_box.t - ok_box_overlap && merged.t > me.bounding_box.b + ok_box_overlap {
+        if merged.b < me.median_top
+            && merged.t > me.median_bottom
+            && merged.b < me.bounding_box.t - ok_box_overlap
+            && merged.t > me.bounding_box.b + ok_box_overlap
+        {
             return false;
         }
         true
@@ -1208,7 +1476,10 @@ impl Parts {
         {
             let c = &mut self.v[p as usize];
             let bx = c.bounding_box;
-            if c.is_image_type() || c.blob_type == RegionType::RectImage || c.blob_type == RegionType::PolyImage {
+            if c.is_image_type()
+                || c.blob_type == RegionType::RectImage
+                || c.blob_type == RegionType::PolyImage
+            {
                 c.median_top = bx.t;
                 c.median_bottom = bx.b;
                 c.median_height = bx.height();
@@ -1257,7 +1528,10 @@ impl Parts {
 
     /// `CountOverlappingBoxes`
     pub fn count_overlapping_boxes(&self, bb: &[BlobNBox], p: u32, bx: &TBox) -> i32 {
-        self.boxes(p).iter().filter(|&&b| bx.overlap(&bb[b as usize].bx)).count() as i32
+        self.boxes(p)
+            .iter()
+            .filter(|&&b| bx.overlap(&bb[b as usize].bx))
+            .count() as i32
     }
 
     /// `SetColumnGoodness`
@@ -1294,7 +1568,10 @@ impl Parts {
         let max_width = median_gap.max(median_width);
         let min_width = median_gap.min(median_width);
         let gap_iqr = gap_stats.ile(0.75) - gap_stats.ile(0.25);
-        if gap_iqr < max_width * K_MAX_LEADER_GAP_FRACTION_OF_MAX && gap_iqr < min_width * K_MAX_LEADER_GAP_FRACTION_OF_MIN && blob_count >= K_MIN_LEADER_COUNT {
+        if gap_iqr < max_width * K_MAX_LEADER_GAP_FRACTION_OF_MAX
+            && gap_iqr < min_width * K_MAX_LEADER_GAP_FRACTION_OF_MIN
+            && blob_count >= K_MIN_LEADER_COUNT
+        {
             let offset = (gap_iqr * 2.0).ceil() as i32;
             let mut min_step = (median_gap + median_width + 0.5) as i32;
             let max_step = min_step + offset;
@@ -1353,7 +1630,12 @@ impl Parts {
     }
 
     /// `SetRegionAndFlowTypesFromProjectionValue`
-    pub fn set_region_and_flow_types_from_projection_value(&mut self, bb: &mut [BlobNBox], p: u32, value: i32) {
+    pub fn set_region_and_flow_types_from_projection_value(
+        &mut self,
+        bb: &mut [BlobNBox],
+        p: u32,
+        value: i32,
+    ) {
         let mut blob_count = 0;
         let mut good_blob_score = 0;
         let mut noisy_count = 0;
@@ -1392,7 +1674,11 @@ impl Parts {
                     short_side = c.bounding_box.width();
                     c.blob_type = RegionType::VertText;
                 }
-                let mut strong_score = if blob_count >= K_HORZ_STRONG_TEXTLINE_COUNT { 1 } else { 0 };
+                let mut strong_score = if blob_count >= K_HORZ_STRONG_TEXTLINE_COUNT {
+                    1
+                } else {
+                    0
+                };
                 if short_side > K_HORZ_STRONG_TEXTLINE_HEIGHT {
                     strong_score += 1;
                 }
@@ -1433,7 +1719,10 @@ impl Parts {
                 blob.flow = c.flow;
             }
             blob.region_type = c.blob_type;
-            assert!(blob.owner == NIL || blob.owner == p, "SetBlobTypes: ownership");
+            assert!(
+                blob.owner == NIL || blob.owner == p,
+                "SetBlobTypes: ownership"
+            );
         }
     }
 
@@ -1453,7 +1742,10 @@ impl Parts {
             let mut i = 1;
             while i < n && i != n - 1 {
                 bx = bb[ids[i] as usize].bx;
-                linepoints.add(ICoord { x: bx.r, y: w16((bx.t + bx.b) / 2) });
+                linepoints.add(ICoord {
+                    x: bx.r,
+                    y: w16((bx.t + bx.b) / 2),
+                });
                 total_height += bx.width();
                 coverage += bx.height();
                 height_count += 1;
@@ -1470,7 +1762,10 @@ impl Parts {
             let mut i = 1;
             while i < n && i != n - 1 {
                 bx = bb[ids[i] as usize].bx;
-                linepoints.add(ICoord { x: w16((bx.l + bx.r) / 2), y: bx.b });
+                linepoints.add(ICoord {
+                    x: w16((bx.l + bx.r) / 2),
+                    y: bx.b,
+                });
                 total_height += bx.height();
                 coverage += bx.width();
                 height_count += 1;
@@ -1525,9 +1820,13 @@ impl Parts {
         while !it.cycled_list(&self.cl.l) {
             let partner = self.cl.it_data(&it);
             let remove = if !image_like {
-                !ColPartition::types_similar(self.v[p as usize].type_, self.v[partner as usize].type_)
+                !ColPartition::types_similar(
+                    self.v[p as usize].type_,
+                    self.v[partner as usize].type_,
+                )
             } else {
-                self.v[partner as usize].blob_type != RegionType::PolyImage || self.v[p as usize].blob_type != RegionType::PolyImage
+                self.v[partner as usize].blob_type != RegionType::PolyImage
+                    || self.v[p as usize].blob_type != RegionType::PolyImage
             };
             if remove {
                 self.remove_partner(partner, !upper, p);
@@ -1613,13 +1912,19 @@ impl Parts {
     }
 
     // ------------------------------------------------------------ ColPartition_LIST helpers
-    pub fn list_ids(&self, l: ListId) -> Vec<u32> { self.l.ids(l) }
-    pub fn list_push(&mut self, l: ListId, p: u32) { self.l.push_back(l, p); }
+    pub fn list_ids(&self, l: ListId) -> Vec<u32> {
+        self.l.ids(l)
+    }
+    pub fn list_push(&mut self, l: ListId, p: u32) {
+        self.l.push_back(l, p);
+    }
     pub fn list_sort(&mut self, l: ListId, cmp: impl Fn(&ColPartition, &ColPartition) -> i32) {
         let v = &self.v;
         self.l.sort(l, |a, b| cmp(&v[a as usize], &v[b as usize]));
     }
-    pub fn it(&self, l: ListId) -> EIt { EIt::new(&self.l, l) }
+    pub fn it(&self, l: ListId) -> EIt {
+        EIt::new(&self.l, l)
+    }
 }
 
 // ------------------------------------------------------------------ LineSpacingBlocks helpers
@@ -1645,12 +1950,20 @@ fn median_spacing(ps: &Parts, page_height: i32, it: &EIt) -> i32 {
 }
 
 /// `OKSpacingBlip(resolution, median_spacing, parts + offset)`
-fn ok_spacing_blip(ps: &Parts, resolution: i32, median: i32, n: &[u32; PN_COUNT], offset: i32) -> bool {
+fn ok_spacing_blip(
+    ps: &Parts,
+    resolution: i32,
+    median: i32,
+    n: &[u32; PN_COUNT],
+    offset: i32,
+) -> bool {
     let at = |i: usize| n[(i as i32 + offset) as usize];
     let (up, lo) = (at(PN_UPPER), at(PN_LOWER));
     ps.v[up as usize].summed_spacing_ok(&ps.v[lo as usize], median, resolution)
-        && ((at(PN_ABOVE1) != NIL && ps.v[at(PN_ABOVE1) as usize].spacing_equal(median, resolution))
-            || (at(PN_BELOW1) != NIL && ps.v[at(PN_BELOW1) as usize].spacing_equal(median, resolution)))
+        && ((at(PN_ABOVE1) != NIL
+            && ps.v[at(PN_ABOVE1) as usize].spacing_equal(median, resolution))
+            || (at(PN_BELOW1) != NIL
+                && ps.v[at(PN_BELOW1) as usize].spacing_equal(median, resolution)))
 }
 
 impl Parts {
@@ -1678,8 +1991,14 @@ impl Parts {
                 let (up, lo) = (&self.v[n[PN_UPPER] as usize], &self.v[n[PN_LOWER] as usize]);
                 !up.spacings_equal(lo, resolution)
                     && !ok_spacing_blip(self, resolution, median_space, &n, 0)
-                    && (n[PN_UPPER - 1] == NIL || n[PN_LOWER - 1] == NIL || !ok_spacing_blip(self, resolution, median_space, &n, -1) || !lo.spacing_equal(median_space, resolution))
-                    && (n[PN_UPPER + 1] == NIL || n[PN_LOWER + 1] == NIL || !ok_spacing_blip(self, resolution, median_space, &n, 1) || !up.spacing_equal(median_space, resolution))
+                    && (n[PN_UPPER - 1] == NIL
+                        || n[PN_LOWER - 1] == NIL
+                        || !ok_spacing_blip(self, resolution, median_space, &n, -1)
+                        || !lo.spacing_equal(median_space, resolution))
+                    && (n[PN_UPPER + 1] == NIL
+                        || n[PN_LOWER + 1] == NIL
+                        || !ok_spacing_blip(self, resolution, median_space, &n, 1)
+                        || !up.spacing_equal(median_space, resolution))
             };
             if cond {
                 let mut sum_it = start_it.clone();
@@ -1782,26 +2101,44 @@ impl Parts {
         loop {
             part_it.forward(s);
             part = part_it.data();
-            if !(!part_it.at_first(s) && update_left_margin(&v[part as usize], &mut margin_left, &mut margin_right)) {
+            if !(!part_it.at_first(s)
+                && update_left_margin(&v[part as usize], &mut margin_left, &mut margin_right))
+            {
                 break;
             }
         }
         let mut next_margin_right = i32::MAX;
         let mut next_margin_left = -i32::MAX;
-        update_left_margin(&v[part as usize], &mut next_margin_left, &mut next_margin_right);
+        update_left_margin(
+            &v[part as usize],
+            &mut next_margin_left,
+            &mut next_margin_right,
+        );
         if next_margin_left > margin_right {
             let mut next_it = part_it.clone();
             loop {
                 next_it.forward(s);
                 part = next_it.data();
-                if !(!next_it.at_first(s) && update_left_margin(&v[part as usize], &mut next_margin_left, &mut next_margin_right)) {
+                if !(!next_it.at_first(s)
+                    && update_left_margin(
+                        &v[part as usize],
+                        &mut next_margin_left,
+                        &mut next_margin_right,
+                    ))
+                {
                     break;
                 }
             }
             loop {
                 part_it.backward(s);
                 part = part_it.data();
-                if !(part != start_part && update_left_margin(&v[part as usize], &mut next_margin_left, &mut next_margin_right)) {
+                if !(part != start_part
+                    && update_left_margin(
+                        &v[part as usize],
+                        &mut next_margin_left,
+                        &mut next_margin_right,
+                    ))
+                {
                     break;
                 }
             }
@@ -1813,8 +2150,14 @@ impl Parts {
         if !part_it.at_first(s) && v[part_it.data() as usize].bounding_box.t < end_y {
             end_y = (end_y + v[part_it.data() as usize].bounding_box.t) / 2;
         }
-        let start = ICoord { x: w16(pc.x_at_y(margin_right, start_y)), y: w16(start_y) };
-        let end = ICoord { x: w16(pc.x_at_y(margin_right, end_y)), y: w16(end_y) };
+        let start = ICoord {
+            x: w16(pc.x_at_y(margin_right, start_y)),
+            y: w16(start_y),
+        };
+        let end = ICoord {
+            x: w16(pc.x_at_y(margin_right, end_y)),
+            y: w16(end_y),
+        };
         (start, end)
     }
 
@@ -1839,26 +2182,44 @@ impl Parts {
         loop {
             part_it.backward(s);
             part = part_it.data();
-            if !(!part_it.at_last(s) && update_right_margin(&v[part as usize], &mut margin_left, &mut margin_right)) {
+            if !(!part_it.at_last(s)
+                && update_right_margin(&v[part as usize], &mut margin_left, &mut margin_right))
+            {
                 break;
             }
         }
         let mut next_margin_right = i32::MAX;
         let mut next_margin_left = -i32::MAX;
-        update_right_margin(&v[part as usize], &mut next_margin_left, &mut next_margin_right);
+        update_right_margin(
+            &v[part as usize],
+            &mut next_margin_left,
+            &mut next_margin_right,
+        );
         if next_margin_right < margin_left {
             let mut next_it = part_it.clone();
             loop {
                 next_it.backward(s);
                 part = next_it.data();
-                if !(!next_it.at_last(s) && update_right_margin(&v[part as usize], &mut next_margin_left, &mut next_margin_right)) {
+                if !(!next_it.at_last(s)
+                    && update_right_margin(
+                        &v[part as usize],
+                        &mut next_margin_left,
+                        &mut next_margin_right,
+                    ))
+                {
                     break;
                 }
             }
             loop {
                 part_it.forward(s);
                 part = part_it.data();
-                if !(part != start_part && update_right_margin(&v[part as usize], &mut next_margin_left, &mut next_margin_right)) {
+                if !(part != start_part
+                    && update_right_margin(
+                        &v[part as usize],
+                        &mut next_margin_left,
+                        &mut next_margin_right,
+                    ))
+                {
                     break;
                 }
             }
@@ -1870,8 +2231,14 @@ impl Parts {
         if !part_it.at_last(s) && v[part_it.data() as usize].bounding_box.b > end_y {
             end_y = (end_y + v[part_it.data() as usize].bounding_box.b) / 2;
         }
-        let start = ICoord { x: w16(pc.x_at_y(margin_left, start_y)), y: w16(start_y) };
-        let end = ICoord { x: w16(pc.x_at_y(margin_left, end_y)), y: w16(end_y) };
+        let start = ICoord {
+            x: w16(pc.x_at_y(margin_left, start_y)),
+            y: w16(start_y),
+        };
+        let end = ICoord {
+            x: w16(pc.x_at_y(margin_left, end_y)),
+            y: w16(end_y),
+        };
         (start, end)
     }
 }

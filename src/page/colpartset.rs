@@ -38,7 +38,9 @@ pub struct Sets {
 
 impl std::ops::Index<u32> for Sets {
     type Output = ColPartitionSet;
-    fn index(&self, i: u32) -> &ColPartitionSet { &self.v[i as usize] }
+    fn index(&self, i: u32) -> &ColPartitionSet {
+        &self.v[i as usize]
+    }
 }
 
 /// Width callback (`WidthCallback`)
@@ -50,7 +52,14 @@ impl Sets {
         let parts = ps.new_list();
         let mut it = ps.it(parts);
         it.add_list_after(&mut ps.l, list);
-        self.v.push(ColPartitionSet { alive: true, parts, good_column_count: 0, good_coverage: 0, bad_coverage: 0, bounding_box: TBox::NULL });
+        self.v.push(ColPartitionSet {
+            alive: true,
+            parts,
+            good_column_count: 0,
+            good_coverage: 0,
+            bad_coverage: 0,
+            bounding_box: TBox::NULL,
+        });
         let id = (self.v.len() - 1) as u32;
         self.compute_coverage(ps, id);
         id
@@ -59,7 +68,14 @@ impl Sets {
     pub fn new_from_part(&mut self, ps: &mut Parts, part: u32) -> u32 {
         let parts = ps.new_list();
         ps.l.push_back(parts, part);
-        self.v.push(ColPartitionSet { alive: true, parts, good_column_count: 0, good_coverage: 0, bad_coverage: 0, bounding_box: TBox::NULL });
+        self.v.push(ColPartitionSet {
+            alive: true,
+            parts,
+            good_column_count: 0,
+            good_coverage: 0,
+            bad_coverage: 0,
+            bounding_box: TBox::NULL,
+        });
         let id = (self.v.len() - 1) as u32;
         self.compute_coverage(ps, id);
         id
@@ -73,17 +89,32 @@ impl Sets {
         ps.l.clear(l);
         self.v[s as usize].alive = false;
     }
-    pub fn parts(&self, ps: &Parts, s: u32) -> Vec<u32> { ps.l.ids(self.v[s as usize].parts) }
-    pub fn empty(&self, ps: &Parts, s: u32) -> bool { ps.l.empty(self.v[s as usize].parts) }
-    pub fn column_count(&self, ps: &Parts, s: u32) -> i32 { ps.l.length(self.v[s as usize].parts) }
+    pub fn parts(&self, ps: &Parts, s: u32) -> Vec<u32> {
+        ps.l.ids(self.v[s as usize].parts)
+    }
+    pub fn empty(&self, ps: &Parts, s: u32) -> bool {
+        ps.l.empty(self.v[s as usize].parts)
+    }
+    pub fn column_count(&self, ps: &Parts, s: u32) -> i32 {
+        ps.l.length(self.v[s as usize].parts)
+    }
 
     /// `GoodColumnCount`
-    pub fn good_column_count(&self, ps: &Parts, s: u32) -> i32 { self.parts(ps, s).iter().filter(|&&p| ps[p].good_width).count() as i32 }
+    pub fn good_column_count(&self, ps: &Parts, s: u32) -> i32 {
+        self.parts(ps, s)
+            .iter()
+            .filter(|&&p| ps[p].good_width)
+            .count() as i32
+    }
 
     /// `GetColumnByIndex`
     pub fn get_column_by_index(&self, ps: &Parts, s: u32, index: i32) -> u32 {
         let ids = self.parts(ps, s);
-        if index >= 0 && (index as usize) < ids.len() { ids[index as usize] } else { NIL }
+        if index >= 0 && (index as usize) < ids.len() {
+            ids[index as usize]
+        } else {
+            NIL
+        }
     }
 
     /// `ColumnContaining`
@@ -103,7 +134,13 @@ impl Sets {
     }
 
     /// `ImproveColumnCandidate`
-    pub fn improve_column_candidate(&mut self, ps: &mut Parts, s: u32, cb: WidthCb, src_sets: &[u32]) {
+    pub fn improve_column_candidate(
+        &mut self,
+        ps: &mut Parts,
+        s: u32,
+        cb: WidthCb,
+        src_sets: &[u32],
+    ) {
         let l = self.v[s as usize].parts;
         for &column_set in src_sets {
             if column_set == NIL {
@@ -148,7 +185,10 @@ impl Sets {
                     }
                     part_left = ps[part].left_key;
                 }
-                if col_right > part_right && (part_it.at_last(&ps.l) || ps[part_it.data_relative(&ps.l, 1)].left_key > col_right) {
+                if col_right > part_right
+                    && (part_it.at_last(&ps.l)
+                        || ps[part_it.data_relative(&ps.l, 1)].left_key > col_right)
+                {
                     let col_box_right = ps[col_part].box_right_key();
                     let tab_width_ok = cb(ps[part].key_width(part_left, col_right));
                     let box_width_ok = cb(ps[part].key_width(part_left, col_box_right));
@@ -167,7 +207,13 @@ impl Sets {
     }
 
     /// `AddToColumnSetsIfUnique`: `column_sets` is updated; if the set is not added it is deleted.
-    pub fn add_to_column_sets_if_unique(&mut self, ps: &mut Parts, s: u32, column_sets: &mut Vec<u32>, cb: WidthCb) {
+    pub fn add_to_column_sets_if_unique(
+        &mut self,
+        ps: &mut Parts,
+        s: u32,
+        column_sets: &mut Vec<u32>,
+        cb: WidthCb,
+    ) {
         if !self.legal_column_candidate(ps, s) {
             self.delete_set(ps, s);
             return;
@@ -304,13 +350,27 @@ impl Sets {
             .into_iter()
             .map(|p| {
                 let c = &ps[p];
-                TBox::from_pts(ICoord::new(c.left_at_y(y_top), y_bottom), ICoord::new(c.right_at_y(y_bottom), y_top))
+                TBox::from_pts(
+                    ICoord::new(c.left_at_y(y_top), y_bottom),
+                    ICoord::new(c.right_at_y(y_bottom), y_top),
+                )
             })
             .collect()
     }
 
     /// `SpanningType(...)` -> (type, first_col, last_col, first_spanned_col)
-    pub fn spanning_type(&self, ps: &Parts, s: u32, resolution: i32, left: i32, right: i32, height: i32, y: i32, left_margin: i32, right_margin: i32) -> (Span, i32, i32, i32) {
+    pub fn spanning_type(
+        &self,
+        ps: &Parts,
+        s: u32,
+        resolution: i32,
+        left: i32,
+        right: i32,
+        height: i32,
+        y: i32,
+        left_margin: i32,
+        right_margin: i32,
+    ) -> (Span, i32, i32, i32) {
         let mut first_col = -1;
         let mut last_col = -1;
         let mut first_spanned_col = -1;
@@ -323,9 +383,12 @@ impl Sets {
             let part = &ps[ids[i]];
             let at_first = i == 0;
             let at_last = i == n - 1;
-            if part.column_contains(left, y) || (at_first && part.column_contains(left + height, y)) {
+            if part.column_contains(left, y) || (at_first && part.column_contains(left + height, y))
+            {
                 first_col = col_index;
-                if part.column_contains(right, y) || (at_last && part.column_contains(right - height, y)) {
+                if part.column_contains(right, y)
+                    || (at_last && part.column_contains(right - height, y))
+                {
                     last_col = col_index;
                     return (Span::Flowing, first_col, last_col, first_spanned_col);
                 }
@@ -333,7 +396,9 @@ impl Sets {
                     first_spanned_col = col_index;
                     margin_columns = 1;
                 }
-            } else if part.column_contains(right, y) || (at_last && part.column_contains(right - height, y)) {
+            } else if part.column_contains(right, y)
+                || (at_last && part.column_contains(right - height, y))
+            {
                 if first_col < 0 {
                     first_col = col_index - 1;
                 }
@@ -370,10 +435,16 @@ impl Sets {
             last_col = col_index - 1;
         }
         assert!(first_col >= 0 && last_col >= 0 && first_col <= last_col);
-        let span = if first_col == last_col && ((right - left) as f64) < K_MIN_COLUMN_WIDTH * resolution as f64 {
+        let span = if first_col == last_col
+            && ((right - left) as f64) < K_MIN_COLUMN_WIDTH * resolution as f64
+        {
             Span::Noise
         } else if margin_columns <= 1 {
-            if margin_columns == 1 && n == 1 { Span::Heading } else { Span::Pullout }
+            if margin_columns == 1 && n == 1 {
+                Span::Heading
+            } else {
+                Span::Pullout
+            }
         } else {
             Span::Heading
         };
@@ -381,7 +452,15 @@ impl Sets {
     }
 
     /// `AccumulateColumnWidthsAndGaps`
-    pub fn accumulate_column_widths_and_gaps(&self, ps: &Parts, s: u32, total_width: &mut i32, width_samples: &mut i32, total_gap: &mut i32, gap_samples: &mut i32) {
+    pub fn accumulate_column_widths_and_gaps(
+        &self,
+        ps: &Parts,
+        s: u32,
+        total_width: &mut i32,
+        width_samples: &mut i32,
+        total_gap: &mut i32,
+        gap_samples: &mut i32,
+    ) {
         let ids = self.parts(ps, s);
         for (i, &p) in ids.iter().enumerate() {
             *total_width += ps[p].column_width();
@@ -442,8 +521,17 @@ impl Parts {
     /// `SetPartitionType(resolution, columns)`
     pub fn set_partition_type(&mut self, sets: &Sets, resolution: i32, p: u32, columns: u32) {
         let c = &self.v[p as usize];
-        let (span, mut first, mut last, first_spanned) =
-            sets.spanning_type(self, columns, resolution, c.bounding_box.l, c.bounding_box.r, c.bounding_box.height().min(c.bounding_box.width()), c.mid_y(), c.left_margin, c.right_margin);
+        let (span, mut first, mut last, first_spanned) = sets.spanning_type(
+            self,
+            columns,
+            resolution,
+            c.bounding_box.l,
+            c.bounding_box.r,
+            c.bounding_box.height().min(c.bounding_box.width()),
+            c.mid_y(),
+            c.left_margin,
+            c.right_margin,
+        );
         let c = &mut self.v[p as usize];
         c.column_set = columns;
         if first < last && span == Span::Pullout && !c.is_line_type() {
@@ -464,10 +552,25 @@ impl Parts {
         c.type_ = c.partition_type(span);
     }
     /// `ColumnRange(resolution, columns, &first_col, &last_col)`
-    pub fn column_range(&mut self, sets: &Sets, resolution: i32, p: u32, columns: u32) -> (i32, i32) {
+    pub fn column_range(
+        &mut self,
+        sets: &Sets,
+        resolution: i32,
+        p: u32,
+        columns: u32,
+    ) -> (i32, i32) {
         let c = &self.v[p as usize];
-        let (span, first, last, _) =
-            sets.spanning_type(self, columns, resolution, c.bounding_box.l, c.bounding_box.r, c.bounding_box.height().min(c.bounding_box.width()), c.mid_y(), c.left_margin, c.right_margin);
+        let (span, first, last, _) = sets.spanning_type(
+            self,
+            columns,
+            resolution,
+            c.bounding_box.l,
+            c.bounding_box.r,
+            c.bounding_box.height().min(c.bounding_box.width()),
+            c.mid_y(),
+            c.left_margin,
+            c.right_margin,
+        );
         let t = self.v[p as usize].partition_type(span);
         self.v[p as usize].type_ = t;
         (first, last)
@@ -495,7 +598,12 @@ pub struct WorkSets {
     pub l: Links,
 }
 impl Default for WorkSets {
-    fn default() -> Self { WorkSets { v: Vec::new(), l: Links::new(false) } }
+    fn default() -> Self {
+        WorkSets {
+            v: Vec::new(),
+            l: Links::new(false),
+        }
+    }
 }
 
 impl WorkSets {
@@ -505,7 +613,14 @@ impl WorkSets {
         let part_it = ps.it(part_set);
         let completed_blocks = h.ocr.blockl.new_list();
         let to_blocks = h.tbl.new_list();
-        self.v.push(WorkingPartSet { column, latest_part: NIL, part_set, part_it, completed_blocks, to_blocks });
+        self.v.push(WorkingPartSet {
+            column,
+            latest_part: NIL,
+            part_set,
+            part_it,
+            completed_blocks,
+            to_blocks,
+        });
         self.l.add_elem()
     }
 
@@ -529,9 +644,23 @@ impl WorkSets {
     }
 
     /// `ExtractCompletedBlocks`
-    pub fn extract_completed_blocks(&mut self, ps: &mut Parts, h: &mut Heap, w: u32, bleft: ICoord, tright: ICoord, resolution: i32, used_parts: ListId, blocks: ListId, to_blocks: ListId) {
+    pub fn extract_completed_blocks(
+        &mut self,
+        ps: &mut Parts,
+        h: &mut Heap,
+        w: u32,
+        bleft: ICoord,
+        tright: ICoord,
+        resolution: i32,
+        used_parts: ListId,
+        blocks: ListId,
+        to_blocks: ListId,
+    ) {
         self.make_blocks(ps, h, w, bleft, tright, resolution, used_parts);
-        let (cb, tb) = (self.v[w as usize].completed_blocks, self.v[w as usize].to_blocks);
+        let (cb, tb) = (
+            self.v[w as usize].completed_blocks,
+            self.v[w as usize].to_blocks,
+        );
         let mut bit = EIt::new(&h.ocr.blockl, blocks);
         bit.move_to_last(&h.ocr.blockl);
         bit.add_list_after(&mut h.ocr.blockl, cb);
@@ -541,8 +670,17 @@ impl WorkSets {
     }
 
     /// `InsertCompletedBlocks`
-    pub fn insert_completed_blocks(&mut self, h: &mut Heap, w: u32, blocks: ListId, to_blocks: ListId) {
-        let (cb, tb) = (self.v[w as usize].completed_blocks, self.v[w as usize].to_blocks);
+    pub fn insert_completed_blocks(
+        &mut self,
+        h: &mut Heap,
+        w: u32,
+        blocks: ListId,
+        to_blocks: ListId,
+    ) {
+        let (cb, tb) = (
+            self.v[w as usize].completed_blocks,
+            self.v[w as usize].to_blocks,
+        );
         let mut bit = EIt::new(&h.ocr.blockl, cb);
         bit.add_list_before(&mut h.ocr.blockl, blocks);
         let mut tit = EIt::new(&h.tbl, tb);
@@ -550,7 +688,16 @@ impl WorkSets {
     }
 
     /// `MakeBlocks`
-    fn make_blocks(&mut self, ps: &mut Parts, h: &mut Heap, w: u32, bleft: ICoord, tright: ICoord, resolution: i32, used_parts: ListId) {
+    fn make_blocks(
+        &mut self,
+        ps: &mut Parts,
+        h: &mut Heap,
+        w: u32,
+        bleft: ICoord,
+        tright: ICoord,
+        resolution: i32,
+        used_parts: ListId,
+    ) {
         let mut part_it = self.v[w as usize].part_it.clone();
         part_it.move_to_first(&ps.l);
         while !part_it.empty(&ps.l) {
@@ -559,7 +706,9 @@ impl WorkSets {
             let mut text_block = false;
             loop {
                 let part = part_it.extract(&mut ps.l);
-                if ps[part].blob_type == RegionType::Unknown || (ps[part].is_text_type() && ps[part].type_ != PolyType::Table) {
+                if ps[part].blob_type == RegionType::Unknown
+                    || (ps[part].is_text_type() && ps[part].type_ != PolyType::Table)
+                {
                     text_block = true;
                 }
                 ps[part].working_set = NIL;
@@ -587,7 +736,10 @@ impl WorkSets {
                     break;
                 }
             }
-            let (cb, tb) = (self.v[w as usize].completed_blocks, self.v[w as usize].to_blocks);
+            let (cb, tb) = (
+                self.v[w as usize].completed_blocks,
+                self.v[w as usize].to_blocks,
+            );
             if !text_block {
                 let to_block = make_block(ps, h, bleft, tright, block_parts, used_parts);
                 if to_block != NIL {
@@ -596,19 +748,42 @@ impl WorkSets {
                     h.ocr.blockl.push_back(cb, blk);
                 }
             } else {
-                line_spacing_blocks(ps, h, bleft, tright, resolution, block_parts, used_parts, cb, tb);
+                line_spacing_blocks(
+                    ps,
+                    h,
+                    bleft,
+                    tright,
+                    resolution,
+                    block_parts,
+                    used_parts,
+                    cb,
+                    tb,
+                );
             }
         }
         let ws = &mut self.v[w as usize];
         ws.part_it = ps.it(ws.part_set);
         ws.latest_part = NIL;
-        assert_eq!(h.ocr.blockl.length(ws.completed_blocks), h.tbl.length(ws.to_blocks));
+        assert_eq!(
+            h.ocr.blockl.length(ws.completed_blocks),
+            h.tbl.length(ws.to_blocks)
+        );
     }
 }
 
 impl Parts {
     /// `AddToWorkingSet(bleft, tright, resolution, used_parts, working_sets)`
-    pub fn add_to_working_set(&mut self, ws: &mut WorkSets, h: &mut Heap, p: u32, bleft: ICoord, tright: ICoord, resolution: i32, used_parts: ListId, working_sets: ListId) {
+    pub fn add_to_working_set(
+        &mut self,
+        ws: &mut WorkSets,
+        h: &mut Heap,
+        p: u32,
+        bleft: ICoord,
+        tright: ICoord,
+        resolution: i32,
+        used_parts: ListId,
+        working_sets: ListId,
+    ) {
         if self.v[p as usize].block_owned {
             return;
         }
@@ -630,14 +805,30 @@ impl Parts {
             it.forward(&ws.l);
             col_index += 1;
         }
-        assert!(!it.cycled_list(&ws.l), "AddToWorkingSet: target column not found");
+        assert!(
+            !it.cycled_list(&ws.l),
+            "AddToWorkingSet: target column not found"
+        );
         let work_set = it.data();
-        if !it.cycled_list(&ws.l) && last_column != first_column && !self.v[p as usize].is_pullout_type() {
+        if !it.cycled_list(&ws.l)
+            && last_column != first_column
+            && !self.v[p as usize].is_pullout_type()
+        {
             let completed_blocks = h.ocr.blockl.new_list();
             let to_blocks = h.tbl.new_list();
             while !it.cycled_list(&ws.l) && col_index <= last_column {
                 let end_set = it.data();
-                ws.extract_completed_blocks(self, h, end_set, bleft, tright, resolution, used_parts, completed_blocks, to_blocks);
+                ws.extract_completed_blocks(
+                    self,
+                    h,
+                    end_set,
+                    bleft,
+                    tright,
+                    resolution,
+                    used_parts,
+                    completed_blocks,
+                    to_blocks,
+                );
                 it.forward(&ws.l);
                 col_index += 1;
             }
@@ -650,7 +841,18 @@ impl Parts {
 
 impl Sets {
     /// `ChangeWorkColumns(bleft, tright, resolution, used_parts, working_set_list)`
-    pub fn change_work_columns(&self, ps: &mut Parts, ws: &mut WorkSets, h: &mut Heap, s: u32, bleft: ICoord, tright: ICoord, resolution: i32, used_parts: ListId, working_set_list: ListId) {
+    pub fn change_work_columns(
+        &self,
+        ps: &mut Parts,
+        ws: &mut WorkSets,
+        h: &mut Heap,
+        s: u32,
+        bleft: ICoord,
+        tright: ICoord,
+        resolution: i32,
+        used_parts: ListId,
+        working_set_list: ListId,
+    ) {
         let work_src = ws.l.new_list();
         let mut src_it = EIt::new(&ws.l, work_src);
         src_it.add_list_after(&mut ws.l, working_set_list);
@@ -670,7 +872,17 @@ impl Sets {
                     break;
                 }
                 src_it.extract(&mut ws.l);
-                ws.extract_completed_blocks(ps, h, working_set, bleft, tright, resolution, used_parts, completed_blocks, to_blocks);
+                ws.extract_completed_blocks(
+                    ps,
+                    h,
+                    working_set,
+                    bleft,
+                    tright,
+                    resolution,
+                    used_parts,
+                    completed_blocks,
+                    to_blocks,
+                );
                 src_it.forward(&ws.l);
             }
             let nw = ws.new_set(ps, h, NIL);
@@ -678,8 +890,14 @@ impl Sets {
             if first_new_set == NIL {
                 first_new_set = nw;
             }
-            let working_set = if src_it.empty(&ws.l) { NIL } else { src_it.data() };
-            if working_set != NIL && ps[ws.v[working_set as usize].column].matching_columns(&ps[column]) {
+            let working_set = if src_it.empty(&ws.l) {
+                NIL
+            } else {
+                src_it.data()
+            };
+            if working_set != NIL
+                && ps[ws.v[working_set as usize].column].matching_columns(&ps[column])
+            {
                 ws.v[working_set as usize].column = column;
                 let e = src_it.extract(&mut ws.l);
                 dest_it.add_after_then_move(&mut ws.l, e);
@@ -693,7 +911,17 @@ impl Sets {
         }
         while !src_it.empty(&ws.l) {
             let working_set = src_it.extract(&mut ws.l);
-            ws.extract_completed_blocks(ps, h, working_set, bleft, tright, resolution, used_parts, completed_blocks, to_blocks);
+            ws.extract_completed_blocks(
+                ps,
+                h,
+                working_set,
+                bleft,
+                tright,
+                resolution,
+                used_parts,
+                completed_blocks,
+                to_blocks,
+            );
             src_it.forward(&ws.l);
         }
         let nw = ws.new_set(ps, h, NIL);
@@ -740,18 +968,41 @@ pub fn poly_block_from_points(pts: Vec<ICoord>, kind: PolyType) -> PolyBlock {
             topright.y = p.y;
         }
     }
-    PolyBlock { pts, kind, bx: TBox::from_pts(botleft, topright) }
+    PolyBlock {
+        pts,
+        kind,
+        bx: TBox::from_pts(botleft, topright),
+    }
 }
 /// `POLY_BLOCK(TBOX, type)`
 pub fn poly_block_from_box(b: &TBox, kind: PolyType) -> PolyBlock {
-    poly_block_from_points(vec![ICoord::new(b.l, b.t), ICoord::new(b.l, b.b), ICoord::new(b.r, b.b), ICoord::new(b.r, b.t)], kind)
+    poly_block_from_points(
+        vec![
+            ICoord::new(b.l, b.t),
+            ICoord::new(b.l, b.b),
+            ICoord::new(b.r, b.b),
+            ICoord::new(b.r, b.t),
+        ],
+        kind,
+    )
 }
 
 /// `MoveBlobsToBlock(vertical_text, line_spacing, block, block_parts, used_parts)` -> TO_BLOCK (NIL = none)
-fn move_blobs_to_block(ps: &mut Parts, h: &mut Heap, vertical_text: bool, mut line_spacing: i32, block: u32, block_parts: ListId, used_parts: ListId) -> u32 {
+fn move_blobs_to_block(
+    ps: &mut Parts,
+    h: &mut Heap,
+    vertical_text: bool,
+    mut line_spacing: i32,
+    block: u32,
+    block_parts: ListId,
+    used_parts: ListId,
+) -> u32 {
     let block_box = h.ocr.blocks[block as usize].bx;
     let mut sizes = Stats::new(0, block_box.width().max(block_box.height()) - 1);
-    let text_type = h.ocr.blocks[block as usize].poly.as_ref().map_or(true, |p| p.kind.is_text());
+    let text_type = h.ocr.blocks[block as usize]
+        .poly
+        .as_ref()
+        .map_or(true, |p| p.kind.is_text());
     let to_block = h.new_to_block(block);
     let blobs = h.to_blocks[to_block as usize].blobs;
     let mut blob_it = EIt::new(&h.bbl, blobs);
@@ -763,7 +1014,10 @@ fn move_blobs_to_block(ps: &mut Parts, h: &mut Heap, vertical_text: bool, mut li
         let ids = ps.cl.items(bl);
         ps.cl.clear(bl);
         for bblob in ids {
-            assert_eq!(h.bb[bblob as usize].owner, part, "Ownership incorrect for blob");
+            assert_eq!(
+                h.bb[bblob as usize].owner, part,
+                "Ownership incorrect for blob"
+            );
             assert!(!text_type || h.bb[bblob as usize].region_type >= RegionType::Unknown);
             let bx = h.bb[bblob as usize].bx;
             if vertical_text {
@@ -800,7 +1054,14 @@ fn move_blobs_to_block(ps: &mut Parts, h: &mut Heap, vertical_text: bool, mut li
 }
 
 /// `ColPartition::MakeBlock(bleft, tright, block_parts, used_parts)`
-pub fn make_block(ps: &mut Parts, h: &mut Heap, bleft: ICoord, tright: ICoord, block_parts: ListId, used_parts: ListId) -> u32 {
+pub fn make_block(
+    ps: &mut Parts,
+    h: &mut Heap,
+    bleft: ICoord,
+    tright: ICoord,
+    block_parts: ListId,
+    used_parts: ListId,
+) -> u32 {
     if ps.l.empty(block_parts) {
         return NIL;
     }
@@ -819,7 +1080,11 @@ pub fn make_block(ps: &mut Parts, h: &mut Heap, bleft: ICoord, tright: ICoord, b
     let (mut min_x, mut max_x, mut min_y, mut max_y) = (i32::MAX, -i32::MAX, i32::MAX, -i32::MAX);
     let mut iteration = 0;
     loop {
-        let (mut start, mut end) = if iteration == 0 { ps.left_edge_run(&mut it) } else { ps.right_edge_run(&mut it) };
+        let (mut start, mut end) = if iteration == 0 {
+            ps.left_edge_run(&mut it)
+        } else {
+            ps.right_edge_run(&mut it)
+        };
         clip_coord(bleft, tright, &mut start);
         clip_coord(bleft, tright, &mut end);
         vertices.push(start);
@@ -838,13 +1103,21 @@ pub fn make_block(ps: &mut Parts, h: &mut Heap, bleft: ICoord, tright: ICoord, b
             break;
         }
     }
-    let block = h.new_block(TBox::from_pts(ICoord::new(min_x, min_y), ICoord::new(max_x, max_y)));
+    let block = h.new_block(TBox::from_pts(
+        ICoord::new(min_x, min_y),
+        ICoord::new(max_x, max_y),
+    ));
     h.ocr.blocks[block as usize].poly = Some(poly_block_from_points(vertices, kind));
     move_blobs_to_block(ps, h, false, line_spacing, block, block_parts, used_parts)
 }
 
 /// `ColPartition::MakeVerticalTextBlock`
-pub fn make_vertical_text_block(ps: &mut Parts, h: &mut Heap, block_parts: ListId, used_parts: ListId) -> u32 {
+pub fn make_vertical_text_block(
+    ps: &mut Parts,
+    h: &mut Heap,
+    block_parts: ListId,
+    used_parts: ListId,
+) -> u32 {
     if ps.l.empty(block_parts) {
         return NIL;
     }
@@ -862,7 +1135,17 @@ pub fn make_vertical_text_block(ps: &mut Parts, h: &mut Heap, block_parts: ListI
 }
 
 /// `ColPartition::LineSpacingBlocks`
-pub fn line_spacing_blocks(ps: &mut Parts, h: &mut Heap, bleft: ICoord, tright: ICoord, resolution: i32, block_parts: ListId, used_parts: ListId, completed_blocks: ListId, to_blocks: ListId) {
+pub fn line_spacing_blocks(
+    ps: &mut Parts,
+    h: &mut Heap,
+    bleft: ICoord,
+    tright: ICoord,
+    resolution: i32,
+    block_parts: ListId,
+    used_parts: ListId,
+    completed_blocks: ListId,
+    to_blocks: ListId,
+) {
     let page_height = tright.y - bleft.y;
     let ids = ps.l.ids(block_parts);
     let mut part_count = 0;
@@ -906,20 +1189,31 @@ pub fn line_spacing_blocks(ps: &mut Parts, h: &mut Heap, bleft: ICoord, tright: 
         let part = it.extract(&mut ps.l);
         sp_block_it.add_to_end(&mut ps.l, part);
         it.forward(&ps.l);
-        if it.empty(&ps.l) || ps[part].bottom_spacing > same_block_threshold || !ps[part].spacings_equal(&ps[it.data()], resolution) {
+        if it.empty(&ps.l)
+            || ps[part].bottom_spacing > same_block_threshold
+            || !ps[part].spacings_equal(&ps[it.data()], resolution)
+        {
             if !it.empty(&ps.l) && ps[part].bottom_spacing <= same_block_threshold {
                 let next_part = it.data();
-                let third_part = if it.at_last(&ps.l) { NIL } else { it.data_relative(&ps.l, 1) };
+                let third_part = if it.at_last(&ps.l) {
+                    NIL
+                } else {
+                    it.data_relative(&ps.l, 1)
+                };
                 let (pc, nc) = (&ps[part], &ps[next_part]);
                 if pc.sizes_similar(nc)
-                    && nc.median_height as f64 * K_MAX_SAME_BLOCK_LINE_SPACING > pc.bottom_spacing as f64
-                    && pc.median_height as f64 * K_MAX_SAME_BLOCK_LINE_SPACING > pc.top_spacing as f64
+                    && nc.median_height as f64 * K_MAX_SAME_BLOCK_LINE_SPACING
+                        > pc.bottom_spacing as f64
+                    && pc.median_height as f64 * K_MAX_SAME_BLOCK_LINE_SPACING
+                        > pc.top_spacing as f64
                 {
                     let cond = third_part == NIL || {
                         let tc = &ps[third_part];
                         !nc.sizes_similar(tc)
-                            || tc.median_height as f64 * K_MAX_SAME_BLOCK_LINE_SPACING <= nc.bottom_spacing as f64
-                            || nc.median_height as f64 * K_MAX_SAME_BLOCK_LINE_SPACING <= nc.top_spacing as f64
+                            || tc.median_height as f64 * K_MAX_SAME_BLOCK_LINE_SPACING
+                                <= nc.bottom_spacing as f64
+                            || nc.median_height as f64 * K_MAX_SAME_BLOCK_LINE_SPACING
+                                <= nc.top_spacing as f64
                             || nc.bottom_spacing > pc.bottom_spacing
                     };
                     if cond {
@@ -943,7 +1237,11 @@ pub fn line_spacing_blocks(ps: &mut Parts, h: &mut Heap, bleft: ICoord, tright: 
 impl Parts {
     /// `MakeToRow`: TO_ROW from the partition's blobs (NIL = empty)
     pub fn make_to_row(&mut self, h: &mut Heap, p: u32) -> u32 {
-        let line_size = if self.v[p as usize].is_vertical_type() { self.v[p as usize].median_width } else { self.v[p as usize].median_height };
+        let line_size = if self.v[p as usize].is_vertical_type() {
+            self.v[p as usize].median_width
+        } else {
+            self.v[p as usize].median_height
+        };
         let bl = self.v[p as usize].boxes;
         let ids = self.cl.items(bl);
         self.cl.clear(bl);

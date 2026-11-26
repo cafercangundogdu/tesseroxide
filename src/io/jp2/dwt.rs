@@ -52,7 +52,9 @@ fn fused() -> bool {
 /// `a * b + c` (as the library is compiled; the scalar reference steps of the tests)
 #[cfg(test)]
 #[inline(always)]
-fn madd(a: f32, b: f32, c: f32) -> f32 { if fused() { a.mul_add(b, c) } else { a * b + c } }
+fn madd(a: f32, b: f32, c: f32) -> f32 {
+    if fused() { a.mul_add(b, c) } else { a * b + c }
+}
 
 /// `opj_K`, `two_invK` (BUG_WEIRD_TWO_INVK), `-delta`, `-gamma`, `-beta`, `-alpha` (bit patterns from the library)
 const K: u32 = 0x3f9d7658;
@@ -66,9 +68,13 @@ const NEG_ALPHA: u32 = 0x3fcb0673;
 pub(super) type ResBox = (i32, i32, i32, i32);
 
 #[inline(always)]
-fn w_of(r: &ResBox) -> usize { (r.2 - r.0).max(0) as usize }
+fn w_of(r: &ResBox) -> usize {
+    (r.2 - r.0).max(0) as usize
+}
 #[inline(always)]
-fn h_of(r: &ResBox) -> usize { (r.3 - r.1).max(0) as usize }
+fn h_of(r: &ResBox) -> usize {
+    (r.3 - r.1).max(0) as usize
+}
 
 // ------------------------------------------------------------------------------------------------ 5/3
 
@@ -162,7 +168,11 @@ pub(super) fn decode_53_scalar(data: &mut [i32], res: &[ResBox], numres: usize, 
     if numres <= 1 || w == 0 {
         return;
     }
-    let maxdim = res[1..numres].iter().map(|r| w_of(r).max(h_of(r))).max().unwrap_or(0);
+    let maxdim = res[1..numres]
+        .iter()
+        .map(|r| w_of(r).max(h_of(r)))
+        .max()
+        .unwrap_or(0);
     let mut tmp = vec![0i32; maxdim.max(1)];
     let mut col = vec![0i32; maxdim.max(1)];
     let mut rw = w_of(&res[0]);
@@ -236,10 +246,38 @@ fn v8dwt_decode(wav: &mut [f32], sn: usize, dn: usize, cas: bool) {
     let (sni, dni) = (sn as i64, dn as i64);
     step1(wav, a, sn, f32::from_bits(K));
     step1(wav, b, dn, f32::from_bits(TWO_INV_K));
-    step2(wav, b, a + 1, sn, sni.min(dni - a as i64), f32::from_bits(NEG_DELTA));
-    step2(wav, a, b + 1, dn, dni.min(sni - b as i64), f32::from_bits(NEG_GAMMA));
-    step2(wav, b, a + 1, sn, sni.min(dni - a as i64), f32::from_bits(NEG_BETA));
-    step2(wav, a, b + 1, dn, dni.min(sni - b as i64), f32::from_bits(NEG_ALPHA));
+    step2(
+        wav,
+        b,
+        a + 1,
+        sn,
+        sni.min(dni - a as i64),
+        f32::from_bits(NEG_DELTA),
+    );
+    step2(
+        wav,
+        a,
+        b + 1,
+        dn,
+        dni.min(sni - b as i64),
+        f32::from_bits(NEG_GAMMA),
+    );
+    step2(
+        wav,
+        b,
+        a + 1,
+        sn,
+        sni.min(dni - a as i64),
+        f32::from_bits(NEG_BETA),
+    );
+    step2(
+        wav,
+        a,
+        b + 1,
+        dn,
+        dni.min(sni - b as i64),
+        f32::from_bits(NEG_ALPHA),
+    );
 }
 
 /// `opj_dwt_decode_tile_97`: `data` holds f32 bits.
@@ -248,7 +286,11 @@ pub(super) fn decode_97_scalar(data: &mut [i32], res: &[ResBox], numres: usize, 
     if numres <= 1 {
         return;
     }
-    let maxdim = res[1..numres].iter().map(|r| w_of(r).max(h_of(r))).max().unwrap_or(0);
+    let maxdim = res[1..numres]
+        .iter()
+        .map(|r| w_of(r).max(h_of(r)))
+        .max()
+        .unwrap_or(0);
     // OpenJPEG may write to the end of the array (2*i + 1 indices); +2 spare
     let mut wav = vec![0f32; maxdim + 2];
     let mut rw = w_of(&res[0]);
@@ -305,17 +347,27 @@ type Li = [i32; L];
 type Lf = [f32; L];
 
 #[inline(always)]
-fn vadd(a: Li, b: Li) -> Li { std::array::from_fn(|i| a[i].wrapping_add(b[i])) }
+fn vadd(a: Li, b: Li) -> Li {
+    std::array::from_fn(|i| a[i].wrapping_add(b[i]))
+}
 #[inline(always)]
-fn vsub(a: Li, b: Li) -> Li { std::array::from_fn(|i| a[i].wrapping_sub(b[i])) }
+fn vsub(a: Li, b: Li) -> Li {
+    std::array::from_fn(|i| a[i].wrapping_sub(b[i]))
+}
 #[inline(always)]
-fn vaddc(a: Li, c: i32) -> Li { std::array::from_fn(|i| a[i].wrapping_add(c)) }
+fn vaddc(a: Li, c: i32) -> Li {
+    std::array::from_fn(|i| a[i].wrapping_add(c))
+}
 #[inline(always)]
-fn vsar<const K: u32>(a: Li) -> Li { std::array::from_fn(|i| a[i] >> K) }
+fn vsar<const K: u32>(a: Li) -> Li {
+    std::array::from_fn(|i| a[i] >> K)
+}
 
 /// Strip version of [`idwt53_cas0`]
 #[inline(always)]
-fn idwt53_cas0_v(inp: &[Li], sn: usize, len: usize, tmp: &mut [Li]) { idwt53_cas0_g(|i| inp[i], sn, len, tmp) }
+fn idwt53_cas0_v(inp: &[Li], sn: usize, len: usize, tmp: &mut [Li]) {
+    idwt53_cas0_g(|i| inp[i], sn, len, tmp)
+}
 
 /// [`idwt53_cas0_v`] reading its input through `inp` (a strip buffer or the tile rows directly)
 #[inline(always)]
@@ -347,7 +399,9 @@ fn idwt53_cas0_g(inp: impl Fn(usize) -> Li, sn: usize, len: usize, tmp: &mut [Li
 
 /// Strip version of [`idwt53_cas1`] (len > 2)
 #[inline(always)]
-fn idwt53_cas1_v(inp: &[Li], sn: usize, len: usize, tmp: &mut [Li]) { idwt53_cas1_g(|i| inp[i], sn, len, tmp) }
+fn idwt53_cas1_v(inp: &[Li], sn: usize, len: usize, tmp: &mut [Li]) {
+    idwt53_cas1_g(|i| inp[i], sn, len, tmp)
+}
 
 /// [`idwt53_cas1_v`] reading its input through `inp`
 #[inline(always)]
@@ -408,7 +462,16 @@ fn idwt53_1d_v(line: &mut [Li], sn: usize, dn: usize, cas: bool, tmp: &mut [Li])
 /// Gathers the first `n` samples of `L` lines (`j0..j0+nv`) into the strip array: sample `i` -> `buf[pos(i)]`.
 /// Invalid strips (`nv < L`) repeat the last valid line (computed, not written back).
 #[inline(always)]
-fn gather_rows<T: Copy>(data: &[i32], w: usize, j0: usize, nv: usize, n: usize, buf: &mut [[T; L]], pos: impl Fn(usize) -> usize, f: impl Fn(i32) -> T) {
+fn gather_rows<T: Copy>(
+    data: &[i32],
+    w: usize,
+    j0: usize,
+    nv: usize,
+    n: usize,
+    buf: &mut [[T; L]],
+    pos: impl Fn(usize) -> usize,
+    f: impl Fn(i32) -> T,
+) {
     let rows: [&[i32]; L] = std::array::from_fn(|l| {
         let j = j0 + l.min(nv - 1);
         &data[j * w..j * w + n]
@@ -420,7 +483,14 @@ fn gather_rows<T: Copy>(data: &[i32], w: usize, j0: usize, nv: usize, n: usize, 
 
 /// Inverse of [`gather_rows`]: `buf[k]` -> sample `k` of the lines (`k < buf.len()`).
 #[inline(always)]
-fn scatter_rows<T: Copy>(data: &mut [i32], w: usize, j0: usize, nv: usize, buf: &[[T; L]], g: impl Fn(T) -> i32) {
+fn scatter_rows<T: Copy>(
+    data: &mut [i32],
+    w: usize,
+    j0: usize,
+    nv: usize,
+    buf: &[[T; L]],
+    g: impl Fn(T) -> i32,
+) {
     let n = buf.len();
     for l in 0..nv {
         let row = &mut data[(j0 + l) * w..(j0 + l) * w + n];
@@ -432,7 +502,16 @@ fn scatter_rows<T: Copy>(data: &mut [i32], w: usize, j0: usize, nv: usize, buf: 
 
 /// Gathers `L` contiguous columns (`x0..x0+nv`) over `n` lines: line `k` -> `buf[pos(k)]`.
 #[inline(always)]
-fn gather_cols<T: Copy>(data: &[i32], w: usize, x0: usize, nv: usize, n: usize, buf: &mut [[T; L]], pos: impl Fn(usize) -> usize, f: impl Fn(i32) -> T) {
+fn gather_cols<T: Copy>(
+    data: &[i32],
+    w: usize,
+    x0: usize,
+    nv: usize,
+    n: usize,
+    buf: &mut [[T; L]],
+    pos: impl Fn(usize) -> usize,
+    f: impl Fn(i32) -> T,
+) {
     for k in 0..n {
         let row = &data[k * w + x0..k * w + x0 + nv];
         buf[pos(k)] = if nv == L {
@@ -445,7 +524,14 @@ fn gather_cols<T: Copy>(data: &[i32], w: usize, x0: usize, nv: usize, n: usize, 
 }
 
 #[inline(always)]
-fn scatter_cols<T: Copy>(data: &mut [i32], w: usize, x0: usize, nv: usize, buf: &[[T; L]], g: impl Fn(T) -> i32) {
+fn scatter_cols<T: Copy>(
+    data: &mut [i32],
+    w: usize,
+    x0: usize,
+    nv: usize,
+    buf: &[[T; L]],
+    g: impl Fn(T) -> i32,
+) {
     for (k, b) in buf.iter().enumerate() {
         for (d, &v) in data[k * w + x0..k * w + x0 + nv].iter_mut().zip(b) {
             *d = g(v);
@@ -465,14 +551,21 @@ pub(super) fn decode_53(data: &mut [i32], res: &[ResBox], numres: usize, w: usiz
 
 #[cfg(target_arch = "x86_64")]
 #[target_feature(enable = "avx2")]
-unsafe fn decode_53_avx2(data: &mut [i32], res: &[ResBox], numres: usize, w: usize) { decode_53_impl(data, res, numres, w) }
+unsafe fn decode_53_avx2(data: &mut [i32], res: &[ResBox], numres: usize, w: usize) {
+    decode_53_impl(data, res, numres, w)
+}
 
 #[inline(always)]
 fn decode_53_impl(data: &mut [i32], res: &[ResBox], numres: usize, w: usize) {
     if numres <= 1 || w == 0 {
         return;
     }
-    let maxdim = res[1..numres].iter().map(|r| w_of(r).max(h_of(r))).max().unwrap_or(0).max(1);
+    let maxdim = res[1..numres]
+        .iter()
+        .map(|r| w_of(r).max(h_of(r)))
+        .max()
+        .unwrap_or(0)
+        .max(1);
     let mut buf = vec![[0i32; L]; maxdim];
     let mut tmp = vec![[0i32; L]; maxdim];
     let mut buf2 = vec![[0i32; L]; maxdim];
@@ -503,8 +596,14 @@ fn decode_53_impl(data: &mut [i32], res: &[ResBox], numres: usize, w: usize) {
                 for xs in [x0, x0 + L] {
                     {
                         let d: &[i32] = data;
-                        let ld = |i: usize| -> Li { d[i * w + xs..i * w + xs + L].try_into().expect("L columns") };
-                        if cas_v { idwt53_cas1_g(ld, sn_v, len_v, &mut tmp) } else { idwt53_cas0_g(ld, sn_v, len_v, &mut tmp) }
+                        let ld = |i: usize| -> Li {
+                            d[i * w + xs..i * w + xs + L].try_into().expect("L columns")
+                        };
+                        if cas_v {
+                            idwt53_cas1_g(ld, sn_v, len_v, &mut tmp)
+                        } else {
+                            idwt53_cas0_g(ld, sn_v, len_v, &mut tmp)
+                        }
                     }
                     scatter_cols(data, w, xs, L, &tmp[..rh], |v| v);
                 }
@@ -514,10 +613,18 @@ fn decode_53_impl(data: &mut [i32], res: &[ResBox], numres: usize, w: usize) {
             if nv2 > 0 {
                 gather_cols(data, w, x0 + L, nv2, rh, &mut buf2, |i| i, |v| v);
             }
-            let out = if idwt53_1d_v(&mut buf[..rh], sn_v, dn_v, cas_v, &mut tmp) { &tmp[..rh] } else { &buf[..rh] };
+            let out = if idwt53_1d_v(&mut buf[..rh], sn_v, dn_v, cas_v, &mut tmp) {
+                &tmp[..rh]
+            } else {
+                &buf[..rh]
+            };
             scatter_cols(data, w, x0, nv, out, |v| v);
             if nv2 > 0 {
-                let out2 = if idwt53_1d_v(&mut buf2[..rh], sn_v, dn_v, cas_v, &mut tmp2) { &tmp2[..rh] } else { &buf2[..rh] };
+                let out2 = if idwt53_1d_v(&mut buf2[..rh], sn_v, dn_v, cas_v, &mut tmp2) {
+                    &tmp2[..rh]
+                } else {
+                    &buf2[..rh]
+                };
                 scatter_cols(data, w, x0 + L, nv2, out2, |v| v);
             }
         }
@@ -534,7 +641,15 @@ fn step1_v(wav: &mut [Lf], base: usize, end: usize, c: f32) {
 }
 
 #[inline(always)]
-fn madd_v<const F: bool>(a: Lf, b: f32, c: Lf) -> Lf { std::array::from_fn(|k| if F { a[k].mul_add(b, c[k]) } else { a[k] * b + c[k] }) }
+fn madd_v<const F: bool>(a: Lf, b: f32, c: Lf) -> Lf {
+    std::array::from_fn(|k| {
+        if F {
+            a[k].mul_add(b, c[k])
+        } else {
+            a[k] * b + c[k]
+        }
+    })
+}
 
 /// Strip version of [`step2`]
 #[inline(always)]
@@ -572,22 +687,60 @@ fn v8dwt_decode_v<const F: bool>(wav: &mut [Lf], sn: usize, dn: usize, cas: bool
     let (sni, dni) = (sn as i64, dn as i64);
     step1_v(wav, a, sn, f32::from_bits(K));
     step1_v(wav, b, dn, f32::from_bits(TWO_INV_K));
-    step2_v::<F>(wav, b, a + 1, sn, sni.min(dni - a as i64), f32::from_bits(NEG_DELTA));
-    step2_v::<F>(wav, a, b + 1, dn, dni.min(sni - b as i64), f32::from_bits(NEG_GAMMA));
-    step2_v::<F>(wav, b, a + 1, sn, sni.min(dni - a as i64), f32::from_bits(NEG_BETA));
-    step2_v::<F>(wav, a, b + 1, dn, dni.min(sni - b as i64), f32::from_bits(NEG_ALPHA));
+    step2_v::<F>(
+        wav,
+        b,
+        a + 1,
+        sn,
+        sni.min(dni - a as i64),
+        f32::from_bits(NEG_DELTA),
+    );
+    step2_v::<F>(
+        wav,
+        a,
+        b + 1,
+        dn,
+        dni.min(sni - b as i64),
+        f32::from_bits(NEG_GAMMA),
+    );
+    step2_v::<F>(
+        wav,
+        b,
+        a + 1,
+        sn,
+        sni.min(dni - a as i64),
+        f32::from_bits(NEG_BETA),
+    );
+    step2_v::<F>(
+        wav,
+        a,
+        b + 1,
+        dn,
+        dni.min(sni - b as i64),
+        f32::from_bits(NEG_ALPHA),
+    );
 }
 
 /// Multiply-add fusion (read on the calling thread; the `FORCE_UNFUSED` in tests is
 /// thread-local, if it is to be resolved on another thread the value is passed from here).
-pub(super) fn fused_mode() -> bool { fused() }
+pub(super) fn fused_mode() -> bool {
+    fused()
+}
 
 /// `opj_dwt_decode_tile_97`: `data` holds f32 bits.
 #[cfg(test)]
-pub(super) fn decode_97(data: &mut [i32], res: &[ResBox], numres: usize, w: usize) { decode_97_mode(data, res, numres, w, fused()) }
+pub(super) fn decode_97(data: &mut [i32], res: &[ResBox], numres: usize, w: usize) {
+    decode_97_mode(data, res, numres, w, fused())
+}
 
 /// [`decode_97`] with the fusion mode given explicitly (`fused_mode()`).
-pub(super) fn decode_97_mode(data: &mut [i32], res: &[ResBox], numres: usize, w: usize, fused: bool) {
+pub(super) fn decode_97_mode(
+    data: &mut [i32],
+    res: &[ResBox],
+    numres: usize,
+    w: usize,
+    fused: bool,
+) {
     #[cfg(target_arch = "x86_64")]
     if is_x86_feature_detected!("avx2") {
         // SAFETY: AVX2 verified at runtime. (The unfused path writes `a*b + c`; Rust does not
@@ -602,24 +755,36 @@ pub(super) fn decode_97_mode(data: &mut [i32], res: &[ResBox], numres: usize, w:
             }
         };
     }
-    if fused { decode_97_impl::<true>(data, res, numres, w) } else { decode_97_impl::<false>(data, res, numres, w) }
+    if fused {
+        decode_97_impl::<true>(data, res, numres, w)
+    } else {
+        decode_97_impl::<false>(data, res, numres, w)
+    }
 }
 
 #[cfg(target_arch = "x86_64")]
 #[target_feature(enable = "avx2")]
-unsafe fn decode_97_avx2<const F: bool>(data: &mut [i32], res: &[ResBox], numres: usize, w: usize) { decode_97_impl::<F>(data, res, numres, w) }
+unsafe fn decode_97_avx2<const F: bool>(data: &mut [i32], res: &[ResBox], numres: usize, w: usize) {
+    decode_97_impl::<F>(data, res, numres, w)
+}
 
 /// The fused (x86-64-v3 reference) instance with hardware FMA.
 #[cfg(target_arch = "x86_64")]
 #[target_feature(enable = "avx2,fma")]
-unsafe fn decode_97_avx2_fma(data: &mut [i32], res: &[ResBox], numres: usize, w: usize) { decode_97_impl::<true>(data, res, numres, w) }
+unsafe fn decode_97_avx2_fma(data: &mut [i32], res: &[ResBox], numres: usize, w: usize) {
+    decode_97_impl::<true>(data, res, numres, w)
+}
 
 #[inline(always)]
 fn decode_97_impl<const F: bool>(data: &mut [i32], res: &[ResBox], numres: usize, w: usize) {
     if numres <= 1 {
         return;
     }
-    let maxdim = res[1..numres].iter().map(|r| w_of(r).max(h_of(r))).max().unwrap_or(0);
+    let maxdim = res[1..numres]
+        .iter()
+        .map(|r| w_of(r).max(h_of(r)))
+        .max()
+        .unwrap_or(0);
     // OpenJPEG may write to the end of the array (2*i + 1 indices); +2 spare
     let mut wav = vec![[0f32; L]; maxdim + 2];
     let mut rw = w_of(&res[0]);
@@ -634,7 +799,13 @@ fn decode_97_impl<const F: bool>(data: &mut [i32], res: &[ResBox], numres: usize
         let cas_h = r.0 & 1 != 0;
         let (lo, hi) = if cas_h { (1, 0) } else { (0, 1) };
         // horizontal: low samples interleaved to even, high to odd positions (reversed for cas)
-        let pos_h = |i: usize| if i < sn_h { lo + 2 * i } else { hi + 2 * (i - sn_h) };
+        let pos_h = |i: usize| {
+            if i < sn_h {
+                lo + 2 * i
+            } else {
+                hi + 2 * (i - sn_h)
+            }
+        };
         for j0 in (0..rh).step_by(L) {
             let nv = L.min(rh - j0);
             gather_rows(data, w, j0, nv, sn_h + dn_h, &mut wav, pos_h, fb);
@@ -644,7 +815,13 @@ fn decode_97_impl<const F: bool>(data: &mut [i32], res: &[ResBox], numres: usize
         let dn_v = rh.saturating_sub(sn_v);
         let cas_v = r.1 & 1 != 0;
         let (lo, hi) = if cas_v { (1, 0) } else { (0, 1) };
-        let pos_v = |i: usize| if i < sn_v { lo + 2 * i } else { hi + 2 * (i - sn_v) };
+        let pos_v = |i: usize| {
+            if i < sn_v {
+                lo + 2 * i
+            } else {
+                hi + 2 * (i - sn_v)
+            }
+        };
         for x0 in (0..rw).step_by(L) {
             let nv = L.min(rw - x0);
             gather_cols(data, w, x0, nv, sn_v + dn_v, &mut wav, pos_v, fb);
@@ -670,7 +847,11 @@ pub(super) fn rct(c0: &mut [i32], c1: &mut [i32], c2: &mut [i32]) {
 
 /// `opj_mct_decode_real` (ICT; with the `fmadd` order of the Homebrew arm64 build)
 pub(super) fn ict(c0: &mut [i32], c1: &mut [i32], c2: &mut [i32]) {
-    if fused() { ict_n::<true>(c0, c1, c2) } else { ict_n::<false>(c0, c1, c2) }
+    if fused() {
+        ict_n::<true>(c0, c1, c2)
+    } else {
+        ict_n::<false>(c0, c1, c2)
+    }
 }
 
 #[inline(always)]
@@ -705,7 +886,9 @@ mod lane_tests {
             self.0 ^= self.0 << 17;
             self.0
         }
-        fn below(&mut self, n: u64) -> u64 { self.next() % n }
+        fn below(&mut self, n: u64) -> u64 {
+            self.next() % n
+        }
     }
 
     /// Random tile box + resolution levels (ceiling division like `opj_tcd`)
@@ -713,7 +896,11 @@ mod lane_tests {
         let numres = 1 + rng.below(7) as usize;
         let (x0, y0) = (rng.below(40) as i32, rng.below(40) as i32);
         // small sizes (lines/columns of length 1, 2, 3) frequent
-        let (tw, th) = if rng.below(3) == 0 { (1 + rng.below(5) as i32, 1 + rng.below(5) as i32) } else { (1 + rng.below(90) as i32, 1 + rng.below(70) as i32) };
+        let (tw, th) = if rng.below(3) == 0 {
+            (1 + rng.below(5) as i32, 1 + rng.below(5) as i32)
+        } else {
+            (1 + rng.below(90) as i32, 1 + rng.below(70) as i32)
+        };
         let cd = |a: i32, s: u32| (a + (1 << s) - 1) >> s;
         let res: Vec<ResBox> = (0..numres)
             .map(|k| {
@@ -732,7 +919,15 @@ mod lane_tests {
         for it in 0..3000 {
             let (res, numres, w, h) = boxes(&mut rng);
             let big = it % 5 == 0; // overflow/wrap boundaries
-            let orig: Vec<i32> = (0..w * h).map(|_| if big { rng.next() as i32 } else { rng.below(4096) as i32 - 2048 }).collect();
+            let orig: Vec<i32> = (0..w * h)
+                .map(|_| {
+                    if big {
+                        rng.next() as i32
+                    } else {
+                        rng.below(4096) as i32 - 2048
+                    }
+                })
+                .collect();
             let (mut a, mut b) = (orig.clone(), orig.clone());
             decode_53(&mut a, &res, numres, w);
             decode_53_scalar(&mut b, &res, numres, w);

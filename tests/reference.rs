@@ -15,12 +15,17 @@ mod common;
 use common::*;
 
 fn float_tol() -> f32 {
-    std::env::var("TESSEROXIDE_FLOAT_TOL").ok().and_then(|s| s.parse().ok()).unwrap_or(1e-4)
+    std::env::var("TESSEROXIDE_FLOAT_TOL")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(1e-4)
 }
 
 #[test]
 fn ref_forward() {
-    let Some(r) = ref_dir("ref_forward") else { return };
+    let Some(r) = ref_dir("ref_forward") else {
+        return;
+    };
     let dumps = dumps_dir(&r);
     let (mut n, mut fails) = (0, vec![]);
     for (m, l, set, dir) in combos(&dumps) {
@@ -33,16 +38,29 @@ fn ref_forward() {
             n += 1;
             cnt += 1;
             if (gw, gc) != (ow, oc) {
-                fails.push(format!("  {m}/{l}/{set} f{i:02}: shape rust={gw}x{gc} ref={ow}x{oc}"));
+                fails.push(format!(
+                    "  {m}/{l}/{set} f{i:02}: shape rust={gw}x{gc} ref={ow}x{oc}"
+                ));
                 continue;
             }
-            let maxd = got.iter().zip(&want).map(|(a, b)| (a - b).abs()).fold(0f32, f32::max);
-            let first = got.iter().zip(&want).position(|(a, b)| a.to_bits() != b.to_bits());
+            let maxd = got
+                .iter()
+                .zip(&want)
+                .map(|(a, b)| (a - b).abs())
+                .fold(0f32, f32::max);
+            let first = got
+                .iter()
+                .zip(&want)
+                .position(|(a, b)| a.to_bits() != b.to_bits());
             worst = worst.max(maxd);
             if first.is_none() {
                 exact += 1;
             }
-            let bad = if m == "fast" { first.is_some() } else { maxd > float_tol() };
+            let bad = if m == "fast" {
+                first.is_some()
+            } else {
+                maxd > float_tol()
+            };
             if bad {
                 let k = first.unwrap();
                 fails.push(format!(
@@ -58,7 +76,9 @@ fn ref_forward() {
 
 #[test]
 fn ref_preprocess() {
-    let Some(r) = ref_dir("ref_preprocess") else { return };
+    let Some(r) = ref_dir("ref_preprocess") else {
+        return;
+    };
     let dumps = dumps_dir(&r);
     let (mut n, mut fails) = (0, vec![]);
     for (m, l, set, dir) in combos(&dumps) {
@@ -67,20 +87,31 @@ fn ref_preprocess() {
             n += 1;
             let want = read_in(&prefix(&dir, "f", i));
             let Some(got) = preprocess(&model, &load_gray(img)) else {
-                fails.push(format!("  {m}/{l}/{set} {}: rust preprocessing None", img.display()));
+                fails.push(format!(
+                    "  {m}/{l}/{set} {}: rust preprocessing None",
+                    img.display()
+                ));
                 continue;
             };
             let same_shape = (got.h, got.w, got.c) == (want.h, want.w, want.c);
             let same = same_shape
                 && match (tensor_int(&got), tensor_int(&want)) {
                     (Some(a), Some(b)) => a == b,
-                    (None, None) => same_bits(tensor_f32(&got).unwrap(), tensor_f32(&want).unwrap()),
+                    (None, None) => {
+                        same_bits(tensor_f32(&got).unwrap(), tensor_f32(&want).unwrap())
+                    }
                     _ => false,
                 };
             if !same {
                 fails.push(format!(
                     "  {m}/{l}/{set} {}: rust {}x{}x{} ref {}x{}x{}",
-                    img.display(), got.h, got.w, got.c, want.h, want.w, want.c
+                    img.display(),
+                    got.h,
+                    got.w,
+                    got.c,
+                    want.h,
+                    want.w,
+                    want.c
                 ));
             }
         }
@@ -105,16 +136,35 @@ fn ref_beam() {
             for (tag, dict) in [("nodict", false), ("dict", true)] {
                 let g = beam(&model, &rec, &probs, nc, dict);
                 let k = |s: &str| want.get(&format!("{tag}.{s}")).cloned().unwrap_or_default();
-                if g.labels != parse_ints(&k("labels")) { bad.push(format!("{tag}.labels")); }
-                if g.label_x != parse_ints(&k("lx")) { bad.push(format!("{tag}.lx")); }
-                if g.unichar_ids != parse_ints(&k("ids")) { bad.push(format!("{tag}.ids")); }
-                if !same_bits(&g.certs, &parse_f32s(&k("certs"))) { bad.push(format!("{tag}.certs")); }
-                if !same_bits(&g.ratings, &parse_f32s(&k("ratings"))) { bad.push(format!("{tag}.ratings")); }
-                if g.xcoords != parse_ints(&k("xcoords")) { bad.push(format!("{tag}.xcoords")); }
+                if g.labels != parse_ints(&k("labels")) {
+                    bad.push(format!("{tag}.labels"));
+                }
+                if g.label_x != parse_ints(&k("lx")) {
+                    bad.push(format!("{tag}.lx"));
+                }
+                if g.unichar_ids != parse_ints(&k("ids")) {
+                    bad.push(format!("{tag}.ids"));
+                }
+                if !same_bits(&g.certs, &parse_f32s(&k("certs"))) {
+                    bad.push(format!("{tag}.certs"));
+                }
+                if !same_bits(&g.ratings, &parse_f32s(&k("ratings"))) {
+                    bad.push(format!("{tag}.ratings"));
+                }
+                if g.xcoords != parse_ints(&k("xcoords")) {
+                    bad.push(format!("{tag}.xcoords"));
+                }
                 if dict {
-                    let w = g.words.iter().map(|w| w.text.as_str()).collect::<Vec<_>>().join("|");
+                    let w = g
+                        .words
+                        .iter()
+                        .map(|w| w.text.as_str())
+                        .collect::<Vec<_>>()
+                        .join("|");
                     let wr = want.get("words").cloned().unwrap_or_default();
-                    if w != wr { bad.push(format!("words rust=[{w}] ref=[{wr}]")); }
+                    if w != wr {
+                        bad.push(format!("words rust=[{w}] ref=[{wr}]"));
+                    }
                     let perms: Vec<i32> = g.words.iter().map(|w| w.permuter as i32).collect();
                     if perms != parse_ints(want.get("wordperm").map(|s| s.as_str()).unwrap_or("")) {
                         bad.push("wordperm".into());
@@ -132,7 +182,9 @@ fn ref_beam() {
 /// Image -> words (invert_threshold=0.7, no crop) vs Tesseract RecognizeLine + beam.
 #[test]
 fn ref_end_to_end() {
-    let Some(r) = ref_dir("ref_end_to_end") else { return };
+    let Some(r) = ref_dir("ref_end_to_end") else {
+        return;
+    };
     let dumps = dumps_dir(&r);
     let (mut n, mut fails) = (0, vec![]);
     for (m, l, set, dir) in combos(&dumps) {
@@ -143,7 +195,10 @@ fn ref_end_to_end() {
             let (w, certs, inv) = e2e_raw(&e, &load_gray(img), 0.7);
             let wr = want.get("words").cloned().unwrap_or_default();
             let text_ok = w == wr;
-            let certs_ok = same_bits(&certs, &parse_f32s(want.get("dict.certs").map(|s| s.as_str()).unwrap_or("")));
+            let certs_ok = same_bits(
+                &certs,
+                &parse_f32s(want.get("dict.certs").map(|s| s.as_str()).unwrap_or("")),
+            );
             // fast: words + certainty bits; best: words only
             if !text_ok || (m == "fast" && !certs_ok) {
                 fails.push(format!(
@@ -159,13 +214,17 @@ fn ref_end_to_end() {
 /// Corpus: Rust (no crop) text == Tesseract PSM 13 text.
 #[test]
 fn ref_psm13_corpus() {
-    let Some(r) = ref_dir("ref_psm13_corpus") else { return };
+    let Some(r) = ref_dir("ref_psm13_corpus") else {
+        return;
+    };
     let dumps = dumps_dir(&r);
     let (mut n, mut fails) = (0, vec![]);
     for m in ["fast", "best"] {
         for l in ["eng", "tur"] {
             let f = dumps.join(m).join("text").join(format!("t13{l}.txt"));
-            let Ok(t) = std::fs::read_to_string(&f) else { continue };
+            let Ok(t) = std::fs::read_to_string(&f) else {
+                continue;
+            };
             let e = load_engine(&model_path(&r, m, l));
             for line in t.lines() {
                 let (img, want) = line.split_once('\t').unwrap_or((line, ""));
@@ -176,13 +235,20 @@ fn ref_psm13_corpus() {
                 n += 1;
                 let got = norm(&ocr_text(&e, &load_gray(&p), false));
                 if got != norm(want) {
-                    fails.push(format!("  {m}/{l} {}: rust=[{got}] tesseract=[{}]", p.display(), norm(want)));
+                    fails.push(format!(
+                        "  {m}/{l} {}: rust=[{got}] tesseract=[{}]",
+                        p.display(),
+                        norm(want)
+                    ));
                 }
             }
         }
     }
     if n == 0 {
-        eprintln!("[skipped] ref_psm13_corpus: no {}/*/text/t13*.txt", dumps.display());
+        eprintln!(
+            "[skipped] ref_psm13_corpus: no {}/*/text/t13*.txt",
+            dumps.display()
+        );
         return;
     }
     finish("ref_psm13_corpus", n, &fails);

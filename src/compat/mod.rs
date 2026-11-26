@@ -19,8 +19,8 @@
 pub mod adapter;
 pub mod batch;
 mod leptread;
-mod process;
 pub mod osd;
+mod process;
 pub use process::{Chain, DocumentWriter, PageSink};
 
 use crate::error::{Error, Result};
@@ -29,7 +29,7 @@ use crate::netinput::{Pix, Rgb};
 use crate::params::Value;
 use crate::preprocess::Gray;
 use crate::result::{BBox, Page};
-use adapter::{psm, OutputFormat, Params, RenderPage, SourceImage};
+use adapter::{OutputFormat, Params, RenderPage, SourceImage, psm};
 use std::collections::HashMap;
 use std::io::Write;
 use std::sync::{Arc, Mutex};
@@ -40,7 +40,9 @@ static STDERR_WRITER: std::sync::OnceLock<fn(&[u8])> = std::sync::OnceLock::new(
 /// The C ABI uses it to write through the C library's `stderr` stream, as Tesseract's `fprintf(stderr)`
 /// does: programs that redirect or buffer that stream (`freopen`/`setbuf`, e.g. gosseract capturing the
 /// `Init` errors) then see the messages the same way.
-pub fn set_stderr_writer(f: fn(&[u8])) { let _ = STDERR_WRITER.set(f); }
+pub fn set_stderr_writer(f: fn(&[u8])) {
+    let _ = STDERR_WRITER.set(f);
+}
 
 /// Writes `bytes` to stderr (through the [`set_stderr_writer`] hook if one is set).
 pub(crate) fn write_stderr(bytes: &[u8]) {
@@ -69,7 +71,9 @@ pub const TESSERACT_COMPAT_VERSION: &str = "5.5.4";
 /// The tesseroxide part is a PEP 440 local version label / SemVer build metadata, so version parsers see
 /// 5.5.4: OCRmyPDF (`packaging` with a Tesseract-specific pattern) rejects `5.5.4-tesseroxide-<v>`, and
 /// SemVer would order that form before 5.5.4 (pre-release).
-pub fn version_string() -> &'static str { concat!("5.5.4+tesseroxide.", env!("CARGO_PKG_VERSION")) }
+pub fn version_string() -> &'static str {
+    concat!("5.5.4+tesseroxide.", env!("CARGO_PKG_VERSION"))
+}
 
 /// Embedded copies of the configs Tesseract ships under tessdata/configs: so that `txt`, `tsv`, ... also work
 /// when there is no `configs/` in the tessdata directory (e.g. when only model files were copied). If the file
@@ -77,7 +81,10 @@ pub fn version_string() -> &'static str { concat!("5.5.4+tesseroxide.", env!("CA
 const BUILTIN_CONFIGS: &[(&str, &[(&str, &str)])] = &[
     ("txt", &[("tessedit_create_txt", "1")]),
     ("tsv", &[("tessedit_create_tsv", "1")]),
-    ("hocr", &[("tessedit_create_hocr", "1"), ("hocr_font_info", "0")]),
+    (
+        "hocr",
+        &[("tessedit_create_hocr", "1"), ("hocr_font_info", "0")],
+    ),
     ("alto", &[("tessedit_create_alto", "1")]),
     ("page", &[("tessedit_create_page_xml", "1")]),
     ("pdf", &[("tessedit_create_pdf", "1")]),
@@ -88,7 +95,10 @@ const BUILTIN_CONFIGS: &[(&str, &[(&str, &str)])] = &[
     ("quiet", &[("debug_file", "/dev/null")]),
     ("digits", &[("tessedit_char_whitelist", "0123456789-.")]),
     ("batch", &[]),
-    ("batch.nochop", &[("chop_enable", "0"), ("wordrec_enable_assoc", "0")]),
+    (
+        "batch.nochop",
+        &[("chop_enable", "0"), ("wordrec_enable_assoc", "0")],
+    ),
     ("nobatch", &[]),
 ];
 
@@ -146,11 +156,15 @@ pub struct TessApi {
 }
 
 impl Default for TessApi {
-    fn default() -> Self { TessApi::new() }
+    fn default() -> Self {
+        TessApi::new()
+    }
 }
 
 impl Drop for TessApi {
-    fn drop(&mut self) { self.release_engine(); }
+    fn drop(&mut self) {
+        self.release_engine();
+    }
 }
 
 impl TessApi {
@@ -181,7 +195,9 @@ impl TessApi {
     }
 
     /// Equivalent of Tesseract `tprintf` (see the module note).
-    pub fn log(&self, msg: &str) { self.log_bytes(msg.as_bytes()) }
+    pub fn log(&self, msg: &str) {
+        self.log_bytes(msg.as_bytes())
+    }
 
     /// [`TessApi::log`], as bytes (file names may not be UTF-8).
     pub fn log_bytes(&self, msg: &[u8]) {
@@ -193,7 +209,11 @@ impl TessApi {
             }
             "/dev/null" | "NUL" => {}
             f => {
-                if let Ok(mut fp) = std::fs::OpenOptions::new().create(true).append(true).open(f) {
+                if let Ok(mut fp) = std::fs::OpenOptions::new()
+                    .create(true)
+                    .append(true)
+                    .open(f)
+                {
                     let _ = fp.write_all(&line);
                 }
             }
@@ -202,12 +222,16 @@ impl TessApi {
 
     fn release_engine(&mut self) {
         let Some(me) = self.me.take() else { return };
-        let Some((key, msgs, psm0)) = self.pool.take() else { return };
+        let Some((key, msgs, psm0)) = self.pool.take() else {
+            return;
+        };
         if self.dirty {
             return;
         }
         // a unique Arc (no batch running) goes back to the pool
-        let Ok(mut me) = Arc::try_unwrap(me) else { return };
+        let Ok(mut me) = Arc::try_unwrap(me) else {
+            return;
+        };
         me.set_page_seg_mode(psm0);
         if let Ok(mut g) = ENGINE_POOL.lock() {
             let v = g.get_or_insert_with(HashMap::new).entry(key).or_default();
@@ -239,18 +263,28 @@ impl TessApi {
         }
         self.datapath = Some(dd.path.clone());
         self.oem = oem;
-        let lang = language.filter(|l| !l.is_empty()).unwrap_or("eng").to_string();
+        let lang = language
+            .filter(|l| !l.is_empty())
+            .unwrap_or("eng")
+            .to_string();
         self.init_lang = lang.clone();
         // `osd` (legacy) language: if it is the primary language, OSD mode only; if a secondary language, removed from the LSTM load
         let (osd_main, osd_sub, lang) = osd::split_osd_lang(&lang);
-        self.osd = osd::OsdState { main: osd_main, sub: osd_sub, model: None };
+        self.osd = osd::OsdState {
+            main: osd_main,
+            sub: osd_sub,
+            model: None,
+        };
         // configs: if the file is missing, the embedded copy (before -c)
         let mut cfgs = vec![];
         let mut all_vars: Vec<(String, String)> = vec![];
         for c in configs {
-            let found = crate::params::resolve_config(Some(std::path::Path::new(&dd.path)), c).exists();
+            let found =
+                crate::params::resolve_config(Some(std::path::Path::new(&dd.path)), c).exists();
             match BUILTIN_CONFIGS.iter().find(|(n, _)| n == c) {
-                Some((_, kv)) if !found => all_vars.extend(kv.iter().map(|(k, v)| (k.to_string(), v.to_string()))),
+                Some((_, kv)) if !found => {
+                    all_vars.extend(kv.iter().map(|(k, v)| (k.to_string(), v.to_string())))
+                }
                 _ => cfgs.push(c.clone()),
             }
         }
@@ -266,8 +300,17 @@ impl TessApi {
         if osd_main {
             return self.init_osd_main(&dd.path, &cfgs, &all_vars);
         }
-        let key: PoolKey = (dd.path.clone(), lang.clone(), cfgs.clone(), all_vars.clone());
-        let pooled = ENGINE_POOL.lock().ok().and_then(|mut g| g.as_mut().and_then(|m| m.get_mut(&key)).and_then(|v| v.pop()));
+        let key: PoolKey = (
+            dd.path.clone(),
+            lang.clone(),
+            cfgs.clone(),
+            all_vars.clone(),
+        );
+        let pooled = ENGINE_POOL.lock().ok().and_then(|mut g| {
+            g.as_mut()
+                .and_then(|m| m.get_mut(&key))
+                .and_then(|v| v.pop())
+        });
         let (me, msgs, psm0) = match pooled {
             Some(e) => e,
             None => {
@@ -308,7 +351,10 @@ impl TessApi {
     ) -> std::result::Result<(), ()> {
         self.clear();
         self.release_engine();
-        let lang = language.filter(|l| !l.is_empty()).unwrap_or("eng").to_string();
+        let lang = language
+            .filter(|l| !l.is_empty())
+            .unwrap_or("eng")
+            .to_string();
         self.init_lang = lang.clone();
         // the language as given: an empty one resolves the data directory like a file-based Init
         match adapter::load_language_bytes(language.unwrap_or(""), data, configs, vars) {
@@ -334,7 +380,8 @@ impl TessApi {
     /// `ReadConfigFile`: into the primary language's parameters (Tesseract search order; embedded copy as fallback).
     pub fn read_config_file(&mut self, name: &str) {
         let dd = self.datapath.clone();
-        let found = crate::params::resolve_config(dd.as_deref().map(std::path::Path::new), name).exists();
+        let found =
+            crate::params::resolve_config(dd.as_deref().map(std::path::Path::new), name).exists();
         let msgs = match (found, BUILTIN_CONFIGS.iter().find(|(n, _)| *n == name)) {
             (false, Some((_, kv))) => {
                 for (k, v) in kv.iter() {
@@ -345,7 +392,11 @@ impl TessApi {
             _ => {
                 self.mark_dirty(true);
                 let p = self.params_mut();
-                p.read_config_file(dd.as_deref().map(std::path::Path::new), name, crate::params::Constraint::NonInitOnly)
+                p.read_config_file(
+                    dd.as_deref().map(std::path::Path::new),
+                    name,
+                    crate::params::Constraint::NonInitOnly,
+                )
             }
         };
         for m in msgs {
@@ -362,20 +413,28 @@ impl TessApi {
     }
 
     fn params_mut(&mut self) -> &mut Params {
-        if self.me.is_some() { &mut self.me_mut().unwrap().langs[0].params } else { &mut self.pre }
+        if self.me.is_some() {
+            &mut self.me_mut().unwrap().langs[0].params
+        } else {
+            &mut self.pre
+        }
     }
 
     /// Mutable access to the loaded languages. The `Arc` is shared only while a page-parallel batch is
     /// running (workers hold read-only clones and are joined before `process_pages` returns), and nothing
     /// mutates the engine from inside a batch, so it is always unique here.
     fn me_mut(&mut self) -> Option<&mut MultiEngine> {
-        self.me.as_mut().map(|m| Arc::get_mut(m).expect("TessApi engine mutated while shared by a batch"))
+        self.me
+            .as_mut()
+            .map(|m| Arc::get_mut(m).expect("TessApi engine mutated while shared by a batch"))
     }
 
     /// `SetVariable`: unknown name -> `false`. After `Init` applied to the primary language; global (`*_VAR`) parameters
     /// are applied to all languages (Tesseract GlobalParams).
     pub fn set_variable(&mut self, name: &str, value: &str) -> bool {
-        let Some(me) = self.me_mut() else { return self.pre.set(name, value) };
+        let Some(me) = self.me_mut() else {
+            return self.pre.set(name, value);
+        };
         let global = crate::params::find(name).is_some_and(|d| d.global);
         let ok = if global {
             let mut ok = false;
@@ -393,9 +452,13 @@ impl TessApi {
     }
 
     /// `GetVariableAsString`
-    pub fn get_variable(&self, name: &str) -> Option<String> { self.params().get_as_string(name) }
+    pub fn get_variable(&self, name: &str) -> Option<String> {
+        self.params().get_as_string(name)
+    }
     /// Value with type information (`GetIntVariable` / `GetBoolVariable` / `GetDoubleVariable`).
-    pub fn get_value(&self, name: &str) -> Option<&Value> { self.params().get(name) }
+    pub fn get_value(&self, name: &str) -> Option<&Value> {
+        self.params().get(name)
+    }
     /// Primary language's parameters (before Init: pending values).
     pub fn params(&self) -> &Params {
         match self.me.as_ref() {
@@ -404,7 +467,9 @@ impl TessApi {
         }
     }
     /// `PrintVariables` (excluding the header line)
-    pub fn print_variables(&self) -> String { self.params().print_parameters() }
+    pub fn print_variables(&self) -> String {
+        self.params().print_parameters()
+    }
 
     /// `SetPageSegMode`: only the primary language's `tessedit_pageseg_mode` value (like Tesseract).
     pub fn set_page_seg_mode(&mut self, mode: i32) {
@@ -416,30 +481,53 @@ impl TessApi {
         }
         self.page = None;
     }
-    pub fn page_seg_mode(&self) -> i32 { self.params().int("tessedit_pageseg_mode") }
+    pub fn page_seg_mode(&self) -> i32 {
+        self.params().int("tessedit_pageseg_mode")
+    }
     /// `Oem()`: the last requested OCR engine mode.
-    pub fn oem(&self) -> i32 { self.oem }
+    pub fn oem(&self) -> i32 {
+        self.oem
+    }
 
     /// `GetDatapath` (ends with a separator).
-    pub fn datapath(&self) -> Option<&str> { self.datapath.as_deref() }
+    pub fn datapath(&self) -> Option<&str> {
+        self.datapath.as_deref()
+    }
     /// `GetInitLanguagesAsString`
-    pub fn init_languages(&self) -> &str { &self.init_lang }
+    pub fn init_languages(&self) -> &str {
+        &self.init_lang
+    }
     /// `GetLoadedLanguagesAsVector`
     pub fn loaded_languages(&self) -> Vec<String> {
-        self.me.as_ref().map_or_else(Vec::new, |m| m.langs.iter().map(|l| l.code.clone()).collect())
+        self.me.as_ref().map_or_else(Vec::new, |m| {
+            m.langs.iter().map(|l| l.code.clone()).collect()
+        })
     }
     /// `GetAvailableLanguagesAsVector`
     pub fn available_languages(&self) -> Vec<String> {
-        let dd = self.datapath.clone().unwrap_or_else(|| crate::tessdata::resolve(None).path);
+        let dd = self
+            .datapath
+            .clone()
+            .unwrap_or_else(|| crate::tessdata::resolve(None).path);
         crate::tessdata::list_langs(&dd).unwrap_or_default()
     }
-    pub fn is_initialized(&self) -> bool { self.me.is_some() || self.osd.main }
+    pub fn is_initialized(&self) -> bool {
+        self.me.is_some() || self.osd.main
+    }
     /// Loaded languages (primary language first).
-    pub fn multi(&self) -> Option<&MultiEngine> { self.me.as_deref() }
+    pub fn multi(&self) -> Option<&MultiEngine> {
+        self.me.as_deref()
+    }
 
-    pub fn set_input_name(&mut self, name: &str) { self.input_name = name.to_string(); }
-    pub fn input_name(&self) -> &str { &self.input_name }
-    pub fn set_output_name(&mut self, name: &str) { self.output_name = name.to_string(); }
+    pub fn set_input_name(&mut self, name: &str) {
+        self.input_name = name.to_string();
+    }
+    pub fn input_name(&self) -> &str {
+        &self.input_name
+    }
+    pub fn set_output_name(&mut self, name: &str) {
+        self.output_name = name.to_string();
+    }
 
     // ------------------------------------------------------------ image
 
@@ -457,7 +545,11 @@ impl TessApi {
     /// `SetImage` with a decoded file page (`pixRead` output; `file`: the bytes of a single-page file for PDF
     /// embedding): the recognition image, resolution, binary flag and the source image for PDF output (whose
     /// pixels are shared with the recognition image when that is exact, see `SourceImage::split`).
-    pub(crate) fn set_decoded_image(&mut self, image: crate::io::Image, file: Option<Arc<Vec<u8>>>) {
+    pub(crate) fn set_decoded_image(
+        &mut self,
+        image: crate::io::Image,
+        file: Option<Arc<Vec<u8>>>,
+    ) {
         let (xres, binary) = (image.xres, image.depth == 1);
         let (pix, source) = SourceImage::split(image, file);
         self.set_image(pix);
@@ -471,7 +563,14 @@ impl TessApi {
 
     /// `SetImage(imagedata, width, height, bytes_per_pixel, bytes_per_line)`:
     /// 0 = 1 bpp (MSB first, **1 = white**), 1 = gray, 3 = RGB, 4 = RGBA (alpha ignored; like Tesseract).
-    pub fn set_image_raw(&mut self, data: &[u8], w: usize, h: usize, bytes_per_pixel: usize, bytes_per_line: usize) -> Result<()> {
+    pub fn set_image_raw(
+        &mut self,
+        data: &[u8],
+        w: usize,
+        h: usize,
+        bytes_per_pixel: usize,
+        bytes_per_line: usize,
+    ) -> Result<()> {
         let pix = raw_to_pix(data, w, h, bytes_per_pixel, bytes_per_line)?;
         self.set_image(pix);
         self.binary = bytes_per_pixel == 0;
@@ -480,7 +579,10 @@ impl TessApi {
 
     /// From a file (first page) — `pixRead` + `SetImage`.
     pub fn set_image_file(&mut self, path: &str) -> Result<()> {
-        let bytes = std::fs::read(path).map_err(|e| Error::Io { path: path.to_string(), source: e })?;
+        let bytes = std::fs::read(path).map_err(|e| Error::Io {
+            path: path.to_string(),
+            source: e,
+        })?;
         self.set_image_bytes(&bytes)?;
         self.input_name = path.to_string();
         Ok(())
@@ -502,14 +604,20 @@ impl TessApi {
         }
     }
 
-    pub fn image_size(&self) -> Option<(usize, usize)> { self.image.as_ref().map(|p| (p.w(), p.h())) }
+    pub fn image_size(&self) -> Option<(usize, usize)> {
+        self.image.as_ref().map(|p| (p.w(), p.h()))
+    }
 
     /// `SetSourceResolution`
-    pub fn set_source_resolution(&mut self, ppi: i32) { self.source_res = ppi; }
+    pub fn set_source_resolution(&mut self, ppi: i32) {
+        self.source_res = ppi;
+    }
 
     /// `SetRectangle(left, top, width, height)` — cropped to the image.
     pub fn set_rectangle(&mut self, left: i32, top: i32, width: i32, height: i32) {
-        let Some((iw, ih)) = self.image_size() else { return };
+        let Some((iw, ih)) = self.image_size() else {
+            return;
+        };
         let l = left.clamp(0, iw as i32) as usize;
         let t = top.clamp(0, ih as i32) as usize;
         let r = (left.saturating_add(width)).clamp(l as i32, iw as i32) as usize;
@@ -540,10 +648,14 @@ impl TessApi {
             if self.osd.main {
                 return Err(Error::Unsupported("the legacy engine (language 'osd') is not implemented; only OSD (psm 0) works with it".into()));
             }
-            return Err(Error::InvalidInput("Please call Init before attempting to recognize".into()));
+            return Err(Error::InvalidInput(
+                "Please call Init before attempting to recognize".into(),
+            ));
         }
         if self.image.is_none() {
-            return Err(Error::InvalidInput("Please call SetImage before attempting recognition.".into()));
+            return Err(Error::InvalidInput(
+                "Please call SetImage before attempting recognition.".into(),
+            ));
         }
         // PSM 0 is OSD only (DetectOrientationScript / GetOsdText); 1/12: OSD during layout analysis.
         let osd_ctx = match self.page_seg_mode() {
@@ -580,7 +692,17 @@ impl TessApi {
                 p
             })
         } else {
-            recognize_image(me, img, self.rect, dpi, osd_ctx, self.binary, None, &msgs, &self.input_name)
+            recognize_image(
+                me,
+                img,
+                self.rect,
+                dpi,
+                osd_ctx,
+                self.binary,
+                None,
+                &msgs,
+                &self.input_name,
+            )
         };
         self.layout_msgs = msgs.take();
         for m in &self.layout_msgs {
@@ -590,7 +712,9 @@ impl TessApi {
     }
 
     /// Last recognition result (if any).
-    pub fn page(&self) -> Option<&Page> { self.page.as_ref() }
+    pub fn page(&self) -> Option<&Page> {
+        self.page.as_ref()
+    }
     /// Original image for PDF: from the file if it was read from one, otherwise built from the recognized image.
     pub fn source(&mut self) -> Option<Arc<SourceImage>> {
         if self.source.is_none() {
@@ -613,7 +737,11 @@ impl TessApi {
     }
 
     fn render_page(&self) -> RenderPage<'_> {
-        RenderPage { page: self.page.as_ref().unwrap(), image_name: &self.input_name, source: self.source.as_deref() }
+        RenderPage {
+            page: self.page.as_ref().unwrap(),
+            image_name: &self.input_name,
+            source: self.source.as_deref(),
+        }
     }
 
     /// Renders the last page in the requested format (recognizing first if needed).
@@ -630,17 +758,31 @@ impl TessApi {
             self.source();
         }
         let title = self.params().str("document_title").to_string();
-        adapter::render(fmt, &[self.render_page()], &title, self.params(), self.datapath.as_deref())
+        adapter::render(
+            fmt,
+            &[self.render_page()],
+            &title,
+            self.params(),
+            self.datapath.as_deref(),
+        )
     }
 
     /// `GetUTF8Text`
-    pub fn utf8_text(&mut self) -> Result<String> { self.render_text(OutputFormat::Txt, 0) }
+    pub fn utf8_text(&mut self) -> Result<String> {
+        self.render_text(OutputFormat::Txt, 0)
+    }
     /// `GetTSVText(page_number)` (0-based)
-    pub fn tsv_text(&mut self, page_number: usize) -> Result<String> { self.render_text(OutputFormat::Tsv, page_number) }
+    pub fn tsv_text(&mut self, page_number: usize) -> Result<String> {
+        self.render_text(OutputFormat::Tsv, page_number)
+    }
     /// `GetHOCRText(page_number)`
-    pub fn hocr_text(&mut self, page_number: usize) -> Result<String> { self.render_text(OutputFormat::Hocr, page_number) }
+    pub fn hocr_text(&mut self, page_number: usize) -> Result<String> {
+        self.render_text(OutputFormat::Hocr, page_number)
+    }
     /// `GetBoxText(page_number)`
-    pub fn box_text(&mut self, page_number: usize) -> Result<String> { self.render_text(OutputFormat::Box, page_number) }
+    pub fn box_text(&mut self, page_number: usize) -> Result<String> {
+        self.render_text(OutputFormat::Box, page_number)
+    }
 
     /// `AllWordConfidences`
     pub fn all_word_confidences(&mut self) -> Result<Vec<i32>> {
@@ -651,7 +793,11 @@ impl TessApi {
     /// `MeanTextConf`: the integer mean of the `AllWordConfidences` integers; 0 if there are no words.
     pub fn mean_text_conf(&mut self) -> Result<i32> {
         let c = self.all_word_confidences()?;
-        Ok(if c.is_empty() { 0 } else { c.iter().sum::<i32>() / c.len() as i32 })
+        Ok(if c.is_empty() {
+            0
+        } else {
+            c.iter().sum::<i32>() / c.len() as i32
+        })
     }
 
     /// `Clear`: the image and results are released (models stay).
@@ -670,8 +816,9 @@ impl TessApi {
         self.pre = Params::default();
     }
 
-
-    pub fn image(&self) -> Option<&Pix> { self.image.as_ref() }
+    pub fn image(&self) -> Option<&Pix> {
+        self.image.as_ref()
+    }
 }
 
 /// `TessBaseAPI::Threshold` warning: no user dpi and an implausible source resolution (0 = unknown is fine).
@@ -697,8 +844,25 @@ fn recognize_image(
 ) -> Result<Page> {
     let name = Some(input_name);
     let rec = |p: &Pix| match threads {
-        None => adapter::recognize_page(me, p, dpi, osd_ctx.clone(), binary, Some(msgs.clone()), name),
-        Some(n) => adapter::recognize_page_threads(me, p, dpi, osd_ctx.clone(), binary, Some(msgs.clone()), n, name),
+        None => adapter::recognize_page(
+            me,
+            p,
+            dpi,
+            osd_ctx.clone(),
+            binary,
+            Some(msgs.clone()),
+            name,
+        ),
+        Some(n) => adapter::recognize_page_threads(
+            me,
+            p,
+            dpi,
+            osd_ctx.clone(),
+            binary,
+            Some(msgs.clone()),
+            n,
+            name,
+        ),
     };
     let r = match rect {
         Some((l, t, w, h)) if (l, t, w, h) != (0, 0, img.w(), img.h()) => {
@@ -706,7 +870,12 @@ fn recognize_image(
             rec(&sub).map(|r| {
                 let mut p = r.page;
                 shift_page(&mut p, l as i32, t as i32);
-                p.rect = Some(BBox { left: l as i32, top: t as i32, right: (l + w) as i32, bottom: (t + h) as i32 });
+                p.rect = Some(BBox {
+                    left: l as i32,
+                    top: t as i32,
+                    right: (l + w) as i32,
+                    bottom: (t + h) as i32,
+                });
                 p
             })
         }
@@ -725,7 +894,9 @@ fn recognize_image(
 /// English output; without `Display`'s Turkish prefix).
 pub fn err_msg(e: &Error) -> String {
     match e {
-        Error::Unsupported(m) | Error::InvalidInput(m) | Error::Png(m) | Error::Model(m) => m.clone(),
+        Error::Unsupported(m) | Error::InvalidInput(m) | Error::Png(m) | Error::Model(m) => {
+            m.clone()
+        }
         e => e.to_string(),
     }
 }
@@ -747,7 +918,11 @@ pub(crate) fn with_tessdata_hint(msgs: Vec<String>) -> Vec<String> {
 }
 
 fn words(p: &Page) -> impl Iterator<Item = &crate::result::WordResult> {
-    p.blocks.iter().flat_map(|b| b.paragraphs.iter()).flat_map(|pa| pa.lines.iter()).flat_map(|l| l.words.iter())
+    p.blocks
+        .iter()
+        .flat_map(|b| b.paragraphs.iter())
+        .flat_map(|pa| pa.lines.iter())
+        .flat_map(|l| l.words.iter())
 }
 
 /// `strerror` text ("No such file or directory"), without Rust's " (os error N)" suffix.
@@ -767,10 +942,18 @@ pub fn raw_to_pix(data: &[u8], w: usize, h: usize, bpp: usize, bpl: usize) -> Re
     let row_need = match bpp {
         0 => w.div_ceil(8),
         1 | 3 | 4 => w * bpp,
-        _ => return Err(Error::InvalidInput(format!("Cannot convert RAW image to Pix with bpp = {}", bpp * 8))),
+        _ => {
+            return Err(Error::InvalidInput(format!(
+                "Cannot convert RAW image to Pix with bpp = {}",
+                bpp * 8
+            )));
+        }
     };
     if bpl < row_need || data.len() < bpl * (h - 1) + row_need {
-        return Err(Error::InvalidInput(format!("image buffer too small: {} bytes for {w}x{h}, {bpp} bytes/pixel, {bpl} bytes/line", data.len())));
+        return Err(Error::InvalidInput(format!(
+            "image buffer too small: {} bytes for {w}x{h}, {bpp} bytes/pixel, {bpl} bytes/line",
+            data.len()
+        )));
     }
     let row = |y: usize| &data[y * bpl..y * bpl + row_need];
     Ok(match bpp {
@@ -780,7 +963,11 @@ pub fn raw_to_pix(data: &[u8], w: usize, h: usize, bpp: usize, bpl: usize) -> Re
                 let r = row(y);
                 for x in 0..w {
                     // bit 1 = white (the bit is cleared in Leptonica)
-                    g.data[y * w + x] = if r[x / 8] & (0x80 >> (x % 8)) != 0 { 255 } else { 0 };
+                    g.data[y * w + x] = if r[x / 8] & (0x80 >> (x % 8)) != 0 {
+                        255
+                    } else {
+                        0
+                    };
                 }
             }
             Pix::Gray(g)
@@ -807,7 +994,11 @@ pub fn raw_to_pix(data: &[u8], w: usize, h: usize, bpp: usize, bpl: usize) -> Re
 /// gray if r==g==b (same reduction as image.rs; the result is bit-exact).
 fn collapse_rgb(c: Rgb) -> Pix {
     if c.data.chunks_exact(3).all(|p| p[0] == p[1] && p[1] == p[2]) {
-        Pix::Gray(Gray { w: c.w, h: c.h, data: c.data.iter().step_by(3).copied().collect() })
+        Pix::Gray(Gray {
+            w: c.w,
+            h: c.h,
+            data: c.data.iter().step_by(3).copied().collect(),
+        })
     } else {
         Pix::Rgb(c)
     }
@@ -888,8 +1079,14 @@ mod tests {
         assert!(!api.set_variable("no_such_param", "1"));
         assert!(api.params().bool("tessedit_create_tsv"));
         assert_eq!(api.requested_formats(), vec![OutputFormat::Tsv]);
-        assert_eq!(version_string(), concat!("5.5.4+tesseroxide.", env!("CARGO_PKG_VERSION")));
-        let m = with_tessdata_hint(vec!["Error opening data file /x/zzz.traineddata".into(), "Failed loading language 'zzz'".into()]);
+        assert_eq!(
+            version_string(),
+            concat!("5.5.4+tesseroxide.", env!("CARGO_PKG_VERSION"))
+        );
+        let m = with_tessdata_hint(vec![
+            "Error opening data file /x/zzz.traineddata".into(),
+            "Failed loading language 'zzz'".into(),
+        ]);
         assert_eq!(m.len(), 3);
         assert!(m[1].starts_with("Please make sure"));
     }

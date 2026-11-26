@@ -31,7 +31,14 @@ pub struct Links {
 }
 
 impl Links {
-    pub fn new(double: bool) -> Links { Links { next: Vec::new(), prev: Vec::new(), last: Vec::new(), double } }
+    pub fn new(double: bool) -> Links {
+        Links {
+            next: Vec::new(),
+            prev: Vec::new(),
+            last: Vec::new(),
+            double,
+        }
+    }
     /// New (unlinked) element slot; must have the same index as the element added to the arena.
     pub fn add_elem(&mut self) -> u32 {
         self.next.push(NIL);
@@ -49,14 +56,22 @@ impl Links {
         (self.last.len() - 1) as ListId
     }
     #[inline]
-    pub fn empty(&self, l: ListId) -> bool { self.last[l as usize] == NIL }
+    pub fn empty(&self, l: ListId) -> bool {
+        self.last[l as usize] == NIL
+    }
     #[inline]
     pub fn first(&self, l: ListId) -> u32 {
         let last = self.last[l as usize];
-        if last == NIL { NIL } else { self.next[last as usize] }
+        if last == NIL {
+            NIL
+        } else {
+            self.next[last as usize]
+        }
     }
     #[inline]
-    pub fn last_of(&self, l: ListId) -> u32 { self.last[l as usize] }
+    pub fn last_of(&self, l: ListId) -> u32 {
+        self.last[l as usize]
+    }
     pub fn singleton(&self, l: ListId) -> bool {
         let last = self.last[l as usize];
         last != NIL && self.next[last as usize] == last
@@ -122,7 +137,13 @@ impl Links {
         it.add_to_end(self, e);
     }
     /// `add_sorted_and_find` (ELIST): returns the added element or (if unique and equal) the existing one.
-    pub fn add_sorted_and_find(&mut self, l: ListId, cmp: impl Fn(u32, u32) -> i32, unique: bool, new_link: u32) -> u32 {
+    pub fn add_sorted_and_find(
+        &mut self,
+        l: ListId,
+        cmp: impl Fn(u32, u32) -> i32,
+        unique: bool,
+        new_link: u32,
+    ) -> u32 {
         let last = self.last[l as usize];
         if last == NIL || cmp(last, new_link) < 0 {
             if last == NIL {
@@ -182,9 +203,29 @@ pub struct EIt {
 
 impl EIt {
     /// Iterator not yet attached to a list (C++ default constructor)
-    pub fn dangling() -> EIt { EIt { list: NIL, prev: NIL, current: NIL, next: NIL, cycle_pt: NIL, ex_current_was_last: false, ex_current_was_cycle_pt: false, started_cycling: false } }
+    pub fn dangling() -> EIt {
+        EIt {
+            list: NIL,
+            prev: NIL,
+            current: NIL,
+            next: NIL,
+            cycle_pt: NIL,
+            ex_current_was_last: false,
+            ex_current_was_cycle_pt: false,
+            started_cycling: false,
+        }
+    }
     pub fn new(s: &Links, l: ListId) -> EIt {
-        let mut it = EIt { list: l, prev: NIL, current: NIL, next: NIL, cycle_pt: NIL, ex_current_was_last: false, ex_current_was_cycle_pt: false, started_cycling: false };
+        let mut it = EIt {
+            list: l,
+            prev: NIL,
+            current: NIL,
+            next: NIL,
+            cycle_pt: NIL,
+            ex_current_was_last: false,
+            ex_current_was_cycle_pt: false,
+            started_cycling: false,
+        };
         it.set_to_list(s, l);
         it
     }
@@ -192,16 +233,24 @@ impl EIt {
         self.list = l;
         self.prev = s.last[l as usize];
         self.current = s.first(l);
-        self.next = if self.current != NIL { s.next[self.current as usize] } else { NIL };
+        self.next = if self.current != NIL {
+            s.next[self.current as usize]
+        } else {
+            NIL
+        };
         self.cycle_pt = NIL;
         self.started_cycling = false;
         self.ex_current_was_last = false;
         self.ex_current_was_cycle_pt = false;
     }
     #[inline]
-    fn lastp(&self, s: &Links) -> u32 { s.last[self.list as usize] }
+    fn lastp(&self, s: &Links) -> u32 {
+        s.last[self.list as usize]
+    }
     #[inline]
-    fn set_last(&self, s: &mut Links, v: u32) { s.last[self.list as usize] = v; }
+    fn set_last(&self, s: &mut Links, v: u32) {
+        s.last[self.list as usize] = v;
+    }
     #[inline]
     fn link(s: &mut Links, a: u32, b: u32) {
         // a->next = b (and b->prev = a when doubly linked)
@@ -217,10 +266,18 @@ impl EIt {
         self.current
     }
     #[inline]
-    pub fn current(&self) -> u32 { self.current }
-    pub fn empty(&self, s: &Links) -> bool { s.empty(self.list) }
-    pub fn length(&self, s: &Links) -> i32 { s.length(self.list) }
-    pub fn current_extracted(&self) -> bool { self.current == NIL }
+    pub fn current(&self) -> u32 {
+        self.current
+    }
+    pub fn empty(&self, s: &Links) -> bool {
+        s.empty(self.list)
+    }
+    pub fn length(&self, s: &Links) -> i32 {
+        s.length(self.list)
+    }
+    pub fn current_extracted(&self) -> bool {
+        self.current == NIL
+    }
 
     pub fn add_after_then_move(&mut self, s: &mut Links, e: u32) {
         if s.empty(self.list) {
@@ -400,7 +457,11 @@ impl EIt {
                     return self.prev;
                 }
             }
-            let mut ptr = if self.current != NIL { self.current } else { self.next };
+            let mut ptr = if self.current != NIL {
+                self.current
+            } else {
+                self.next
+            };
             let mut o = offset;
             while o < 0 {
                 ptr = s.prev[ptr as usize];
@@ -408,7 +469,11 @@ impl EIt {
             }
             ptr
         } else {
-            let mut ptr = if self.current != NIL { self.current } else { self.prev };
+            let mut ptr = if self.current != NIL {
+                self.current
+            } else {
+                self.prev
+            };
             let mut o = offset;
             while o > 0 {
                 ptr = s.next[ptr as usize];
@@ -480,15 +545,27 @@ impl EIt {
     pub fn move_to_first(&mut self, s: &Links) -> u32 {
         self.current = s.first(self.list);
         self.prev = s.last[self.list as usize];
-        self.next = if self.current != NIL { s.next[self.current as usize] } else { NIL };
+        self.next = if self.current != NIL {
+            s.next[self.current as usize]
+        } else {
+            NIL
+        };
         self.current
     }
 
     pub fn move_to_last(&mut self, s: &Links) -> u32 {
         if s.double {
             self.current = s.last[self.list as usize];
-            self.prev = if self.current != NIL { s.prev[self.current as usize] } else { NIL };
-            self.next = if self.current != NIL { s.next[self.current as usize] } else { NIL };
+            self.prev = if self.current != NIL {
+                s.prev[self.current as usize]
+            } else {
+                NIL
+            };
+            self.next = if self.current != NIL {
+                s.next[self.current as usize]
+            } else {
+                NIL
+            };
         } else {
             while self.current != s.last[self.list as usize] {
                 self.forward(s);
@@ -508,15 +585,21 @@ impl EIt {
 
     pub fn at_first(&self, s: &Links) -> bool {
         let last = s.last[self.list as usize];
-        last == NIL || self.current == s.first(self.list) || (self.current == NIL && self.prev == last && !self.ex_current_was_last)
+        last == NIL
+            || self.current == s.first(self.list)
+            || (self.current == NIL && self.prev == last && !self.ex_current_was_last)
     }
 
     pub fn at_last(&self, s: &Links) -> bool {
         let last = s.last[self.list as usize];
-        last == NIL || self.current == last || (self.current == NIL && self.prev == last && self.ex_current_was_last)
+        last == NIL
+            || self.current == last
+            || (self.current == NIL && self.prev == last && self.ex_current_was_last)
     }
 
-    pub fn cycled_list(&self, s: &Links) -> bool { s.empty(self.list) || (self.current == self.cycle_pt && self.started_cycling) }
+    pub fn cycled_list(&self, s: &Links) -> bool {
+        s.empty(self.list) || (self.current == self.cycle_pt && self.started_cycling)
+    }
 
     pub fn add_to_end(&mut self, s: &mut Links, e: u32) {
         if self.at_last(s) {
@@ -544,7 +627,10 @@ impl EIt {
         if s.empty(self.list) || s.empty(o.list) || self.current == o.current {
             return;
         }
-        assert!(self.current != NIL && o.current != NIL, "cannot swap deleted elements");
+        assert!(
+            self.current != NIL && o.current != NIL,
+            "cannot swap deleted elements"
+        );
         let d = s.double;
         if self.next == o.current || o.next == self.current {
             if self.next == o.current && o.next == self.current {
@@ -613,8 +699,16 @@ pub struct CLinks {
 }
 
 impl CLinks {
-    pub fn new() -> CLinks { CLinks { l: Links::new(false), data: Vec::new(), free: Vec::new() } }
-    pub fn new_list(&mut self) -> ListId { self.l.new_list() }
+    pub fn new() -> CLinks {
+        CLinks {
+            l: Links::new(false),
+            data: Vec::new(),
+            free: Vec::new(),
+        }
+    }
+    pub fn new_list(&mut self) -> ListId {
+        self.l.new_list()
+    }
     fn cell(&mut self, d: u32) -> u32 {
         // Deleted cells are not reused: in C++ the address of a deleted cons cell never comes back;
         // so that ids held by old iterators do not get mixed up with new cells.
@@ -622,11 +716,23 @@ impl CLinks {
         self.data.push(d);
         c
     }
-    pub fn empty(&self, l: ListId) -> bool { self.l.empty(l) }
-    pub fn length(&self, l: ListId) -> i32 { self.l.length(l) }
-    pub fn singleton(&self, l: ListId) -> bool { self.l.singleton(l) }
+    pub fn empty(&self, l: ListId) -> bool {
+        self.l.empty(l)
+    }
+    pub fn length(&self, l: ListId) -> i32 {
+        self.l.length(l)
+    }
+    pub fn singleton(&self, l: ListId) -> bool {
+        self.l.singleton(l)
+    }
     /// Data ids from start to end.
-    pub fn items(&self, l: ListId) -> Vec<u32> { self.l.ids(l).into_iter().map(|c| self.data[c as usize]).collect() }
+    pub fn items(&self, l: ListId) -> Vec<u32> {
+        self.l
+            .ids(l)
+            .into_iter()
+            .map(|c| self.data[c as usize])
+            .collect()
+    }
     pub fn first_data(&self, l: ListId) -> u32 {
         let c = self.l.first(l);
         if c == NIL { NIL } else { self.data[c as usize] }
@@ -659,14 +765,22 @@ impl CLinks {
                 cells.push(it.extract(&mut self.l));
                 it.forward(&self.l);
             }
-            super::sort::sort(&mut cells, |&a, &b| cmp(data[a as usize], data[b as usize]) < 0);
+            super::sort::sort(&mut cells, |&a, &b| {
+                cmp(data[a as usize], data[b as usize]) < 0
+            });
             for c in cells.iter() {
                 it.add_to_end(&mut self.l, *c);
             }
         }
     }
     /// `CLIST::add_sorted` (unique: does not insert if the same data id already exists). True if inserted.
-    pub fn add_sorted(&mut self, l: ListId, cmp: impl Fn(u32, u32) -> i32, unique: bool, new_data: u32) -> bool {
+    pub fn add_sorted(
+        &mut self,
+        l: ListId,
+        cmp: impl Fn(u32, u32) -> i32,
+        unique: bool,
+        new_data: u32,
+    ) -> bool {
         let last = self.l.last_of(l);
         if last == NIL || cmp(self.data[last as usize], new_data) < 0 {
             let c = self.cell(new_data);
@@ -703,8 +817,12 @@ impl CLinks {
         }
     }
     /// Helpers for inserting cells through the iterator.
-    pub fn it(&self, l: ListId) -> EIt { EIt::new(&self.l, l) }
-    pub fn it_data(&self, it: &EIt) -> u32 { self.data[it.data() as usize] }
+    pub fn it(&self, l: ListId) -> EIt {
+        EIt::new(&self.l, l)
+    }
+    pub fn it_data(&self, it: &EIt) -> u32 {
+        self.data[it.data() as usize]
+    }
     pub fn add_after_then_move(&mut self, it: &mut EIt, d: u32) {
         let c = self.cell(d);
         it.add_after_then_move(&mut self.l, c);

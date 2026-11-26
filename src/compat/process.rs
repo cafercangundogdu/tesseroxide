@@ -10,9 +10,9 @@
 //! the renderer is set up (empty file), the document header is written after the first image is read (before
 //! reading it in the image list), pages are appended as a stream; on error what was written so far stays. Image read
 //! errors carry Leptonica's messages (see [`super::leptread`]).
+use super::TessApi;
 use super::adapter::{self, OutputFormat, Params, SourceImage};
 use super::leptread::{self, Lines};
-use super::TessApi;
 use crate::io::{self, ImageFormat};
 use crate::render::{self, PageInput, RenderOptions, Renderer};
 use std::io::Write;
@@ -20,19 +20,27 @@ use std::sync::Arc;
 
 /// The `TessResultRenderer` chain (as given to ProcessPages): `BeginDocument` / `AddImage` / `EndDocument`.
 pub trait PageSink {
-    fn begin_document(&mut self, _api: &mut TessApi) -> bool { true }
+    fn begin_document(&mut self, _api: &mut TessApi) -> bool {
+        true
+    }
     fn add_image(&mut self, api: &mut TessApi) -> bool;
-    fn end_document(&mut self, _api: &mut TessApi) -> bool { true }
+    fn end_document(&mut self, _api: &mut TessApi) -> bool {
+        true
+    }
     /// Whether `add_image` reads the page image (`TessApi::image` / `source`) and not only the recognition
     /// result. The page-parallel batch mode drops the pixels of finished pages early when it is `false`
     /// (less memory while pages wait to be committed in order).
-    fn needs_image(&self) -> bool { true }
+    fn needs_image(&self) -> bool {
+        true
+    }
 }
 
 /// Sink for shutdown (only `AddImage`).
 struct FnSink<'f>(&'f mut dyn FnMut(&TessApi) -> bool);
 impl PageSink for FnSink<'_> {
-    fn add_image(&mut self, api: &mut TessApi) -> bool { (self.0)(api) }
+    fn add_image(&mut self, api: &mut TessApi) -> bool {
+        (self.0)(api)
+    }
 }
 
 /// Tesseract renderer chain: `renderers[0]`, then those added in reverse order (`insert`).
@@ -55,7 +63,12 @@ impl PageSink for Chain {
         let empty = api.page().is_some_and(|p| p.blocks.is_empty());
         let mut ok = true;
         for d in &mut self.0 {
-            if empty && matches!(d.format, OutputFormat::Txt | OutputFormat::Box | OutputFormat::Unlv) {
+            if empty
+                && matches!(
+                    d.format,
+                    OutputFormat::Txt | OutputFormat::Box | OutputFormat::Unlv
+                )
+            {
                 for m in api.layout_msgs.clone() {
                     api.log(&m);
                 }
@@ -73,7 +86,9 @@ impl PageSink for Chain {
         ok
     }
     /// only the PDF renderer embeds the image
-    fn needs_image(&self) -> bool { self.0.iter().any(|d| d.format == OutputFormat::Pdf) }
+    fn needs_image(&self) -> bool {
+        self.0.iter().any(|d| d.format == OutputFormat::Pdf)
+    }
 }
 
 /// A page that has been read
@@ -97,14 +112,18 @@ impl TessApi {
         }
     }
 
-
     /// Primary language's parameters (or the pre-Init ones)
-    pub(crate) fn main_params(&self) -> &Params { self.me.as_ref().map_or(&self.pre, |m| m.main_params()) }
+    pub(crate) fn main_params(&self) -> &Params {
+        self.me.as_ref().map_or(&self.pre, |m| m.main_params())
+    }
 
     /// `PreloadRenderers` logic: the output formats opened from the parameters. txt if none.
     pub fn requested_formats(&self) -> Vec<OutputFormat> {
-        let mut v: Vec<OutputFormat> =
-            OutputFormat::ALL.iter().filter(|(_, p)| self.params().bool(p)).map(|(f, _)| *f).collect();
+        let mut v: Vec<OutputFormat> = OutputFormat::ALL
+            .iter()
+            .filter(|(_, p)| self.params().bool(p))
+            .map(|(f, _)| *f)
+            .collect();
         if v.is_empty() {
             v.push(OutputFormat::Txt);
         }
@@ -114,7 +133,11 @@ impl TessApi {
     /// `ProcessPages(filename, NULL, 0, renderer)`: each page is recognized and `on_page` is called (at that point this
     /// API's `page()` / `image()` / `input_name()` show that page). If `on_page` returns false it stops.
     /// If the return is `false`, the caller prints "Error during processing.".
-    pub fn process_pages_with(&mut self, filename: &str, on_page: &mut dyn FnMut(&TessApi) -> bool) -> bool {
+    pub fn process_pages_with(
+        &mut self,
+        filename: &str,
+        on_page: &mut dyn FnMut(&TessApi) -> bool,
+    ) -> bool {
         self.process_pages_sink(filename, &mut FnSink(on_page))
     }
 
@@ -125,7 +148,11 @@ impl TessApi {
         let mut rs: Vec<DocumentWriter> = vec![];
         let mut error = false;
         for (f, base) in outputs {
-            if *f == OutputFormat::Txt && error && rs.is_empty() && !self.params().bool("tessedit_create_txt") {
+            if *f == OutputFormat::Txt
+                && error
+                && rs.is_empty()
+                && !self.params().bool("tessedit_create_txt")
+            {
                 // the txt added only if no other output was requested; not added when there is an error
                 continue;
             }
@@ -133,7 +160,11 @@ impl TessApi {
             if d.happy() {
                 rs.push(d);
             } else {
-                self.log(&format!("Error, could not create {} output file: {}", f.name(), d.open_error()));
+                self.log(&format!(
+                    "Error, could not create {} output file: {}",
+                    f.name(),
+                    d.open_error()
+                ));
                 if *f != OutputFormat::Txt {
                     error = true;
                 }
@@ -162,14 +193,24 @@ impl TessApi {
             match std::fs::read(filename) {
                 Ok(b) => b,
                 Err(e) => {
-                    self.lept(format!("Error, cannot read input file {filename}: {}", super::io_strerror(&e)).as_bytes());
+                    self.lept(
+                        format!(
+                            "Error, cannot read input file {filename}: {}",
+                            super::io_strerror(&e)
+                        )
+                        .as_bytes(),
+                    );
                     return false;
                 }
             }
         };
         crate::memprof::mark("read file");
         // format detection: findFileFormat on the file (shorter than 12 bytes: "truncated file"), buffer on stdin
-        let format = if stdin { leptread::find_format_buffer(&data) } else { leptread::find_format_stream(&data, &mut out) };
+        let format = if stdin {
+            leptread::find_format_buffer(&data)
+        } else {
+            leptread::find_format_stream(&data, &mut out)
+        };
         self.lept_lines(std::mem::take(&mut out));
         if format == ImageFormat::Unknown {
             // image list: C string (up to the first NUL)
@@ -201,20 +242,37 @@ impl TessApi {
                 && multi
                 && let Some(plan) = self.batch_plan(io::tiff_directory_count(&data).max(2))
             {
-                let items = first.into_iter().chain(second).chain(it.by_ref()).enumerate().map(|(index, image)| super::batch::Item::Tiff { index, image });
+                let items = first
+                    .into_iter()
+                    .chain(second)
+                    .chain(it.by_ref())
+                    .enumerate()
+                    .map(|(index, image)| super::batch::Item::Tiff { index, image });
                 if !self.process_batch(items, plan, filename.as_bytes(), sink) {
                     return false;
                 }
                 return sink.end_document(self);
             }
-            for (i, image) in first.into_iter().chain(second).chain(it.by_ref()).enumerate() {
+            for (i, image) in first
+                .into_iter()
+                .chain(second)
+                .chain(it.by_ref())
+                .enumerate()
+            {
                 if want >= 0 && i != want as usize {
                     continue;
                 }
                 if (want < 0 && multi) || i > 0 {
                     self.log(&format!("Page {}", i + 1));
                 }
-                if !self.process_page(ReadPage { image, file: file.clone() }, filename.as_bytes(), sink) {
+                if !self.process_page(
+                    ReadPage {
+                        image,
+                        file: file.clone(),
+                    },
+                    filename.as_bytes(),
+                    sink,
+                ) {
                     return false;
                 }
             }
@@ -223,14 +281,25 @@ impl TessApi {
             }
         } else {
             // "Fail early if we can, before producing any output"
-            let img = if stdin { leptread::pix_read_mem(&data, &mut out) } else { leptread::pix_read(filename.as_bytes(), &mut out).map(|(i, _)| i) };
+            let img = if stdin {
+                leptread::pix_read_mem(&data, &mut out)
+            } else {
+                leptread::pix_read(filename.as_bytes(), &mut out).map(|(i, _)| i)
+            };
             self.lept_lines(std::mem::take(&mut out));
             let Some(image) = img else { return false };
             crate::memprof::mark("decode");
             if !sink.begin_document(self) {
                 return false;
             }
-            if !self.process_page(ReadPage { image, file: Some(Arc::new(data)) }, filename.as_bytes(), sink) {
+            if !self.process_page(
+                ReadPage {
+                    image,
+                    file: Some(Arc::new(data)),
+                },
+                filename.as_bytes(),
+                sink,
+            ) {
                 return false;
             }
         }
@@ -255,7 +324,13 @@ impl TessApi {
             && let Some(plan) = self.batch_plan(lines.len())
         {
             // page-parallel (`--jobs`): files are read by the workers, committed in list order
-            let items = lines.iter().enumerate().map(|(page, l)| super::batch::Item::List { page, name: list_name(l) });
+            let items = lines
+                .iter()
+                .enumerate()
+                .map(|(page, l)| super::batch::Item::List {
+                    page,
+                    name: list_name(l),
+                });
             if !self.process_batch(items, plan, b"", sink) {
                 return false;
             }
@@ -271,7 +346,14 @@ impl TessApi {
                 return false;
             };
             self.log_bytes(&[format!("Page {page} : ").as_bytes(), name].concat());
-            if !self.process_page(ReadPage { image, file: Some(Arc::new(file)) }, name, sink) {
+            if !self.process_page(
+                ReadPage {
+                    image,
+                    file: Some(Arc::new(file)),
+                },
+                name,
+                sink,
+            ) {
                 return false;
             }
             if want >= 0 {
@@ -323,13 +405,22 @@ impl TessApi {
         self.input_name.clear();
         // AnalyseLayout: FindLines with the API's page segmentation mode (normally 2: layout only)
         let first = match self.recognize_uncached(true) {
-            Ok(page) => page.blocks.first().map(|b| (b.orientation, b.writing_direction, b.textline_order, b.deskew_angle)),
+            Ok(page) => page.blocks.first().map(|b| {
+                (
+                    b.orientation,
+                    b.writing_direction,
+                    b.textline_order,
+                    b.deskew_angle,
+                )
+            }),
             Err(e) => {
                 self.log(&format!("Error: {}", super::err_msg(&e)));
                 return 1;
             }
         };
-        let Some((orientation, direction, order, deskew_angle)) = first else { return 1 };
+        let Some((orientation, direction, order, deskew_angle)) = first else {
+            return 1;
+        };
         self.log(&format!(
             "Orientation: {}\nWritingDirection: {}\nTextlineOrder: {}\nDeskew angle: {:.4}",
             orientation as i32, direction as i32, order as i32, deskew_angle as f64
@@ -338,7 +429,9 @@ impl TessApi {
     }
 
     /// PSM 0: `ProcessPage` does not recognize (the OSD renderer computes it itself).
-    fn osd_only_sink(&self) -> bool { self.page_seg_mode() == adapter::psm::OSD_ONLY }
+    fn osd_only_sink(&self) -> bool {
+        self.page_seg_mode() == adapter::psm::OSD_ONLY
+    }
 }
 
 /// Image name of a list line: `snprintf(pagename, MAX_PATH=4096)` + `chomp_string`.
@@ -358,7 +451,9 @@ impl<W: Write> Write for Flushing<W> {
         self.0.flush()?;
         Ok(b.len())
     }
-    fn flush(&mut self) -> std::io::Result<()> { self.0.flush() }
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.0.flush()
+    }
 }
 
 /// A single output document (Tesseract `TessResultRenderer`): the file is opened when it is set up (`fopen("wb")`),
@@ -404,13 +499,23 @@ impl DocumentWriter {
         d
     }
     /// `happy()`: the output could be opened and there was no write error.
-    pub fn happy(&self) -> bool { self.happy }
+    pub fn happy(&self) -> bool {
+        self.happy
+    }
     /// If it could not be opened, the `strerror` text.
-    pub fn open_error(&self) -> &str { &self.open_err }
-    pub fn is_begun(&self) -> bool { self.begun }
+    pub fn open_error(&self) -> &str {
+        &self.open_err
+    }
+    pub fn is_begun(&self) -> bool {
+        self.begun
+    }
     /// Number of pages added (`imagenum`).
-    pub fn image_count(&self) -> usize { self.imagenum }
-    pub fn is_stdout(&self) -> bool { self.outputbase == "-" || self.outputbase == "stdout" }
+    pub fn image_count(&self) -> usize {
+        self.imagenum
+    }
+    pub fn is_stdout(&self) -> bool {
+        self.outputbase == "-" || self.outputbase == "stdout"
+    }
 
     /// `BeginDocument(title)` deferred: the document header is written with the first page (the parameters are known then).
     pub fn begin(&mut self, title: &str) {
@@ -438,7 +543,9 @@ impl DocumentWriter {
             self.happy = false;
             return false;
         };
-        let Some(out) = self.out.take() else { return false };
+        let Some(out) = self.out.take() else {
+            return false;
+        };
         let opts = RenderOptions::from_params(params);
         let mut r = render::renderer(f, out, &opts, datadir.map(std::path::Path::new));
         let ok = r.begin_document(&self.title).is_ok();
@@ -462,10 +569,20 @@ impl DocumentWriter {
         }
         let Some(p) = api.page() else { return false };
         // the image is needed only for PDF
-        let src: Option<Arc<SourceImage>> = if self.format == OutputFormat::Pdf { api.source_for_render() } else { None };
+        let src: Option<Arc<SourceImage>> = if self.format == OutputFormat::Pdf {
+            api.source_for_render()
+        } else {
+            None
+        };
         // a source rebuilt for this call is not shared: its pixels move into the PDF image
-        let pdf = src.map(|s| Arc::try_unwrap(s).map_or_else(|s| s.pdf_image(), SourceImage::into_pdf_image));
-        let input = PageInput { page: p, input_name: Some(api.input_name()), image: pdf.as_ref() };
+        let pdf = src.map(|s| {
+            Arc::try_unwrap(s).map_or_else(|s| s.pdf_image(), SourceImage::into_pdf_image)
+        });
+        let input = PageInput {
+            page: p,
+            input_name: Some(api.input_name()),
+            image: pdf.as_ref(),
+        };
         self.imagenum += 1;
         let r = self.renderer.as_mut().unwrap();
         r.add_page(&input).is_ok()

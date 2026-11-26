@@ -15,7 +15,9 @@ fuzz_target!(|data: &[u8]| {
         _ => DawgType::Pattern,
     };
     let mut seed = u32::from_le_bytes([data[1], data[2], data[3], data[4]]);
-    let Ok(d) = SquishedDawg::load(&data[5..], ty, 1) else { return };
+    let Ok(d) = SquishedDawg::load(&data[5..], ty, 1) else {
+        return;
+    };
     // Random walk from the root node: a few unichar ids are tried at each step.
     let mut node = 0i64;
     for _ in 0..64 {

@@ -15,7 +15,7 @@
 //! (the failure messages are per page), or `jobs == 1` (the default).
 use super::adapter;
 use super::leptread::{self, Lines};
-use super::{err_msg, recognize_image, resolution_warning, PageSink, TessApi};
+use super::{PageSink, TessApi, err_msg, recognize_image, resolution_warning};
 use crate::io;
 use crate::osd::OsdCtx;
 use crate::result::Page;
@@ -23,7 +23,11 @@ use std::sync::Arc;
 
 /// `TESSEROXIDE_JOBS=N|auto` (default job count of every `TessApi`, e.g. for the C API / Python; the
 /// CLI's `--jobs` overrides it). Unset or invalid: `None` (sequential).
-pub fn jobs_from_env() -> Option<usize> { std::env::var("TESSEROXIDE_JOBS").ok().and_then(|v| crate::batch::parse_jobs(&v)) }
+pub fn jobs_from_env() -> Option<usize> {
+    std::env::var("TESSEROXIDE_JOBS")
+        .ok()
+        .and_then(|v| crate::batch::parse_jobs(&v))
+}
 
 /// One input page of the batch.
 pub(super) enum Item<'a> {
@@ -71,12 +75,20 @@ impl TessApi {
     /// Page-level parallel jobs for [`TessApi::process_pages`] (`ProcessPages`): 1 = sequential (default
     /// unless `TESSEROXIDE_JOBS` is set), 0 = auto ([`crate::batch::auto_jobs`]), N = up to N cores.
     /// Results are identical for every value.
-    pub fn set_jobs(&mut self, jobs: usize) { self.jobs = jobs; }
-    pub fn jobs(&self) -> usize { self.jobs }
+    pub fn set_jobs(&mut self, jobs: usize) {
+        self.jobs = jobs;
+    }
+    pub fn jobs(&self) -> usize {
+        self.jobs
+    }
 
     /// Whether `n` pages go through the parallel path (see the module doc), and how.
     pub(super) fn batch_plan(&mut self, n: usize) -> Option<Plan> {
-        if self.jobs == 1 || n < 2 || self.me.is_none() || self.params().int("tessedit_page_number") >= 0 {
+        if self.jobs == 1
+            || n < 2
+            || self.me.is_none()
+            || self.params().int("tessedit_page_number") >= 0
+        {
             return None;
         }
         let psm = self.page_seg_mode();
@@ -93,12 +105,22 @@ impl TessApi {
         let (workers, threads) = crate::batch::plan(self.jobs, Some(n));
         // an explicit `--threads` (adapter::set_page_threads) is the per-worker budget
         let threads = adapter::page_threads_override().unwrap_or(threads);
-        (workers >= 2).then_some(Plan { workers, threads, osd })
+        (workers >= 2).then_some(Plan {
+            workers,
+            threads,
+            osd,
+        })
     }
 
     /// Recognizes `items` with `plan` and commits them to `sink` in order (`ProcessPage` loop body).
     /// `tiff_name`: input name of the TIFF pages. `false` at the first failing page.
-    pub(super) fn process_batch<'a>(&mut self, items: impl Iterator<Item = Item<'a>> + Send, plan: Plan, tiff_name: &[u8], sink: &mut dyn PageSink) -> bool {
+    pub(super) fn process_batch<'a>(
+        &mut self,
+        items: impl Iterator<Item = Item<'a>> + Send,
+        plan: Plan,
+        tiff_name: &[u8],
+        sink: &mut dyn PageSink,
+    ) -> bool {
         if self.charset_dirty {
             if let Some(m) = self.me_mut() {
                 m.apply_charset_filter();
@@ -106,48 +128,88 @@ impl TessApi {
             self.charset_dirty = false;
         }
         // shared read-only by the workers; dropped (Arc unique again) before returning
-        let Some(me) = self.me.clone() else { return false };
+        let Some(me) = self.me.clone() else {
+            return false;
+        };
         let user_dpi = me.main_params().int("user_defined_dpi");
-        let Plan { workers, threads, osd } = plan;
+        let Plan {
+            workers,
+            threads,
+            osd,
+        } = plan;
         let keep_image = sink.needs_image();
         // the whole page (file reading / decoding too) runs within the worker's share of the cores
-        let work = |_: usize, item: Item<'a>| -> (Key<'a>, Done) { crate::page::par::with_threads(threads, || {
-            let mut lept = Lines::new();
-            let (image, file, key, input_name) = match item {
-                Item::Tiff { index, image } => (Some(image), None, Key::Tiff(index), tiff_name),
-                Item::List { page, name } => match leptread::pix_read(name, &mut lept) {
-                    Some((image, file)) => (Some(image), Some(Arc::new(file)), Key::List(page, name), name),
-                    None => (None, None, Key::List(page, name), name),
-                },
-            };
-            // ProcessPage: SetInputName(filename)
-            let input_name = String::from_utf8_lossy(input_name);
-            let page = image.map(|image| {
-                let (binary, xres, file_dpi) = (image.depth == 1, image.xres, image.yres);
-                // the decoded pixels are not kept twice while the page is recognized (SourceImage::split)
-                let (pix, src) = adapter::SourceImage::split(image, file);
-                let dpi = if user_dpi > 0 { user_dpi } else { file_dpi };
-                let warning = resolution_warning(me.main_params(), dpi);
-                let msgs = crate::page::lparams::Messages::default();
-                let result = recognize_image(&me, &pix, None, dpi, osd.clone(), binary, Some(threads), &msgs, &input_name);
-                let (pix, source) = if keep_image {
-                    let s = src.unwrap_or_else(|p| p.rebuild(&pix));
-                    (Some(pix), Some(Arc::new(s)))
-                } else {
-                    (None, None)
+        let work = |_: usize, item: Item<'a>| -> (Key<'a>, Done) {
+            crate::page::par::with_threads(threads, || {
+                let mut lept = Lines::new();
+                let (image, file, key, input_name) = match item {
+                    Item::Tiff { index, image } => (Some(image), None, Key::Tiff(index), tiff_name),
+                    Item::List { page, name } => match leptread::pix_read(name, &mut lept) {
+                        Some((image, file)) => (
+                            Some(image),
+                            Some(Arc::new(file)),
+                            Key::List(page, name),
+                            name,
+                        ),
+                        None => (None, None, Key::List(page, name), name),
+                    },
                 };
-                Recognized { pix, source, xres, binary, file_dpi, warning, layout: msgs.take(), result }
-            });
-            (key, Done { lept, page })
-        }) };
+                // ProcessPage: SetInputName(filename)
+                let input_name = String::from_utf8_lossy(input_name);
+                let page = image.map(|image| {
+                    let (binary, xres, file_dpi) = (image.depth == 1, image.xres, image.yres);
+                    // the decoded pixels are not kept twice while the page is recognized (SourceImage::split)
+                    let (pix, src) = adapter::SourceImage::split(image, file);
+                    let dpi = if user_dpi > 0 { user_dpi } else { file_dpi };
+                    let warning = resolution_warning(me.main_params(), dpi);
+                    let msgs = crate::page::lparams::Messages::default();
+                    let result = recognize_image(
+                        &me,
+                        &pix,
+                        None,
+                        dpi,
+                        osd.clone(),
+                        binary,
+                        Some(threads),
+                        &msgs,
+                        &input_name,
+                    );
+                    let (pix, source) = if keep_image {
+                        let s = src.unwrap_or_else(|p| p.rebuild(&pix));
+                        (Some(pix), Some(Arc::new(s)))
+                    } else {
+                        (None, None)
+                    };
+                    Recognized {
+                        pix,
+                        source,
+                        xres,
+                        binary,
+                        file_dpi,
+                        warning,
+                        layout: msgs.take(),
+                        result,
+                    }
+                });
+                (key, Done { lept, page })
+            })
+        };
         let window = crate::batch::page_window(workers, !keep_image);
-        let ok = crate::batch::ordered_each(items, workers, window, work, |_, (key, done)| self.commit(key, done, tiff_name, sink));
+        let ok = crate::batch::ordered_each(items, workers, window, work, |_, (key, done)| {
+            self.commit(key, done, tiff_name, sink)
+        });
         drop(me);
         ok
     }
 
     /// Writes one finished page exactly as the sequential loop would.
-    fn commit(&mut self, key: Key<'_>, done: Done, tiff_name: &[u8], sink: &mut dyn PageSink) -> bool {
+    fn commit(
+        &mut self,
+        key: Key<'_>,
+        done: Done,
+        tiff_name: &[u8],
+        sink: &mut dyn PageSink,
+    ) -> bool {
         let name = match key {
             Key::Tiff(index) => {
                 // ProcessPagesMultipageTiff: more than one page (always in a batch)
@@ -218,63 +280,109 @@ impl TessApi {
     /// Results, and the messages written to stderr / `debug_file`, are in input order. Uses the current
     /// parameters (PSM, `user_defined_dpi`, ...); the API's own image and result are not changed. PSM 0
     /// (OSD only) has no recognition result and gives `Unsupported` for every image.
-    pub fn recognize_images(&mut self, inputs: Vec<ImageInput>, fmt: adapter::OutputFormat, jobs: usize) -> Vec<crate::Result<Vec<u8>>> {
+    pub fn recognize_images(
+        &mut self,
+        inputs: Vec<ImageInput>,
+        fmt: adapter::OutputFormat,
+        jobs: usize,
+    ) -> Vec<crate::Result<Vec<u8>>> {
         let n = inputs.len();
         if self.me.is_none() {
-            return (0..n).map(|_| Err(crate::Error::InvalidInput("Please call Init before attempting to recognize".into()))).collect();
+            return (0..n)
+                .map(|_| {
+                    Err(crate::Error::InvalidInput(
+                        "Please call Init before attempting to recognize".into(),
+                    ))
+                })
+                .collect();
         }
         let psm = self.page_seg_mode();
         if psm == adapter::psm::OSD_ONLY {
             let m = "page segmentation mode 0 (OSD only) has no recognition result; use DetectOrientationScript / GetOsdText";
-            return (0..n).map(|_| Err(crate::Error::Unsupported(m.into()))).collect();
+            return (0..n)
+                .map(|_| Err(crate::Error::Unsupported(m.into())))
+                .collect();
         }
-        let osd = if psm == adapter::psm::AUTO_OSD || psm == adapter::psm::SPARSE_TEXT_OSD { self.osd_ctx_for_layout() } else { None };
+        let osd = if psm == adapter::psm::AUTO_OSD || psm == adapter::psm::SPARSE_TEXT_OSD {
+            self.osd_ctx_for_layout()
+        } else {
+            None
+        };
         if self.charset_dirty {
             if let Some(m) = self.me_mut() {
                 m.apply_charset_filter();
             }
             self.charset_dirty = false;
         }
-        let Some(me) = self.me.clone() else { return vec![] };
+        let Some(me) = self.me.clone() else {
+            return vec![];
+        };
         let params = me.main_params();
         let user_dpi = params.int("user_defined_dpi");
         let title = params.str("document_title").to_string();
         let datapath = self.datapath.clone();
         let (workers, threads) = crate::batch::plan(jobs, Some(n));
-        let work = |_: usize, input: ImageInput| -> ImageDone { crate::page::par::with_threads(threads, || {
-            let mut msgs = vec![];
-            let decoded = match input {
-                ImageInput::File(path) => std::fs::read(&path)
-                    .map_err(|e| crate::Error::Io { path: path.clone(), source: e })
-                    .and_then(|b| first_page(&b))
-                    .map(|(pix, src, dpi)| (pix, src, dpi, path)),
-                ImageInput::Encoded(b) => first_page(&b).map(|(pix, src, dpi)| (pix, src, dpi, String::new())),
-                ImageInput::Pix(p) => {
-                    let src = Arc::new(adapter::SourceImage::from_pix(&p));
-                    Ok((p, src, 0, String::new()))
-                }
-            };
-            let out = decoded.and_then(|(pix, source, file_dpi, name)| {
-                let dpi = if user_dpi > 0 { user_dpi } else { file_dpi };
-                msgs.extend(resolution_warning(params, dpi));
-                let lm = crate::page::lparams::Messages::default();
-                // a file input is named by its path (`set_image_file`: SetInputName), the others have no name
-                let r = recognize_image(&me, &pix, None, dpi, osd.clone(), source.image.depth == 1, Some(threads), &lm, &name);
-                msgs.extend(lm.take());
-                let page = r?;
-                let rp = adapter::RenderPage { page: &page, image_name: &name, source: Some(&source) };
-                adapter::render(fmt, &[rp], &title, params, datapath.as_deref())
-            });
-            ImageDone { msgs, out }
-        }) };
+        let work = |_: usize, input: ImageInput| -> ImageDone {
+            crate::page::par::with_threads(threads, || {
+                let mut msgs = vec![];
+                let decoded = match input {
+                    ImageInput::File(path) => std::fs::read(&path)
+                        .map_err(|e| crate::Error::Io {
+                            path: path.clone(),
+                            source: e,
+                        })
+                        .and_then(|b| first_page(&b))
+                        .map(|(pix, src, dpi)| (pix, src, dpi, path)),
+                    ImageInput::Encoded(b) => {
+                        first_page(&b).map(|(pix, src, dpi)| (pix, src, dpi, String::new()))
+                    }
+                    ImageInput::Pix(p) => {
+                        let src = Arc::new(adapter::SourceImage::from_pix(&p));
+                        Ok((p, src, 0, String::new()))
+                    }
+                };
+                let out = decoded.and_then(|(pix, source, file_dpi, name)| {
+                    let dpi = if user_dpi > 0 { user_dpi } else { file_dpi };
+                    msgs.extend(resolution_warning(params, dpi));
+                    let lm = crate::page::lparams::Messages::default();
+                    // a file input is named by its path (`set_image_file`: SetInputName), the others have no name
+                    let r = recognize_image(
+                        &me,
+                        &pix,
+                        None,
+                        dpi,
+                        osd.clone(),
+                        source.image.depth == 1,
+                        Some(threads),
+                        &lm,
+                        &name,
+                    );
+                    msgs.extend(lm.take());
+                    let page = r?;
+                    let rp = adapter::RenderPage {
+                        page: &page,
+                        image_name: &name,
+                        source: Some(&source),
+                    };
+                    adapter::render(fmt, &[rp], &title, params, datapath.as_deref())
+                });
+                ImageDone { msgs, out }
+            })
+        };
         let mut results = Vec::with_capacity(n);
-        crate::batch::ordered_each(inputs.into_iter(), workers, crate::batch::page_window(workers, true), work, |_, d: ImageDone| {
-            for m in &d.msgs {
-                self.log(m);
-            }
-            results.push(d.out);
-            true
-        });
+        crate::batch::ordered_each(
+            inputs.into_iter(),
+            workers,
+            crate::batch::page_window(workers, true),
+            work,
+            |_, d: ImageDone| {
+                for m in &d.msgs {
+                    self.log(m);
+                }
+                results.push(d.out);
+                true
+            },
+        );
         results
     }
 }

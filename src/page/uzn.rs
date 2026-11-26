@@ -57,18 +57,31 @@ impl Zone {
         }
     }
     /// `PDBLK::bounding_box` (the `TBOX(ICOORD, ICOORD)` constructor normalizes the corners)
-    pub fn bounding_box(&self) -> TBox { TBox::from_pts(ICoord::new(self.xmin as i32, self.ymin as i32), ICoord::new(self.xmax as i32, self.ymax as i32)) }
+    pub fn bounding_box(&self) -> TBox {
+        TBox::from_pts(
+            ICoord::new(self.xmin as i32, self.ymin as i32),
+            ICoord::new(self.xmax as i32, self.ymax as i32),
+        )
+    }
     /// `make_margins` blanks the whole line (left side right of the right side).
-    pub fn all_margin(&self) -> bool { self.xmax < self.xmin }
+    pub fn all_margin(&self) -> bool {
+        self.xmax < self.xmin
+    }
     /// Whether `block_edges` can scan this zone on a `width` x `height` image like Tesseract does (see the
     /// module doc); otherwise the reason.
     pub fn check(&self, width: i32, height: i32) -> std::result::Result<(), String> {
         let b = self.bounding_box();
         if b.r > width {
-            return Err(format!("zone right edge {} is past the image width {width} (Tesseract: ASSERT_HOST(tright.x() <= width) fails)", b.r));
+            return Err(format!(
+                "zone right edge {} is past the image width {width} (Tesseract: ASSERT_HOST(tright.x() <= width) fails)",
+                b.r
+            ));
         }
         if b.t > height {
-            return Err(format!("zone top {} is above the image height {height} (Tesseract: ASSERT_HOST(tright.y() <= height) fails)", b.t));
+            return Err(format!(
+                "zone top {} is above the image height {height} (Tesseract: ASSERT_HOST(tright.y() <= height) fails)",
+                b.t
+            ));
         }
         Ok(())
     }
@@ -84,7 +97,9 @@ pub fn unlv_base_name(input_file: &str) -> &str {
 }
 
 /// The zone file path for an input name (`<base>.uzn`, see [`unlv_base_name`]).
-pub fn unlv_path(input_file: &str) -> String { format!("{}{UNLV_EXT}", unlv_base_name(input_file)) }
+pub fn unlv_path(input_file: &str) -> String {
+    format!("{}{UNLV_EXT}", unlv_base_name(input_file))
+}
 
 /// `read_unlv_file(name, ysize, blocks)` (`name` without the extension): `None` if the file does not open,
 /// otherwise its path (for the `UZN file %s loaded.` message) and the zones read (possibly none). A path
@@ -113,7 +128,9 @@ pub fn parse_unlv(data: &[u8], ysize: i32) -> Vec<Zone> {
 const EOF: i32 = -1;
 
 /// `isascii(c) && isspace(c)` (C locale)
-fn is_space(c: i32) -> bool { matches!(c, 0x09..=0x0d | 0x20) }
+fn is_space(c: i32) -> bool {
+    matches!(c, 0x09..=0x0d | 0x20)
+}
 
 /// A `FILE` read with `fgetc` / `ungetc` (one character of push-back, which is all `tfscanf` uses).
 struct Stream<'a> {
@@ -196,8 +213,13 @@ impl Stream<'_> {
 /// `SegmentPage`'s zone file lookup on a `height`-row thresholded image for `input_file` in `pageseg_mode`:
 /// `None` if no zone file is read (column-finding mode, empty input name, file does not open), otherwise
 /// the message Tesseract writes and the zones (possibly none).
-pub fn segment_page_zones(input_file: Option<&str>, pageseg_mode: i32, height: i32) -> Option<(String, Vec<Zone>)> {
-    let name = input_file.filter(|n| !n.is_empty() && !super::textord::psm::col_find_enabled(pageseg_mode))?;
+pub fn segment_page_zones(
+    input_file: Option<&str>,
+    pageseg_mode: i32,
+    height: i32,
+) -> Option<(String, Vec<Zone>)> {
+    let name = input_file
+        .filter(|n| !n.is_empty() && !super::textord::psm::col_find_enabled(pageseg_mode))?;
     let (path, zones) = read_unlv_file(unlv_base_name(name), height)?;
     Some((format!("UZN file {path} loaded."), zones))
 }
@@ -205,7 +227,8 @@ pub fn segment_page_zones(input_file: Option<&str>, pageseg_mode: i32, height: i
 /// Checks every zone for an image of `width` x `height` (see [`Zone::check`]).
 pub fn check_zones(zones: &[Zone], width: i32, height: i32) -> Result<()> {
     for z in zones {
-        z.check(width, height).map_err(|m| Error::InvalidInput(format!("UZN {m}")))?;
+        z.check(width, height)
+            .map_err(|m| Error::InvalidInput(format!("UZN {m}")))?;
     }
     Ok(())
 }
@@ -214,24 +237,41 @@ pub fn check_zones(zones: &[Zone], width: i32, height: i32) -> Result<()> {
 mod tests {
     use super::*;
 
-    fn z(x: i32, y: i32, w: i32, h: i32) -> Zone { Zone::from_unlv(x, y, w, h, 100) }
+    fn z(x: i32, y: i32, w: i32, h: i32) -> Zone {
+        Zone::from_unlv(x, y, w, h, 100)
+    }
 
     #[test]
     fn parse_lines() {
-        assert_eq!(parse_unlv(b"  10 20 30 40 Text\n1 2 3 4 Image\r\n", 100), vec![z(10, 20, 30, 40), z(1, 2, 3, 4)]);
+        assert_eq!(
+            parse_unlv(b"  10 20 30 40 Text\n1 2 3 4 Image\r\n", 100),
+            vec![z(10, 20, 30, 40), z(1, 2, 3, 4)]
+        );
         // no type name: the next line's first number is skipped as the name, and its type name reads as 0
-        assert_eq!(parse_unlv(b"1 2 3 4\n5 6 7 8 Text\n9 9 9 9 T\n", 100), vec![z(1, 2, 3, 4), z(6, 7, 8, 0), z(9, 9, 9, 9)]);
+        assert_eq!(
+            parse_unlv(b"1 2 3 4\n5 6 7 8 Text\n9 9 9 9 T\n", 100),
+            vec![z(1, 2, 3, 4), z(6, 7, 8, 0), z(9, 9, 9, 9)]
+        );
         // the last line may lack the name and the newline
         assert_eq!(parse_unlv(b"1 2 3 4", 100), vec![z(1, 2, 3, 4)]);
         // non-numbers convert to 0 without being consumed; %*s then skips the word
         assert_eq!(parse_unlv(b"abc\n", 100), vec![z(0, 0, 0, 0)]);
-        assert_eq!(parse_unlv(b"12abc 5 6 7 X", 100), vec![z(12, 0, 0, 0), z(5, 6, 7, 0)]);
+        assert_eq!(
+            parse_unlv(b"12abc 5 6 7 X", 100),
+            vec![z(12, 0, 0, 0), z(5, 6, 7, 0)]
+        );
         // signs, blank lines
-        assert_eq!(parse_unlv(b"\n\n-5 +6 -7 8 T\n\n", 100), vec![z(-5, 6, -7, 8)]);
+        assert_eq!(
+            parse_unlv(b"\n\n-5 +6 -7 8 T\n\n", 100),
+            vec![z(-5, 6, -7, 8)]
+        );
         // too few numbers before EOF, empty file, NUL byte
         assert!(parse_unlv(b"1 2 3", 100).is_empty());
         assert!(parse_unlv(b"", 100).is_empty());
-        assert_eq!(parse_unlv(b"1 2 3 4 T\n\0 5 6 7 8 T", 100), vec![z(1, 2, 3, 4)]);
+        assert_eq!(
+            parse_unlv(b"1 2 3 4 T\n\0 5 6 7 8 T", 100),
+            vec![z(1, 2, 3, 4)]
+        );
     }
 
     #[test]
@@ -241,7 +281,10 @@ mod tests {
         assert_eq!(a.bounding_box(), TBox::new(10, 40, 40, 80));
         assert!(!a.all_margin());
         assert!(z(50, 20, -30, 40).all_margin());
-        assert_eq!(z(10, 20, 30, -40).bounding_box(), TBox::new(10, 80, 40, 120));
+        assert_eq!(
+            z(10, 20, 30, -40).bounding_box(),
+            TBox::new(10, 80, 40, 120)
+        );
         assert!(a.check(40, 100).is_ok());
         assert!(a.check(39, 100).is_err());
         assert!(z(0, -1, 5, 5).check(100, 100).is_err());

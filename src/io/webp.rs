@@ -6,7 +6,7 @@
 //! WebP -> [`Image`] (Leptonica `pixReadMemWebP`: libwebp `WebPDecodeRGBAInto`, default "fancy"
 //! upsampling). Always 32 bpp; if alpha is present spp=4, otherwise the alpha byte is 255. libwebp does not
 //! decode animated WebP with this call; it returns an error.
-use super::{err, unsupported, Image, ImageFormat};
+use super::{Image, ImageFormat, err, unsupported};
 use crate::error::Result;
 
 pub(super) fn decode(bytes: &[u8]) -> Result<Image> {

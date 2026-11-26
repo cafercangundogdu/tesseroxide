@@ -63,22 +63,41 @@ pub trait UnitRecognizer {
     fn begin_page(&mut self) {}
     /// `classify_word_and_language` (pass 1). `crop`: GetRectImage box (x, y, w, h top-down);
     /// `whole_image`: the primary language's PSM is 8/13 (LSTMRecognizeWord recognizes the whole image).
-    fn recognize_unit(&mut self, img: ImageRef<'_>, crop: Rect, whole_image: bool) -> Result<Vec<UnitWord>>;
+    fn recognize_unit(
+        &mut self,
+        img: ImageRef<'_>,
+        crop: Rect,
+        whole_image: bool,
+    ) -> Result<Vec<UnitWord>>;
     /// Recognizes several units together (each identical to `recognize_unit`; default: sequentially).
     /// Single-language recognizers implement this with a batched forward pass ([`crate::Session::recognize_batch`]).
-    fn recognize_units(&mut self, items: &[(ImageRef<'_>, Rect, bool)]) -> Vec<Result<Vec<UnitWord>>> {
-        items.iter().map(|&(img, crop, whole)| self.recognize_unit(img, crop, whole)).collect()
+    fn recognize_units(
+        &mut self,
+        items: &[(ImageRef<'_>, Rect, bool)],
+    ) -> Vec<Result<Vec<UnitWord>>> {
+        items
+            .iter()
+            .map(|&(img, crop, whole)| self.recognize_unit(img, crop, whole))
+            .collect()
     }
     /// Maximum size of a `recognize_units` group ([`crate::Engine::max_batch`])
-    fn max_batch(&self) -> usize { 1 }
+    fn max_batch(&self) -> usize {
+        1
+    }
     /// Whether units are independent (single language: yes; multi language: `most_recently_used_` is carried from unit to unit)
-    fn independent_units(&self) -> bool { true }
+    fn independent_units(&self) -> bool {
+        true
+    }
     /// unicharset for symbol text / features
     fn unicharset(&self, lang_index: usize) -> &crate::unichar::UnicharsetExt;
     /// Language code (`WordRecognitionLanguage`; empty in a single-language session)
-    fn lang_code(&self, _lang_index: usize) -> String { String::new() }
+    fn lang_code(&self, _lang_index: usize) -> String {
+        String::new()
+    }
     /// Page layout parameters (the primary language's configuration; secondary languages' segmentation strategies are the largest)
-    fn layout_params(&self) -> super::lparams::LayoutParams { super::lparams::LayoutParams::default() }
+    fn layout_params(&self) -> super::lparams::LayoutParams {
+        super::lparams::LayoutParams::default()
+    }
 }
 
 /// Recognition unit within one line (WERD_RES after ROW_RES merging).
@@ -123,7 +142,13 @@ struct OutWord {
 }
 
 /// `ROW_RES` merging + unit geometry
-fn build_units(h: &mut Heap, blocks: &[u32], img_w: i32, img_h: i32, whole_image: bool) -> Vec<Unit> {
+fn build_units(
+    h: &mut Heap,
+    blocks: &[u32],
+    img_w: i32,
+    img_h: i32,
+    whole_image: bool,
+) -> Vec<Unit> {
     let mut units = Vec::new();
     for &b in blocks {
         let rows = h.ocr.rowl.ids(h.ocr.blocks[b as usize].rows);
@@ -159,7 +184,8 @@ fn build_units(h: &mut Heap, blocks: &[u32], img_w: i32, img_h: i32, whole_image
                     u.words.push(w);
                 } else {
                     union_box = wbox;
-                    add_next_word = !h.ocr.werds[w as usize].flag(W_REP_CHAR) && union_box.height() as f64 <= line_height as f64 * K_MAX_WORD_SIZE_RATIO;
+                    add_next_word = !h.ocr.werds[w as usize].flag(W_REP_CHAR)
+                        && union_box.height() as f64 <= line_height as f64 * K_MAX_WORD_SIZE_RATIO;
                 }
                 let next = words[(i + 1) % n];
                 if add_next_word && !h.ocr.werds[next as usize].flag(W_REP_CHAR) {
@@ -168,23 +194,44 @@ fn build_units(h: &mut Heap, blocks: &[u32], img_w: i32, img_h: i32, whole_image
                     union_box.add(&next_box);
                     if next_box.height() as f64 > line_height as f64 * K_MAX_WORD_SIZE_RATIO
                         || union_box.height() as f64 > line_height as f64 * K_MAX_LINE_SIZE_RATIO
-                        || next_box.l as f64 > prev_right as f64 + line_height as f64 * K_MAX_WORD_GAP_RATIO
+                        || next_box.l as f64
+                            > prev_right as f64 + line_height as f64 * K_MAX_WORD_GAP_RATIO
                     {
                         add_next_word = false;
                     }
                 }
                 h.ocr.werds[next as usize].set_flag(super::ocr::W_FUZZY_NON, add_next_word);
                 if add_next_word {
-                    if cur.is_none() || !cur.as_ref().unwrap().combination || cur.as_ref().unwrap().words.last() != Some(&w) {
+                    if cur.is_none()
+                        || !cur.as_ref().unwrap().combination
+                        || cur.as_ref().unwrap().words.last() != Some(&w)
+                    {
                         // new combo: starts with a copy of this word
                         if let Some(u) = cur.take() {
                             units.push(u);
                         }
                         let (cb, rj) = word_blob_boxes(h, w);
                         let wd = &h.ocr.werds[w as usize];
-                        cur = Some(Unit { block: b, row: r, words: vec![w], combination: true, werd_box: wbox, blobs: cb, rej: rj, blanks: wd.blanks, bol: wd.flag(W_BOL), crop_box: TBox::NULL, rot: 0, internal_box: TBox::NULL, nontext: !h.ocr.blocks[b as usize].is_text() });
+                        cur = Some(Unit {
+                            block: b,
+                            row: r,
+                            words: vec![w],
+                            combination: true,
+                            werd_box: wbox,
+                            blobs: cb,
+                            rej: rj,
+                            blanks: wd.blanks,
+                            bol: wd.flag(W_BOL),
+                            crop_box: TBox::NULL,
+                            rot: 0,
+                            internal_box: TBox::NULL,
+                            nontext: !h.ocr.blocks[b as usize].is_text(),
+                        });
                     }
-                } else if cur.as_ref().is_some_and(|u| u.combination && u.words.last() == Some(&w)) {
+                } else if cur
+                    .as_ref()
+                    .is_some_and(|u| u.combination && u.words.last() == Some(&w))
+                {
                     // combo ended with this word
                     units.push(cur.take().unwrap());
                 } else {
@@ -193,7 +240,21 @@ fn build_units(h: &mut Heap, blocks: &[u32], img_w: i32, img_h: i32, whole_image
                     }
                     let (cb, rj) = word_blob_boxes(h, w);
                     let wd = &h.ocr.werds[w as usize];
-                    units.push(Unit { block: b, row: r, words: vec![w], combination: false, werd_box: wbox, blobs: cb, rej: rj, blanks: wd.blanks, bol: wd.flag(W_BOL), crop_box: TBox::NULL, rot: 0, internal_box: TBox::NULL, nontext: !h.ocr.blocks[b as usize].is_text() });
+                    units.push(Unit {
+                        block: b,
+                        row: r,
+                        words: vec![w],
+                        combination: false,
+                        werd_box: wbox,
+                        blobs: cb,
+                        rej: rj,
+                        blanks: wd.blanks,
+                        bol: wd.flag(W_BOL),
+                        crop_box: TBox::NULL,
+                        rot: 0,
+                        internal_box: TBox::NULL,
+                        nontext: !h.ocr.blocks[b as usize].is_text(),
+                    });
                 }
             }
             if let Some(u) = cur.take() {
@@ -248,18 +309,35 @@ fn build_units(h: &mut Heap, blocks: &[u32], img_w: i32, img_h: i32, whole_image
 /// The WERD's C_BLOB and rejected C_BLOB boxes (list order)
 fn word_blob_boxes(h: &Heap, w: u32) -> (Vec<TBox>, Vec<TBox>) {
     let wd = &h.ocr.werds[w as usize];
-    (h.cbl.ids(wd.cblobs).into_iter().map(|c| h.cblob_box(c)).collect(), h.cbl.ids(wd.rej_cblobs).into_iter().map(|c| h.cblob_box(c)).collect())
+    (
+        h.cbl
+            .ids(wd.cblobs)
+            .into_iter()
+            .map(|c| h.cblob_box(c))
+            .collect(),
+        h.cbl
+            .ids(wd.rej_cblobs)
+            .into_iter()
+            .map(|c| h.cblob_box(c))
+            .collect(),
+    )
 }
 
 /// libc++ list sort with `C_BLOB::SortByXMiddle`
-fn sort_by_x_middle(v: &mut [TBox]) { super::sort::sort(v, |a, b| a.x_middle() - b.x_middle() < 0); }
+fn sort_by_x_middle(v: &mut [TBox]) {
+    super::sort::sort(v, |a, b| a.x_middle() - b.x_middle() < 0);
+}
 
 /// `ComputeWordBounds`
 fn compute_word_bounds(words: &[TBox], w: usize, prev_box: TBox, combo_parts: &[TBox]) -> TBox {
     const K_SIGNIFICANT_OVERLAP_FRACTION: i32 = 4;
     let mut clipped = TBox::NULL;
     let current = words[w];
-    let next = if w + 1 < words.len() { words[w + 1] } else { TBox::NULL };
+    let next = if w + 1 < words.len() {
+        words[w + 1]
+    } else {
+        TBox::NULL
+    };
     for w_box in combo_parts {
         let height_limit = w_box.height().min(w_box.width() / 2);
         let width_limit = w_box.width() / K_SIGNIFICANT_OVERLAP_FRACTION;
@@ -300,7 +378,17 @@ fn move_and_clip(b: TBox, clip: &TBox) -> TBox {
 }
 
 /// Fake blob boxes (InitializeWord)
-fn fake_boxes(uw: &UnitWord) -> Vec<TBox> { uw.blobs.iter().map(|&(l, r)| TBox::from_pts(super::geom::ICoord::new(l, uw.line_top), super::geom::ICoord::new(r, uw.line_bottom))).collect() }
+fn fake_boxes(uw: &UnitWord) -> Vec<TBox> {
+    uw.blobs
+        .iter()
+        .map(|&(l, r)| {
+            TBox::from_pts(
+                super::geom::ICoord::new(l, uw.line_top),
+                super::geom::ICoord::new(r, uw.line_bottom),
+            )
+        })
+        .collect()
+}
 
 /// `PAGE_RES_IT::ReplaceCurrentWord` (boxes)
 fn replace_current_word(h: &Heap, unit_idx: usize, u: &Unit, words: Vec<UnitWord>) -> Vec<OutWord> {
@@ -314,8 +402,15 @@ fn replace_current_word(h: &Heap, unit_idx: usize, u: &Unit, words: Vec<UnitWord
     sort_by_x_middle(&mut rej);
     let (mut si, mut ri) = (0usize, 0usize);
     let fakes: Vec<Vec<TBox>> = words.iter().map(fake_boxes).collect();
-    let word_boxes: Vec<TBox> = fakes.iter().map(|f| f.iter().fold(TBox::NULL, |a, b| a.union(b))).collect();
-    let combo_parts: Vec<TBox> = if u.combination { u.words.iter().map(|&w| h.werd_box(w)).collect() } else { vec![] };
+    let word_boxes: Vec<TBox> = fakes
+        .iter()
+        .map(|f| f.iter().fold(TBox::NULL, |a, b| a.union(b)))
+        .collect();
+    let combo_parts: Vec<TBox> = if u.combination {
+        u.words.iter().map(|&w| h.werd_box(w)).collect()
+    } else {
+        vec![]
+    };
     let mut clip_box = TBox::NULL;
     let mut out = Vec::with_capacity(n);
     for (w, uw) in words.into_iter().enumerate() {
@@ -364,11 +459,24 @@ fn replace_current_word(h: &Heap, unit_idx: usize, u: &Unit, words: Vec<UnitWord
             box_word.push(bb);
         }
         let (blanks, bol) = if w == 0 {
-            if u.bol { (uw.word.leading_space as u8, true) } else { (u.blanks, false) }
+            if u.bol {
+                (uw.word.leading_space as u8, true)
+            } else {
+                (u.blanks, false)
+            }
         } else {
             (uw.word.leading_space as u8, false)
         };
-        out.push(OutWord { unit: unit_idx, uw, cblobs, box_word, blanks, bol, deleted: false, fake: false });
+        out.push(OutWord {
+            unit: unit_idx,
+            uw,
+            cblobs,
+            box_word,
+            blanks,
+            bol,
+            deleted: false,
+            fake: false,
+        });
     }
     out
 }
@@ -391,8 +499,25 @@ fn fake_word<R: UnitRecognizer>(unit_idx: usize, u: &Unit, rec: &R) -> OutWord {
         segmented_timesteps: vec![],
         timesteps: vec![],
     };
-    let uw = UnitWord { word, lang: rec.lang_code(0), lang_index: 0, blobs: vec![], line_bottom: 0, line_top: 0, failed: true };
-    OutWord { unit: unit_idx, uw, cblobs: u.blobs.clone(), box_word: u.blobs.clone(), blanks: u.blanks, bol: u.bol, deleted: false, fake: true }
+    let uw = UnitWord {
+        word,
+        lang: rec.lang_code(0),
+        lang_index: 0,
+        blobs: vec![],
+        line_bottom: 0,
+        line_top: 0,
+        failed: true,
+    };
+    OutWord {
+        unit: unit_idx,
+        uw,
+        cblobs: u.blobs.clone(),
+        box_word: u.blobs.clone(),
+        blanks: u.blanks,
+        bol: u.bol,
+        deleted: false,
+        fake: true,
+    }
 }
 
 /// Page recognition result + intermediate info
@@ -422,7 +547,16 @@ pub fn recognize_blocks<R: UnitRecognizer + Send>(
             if b.null_box() || u.nontext {
                 None
             } else {
-                Some(Crop { rect: (b.l as usize, (hgt - b.t) as usize, b.width() as usize, b.height() as usize), rot: u.rot, internal: u.internal_box })
+                Some(Crop {
+                    rect: (
+                        b.l as usize,
+                        (hgt - b.t) as usize,
+                        b.width() as usize,
+                        b.height() as usize,
+                    ),
+                    rot: u.rot,
+                    internal: u.internal_box,
+                })
             }
         })
         .collect();
@@ -443,11 +577,20 @@ pub fn recognize_blocks<R: UnitRecognizer + Send>(
     }
     // empty / whitespace-only words (those in non-text blocks stay)
     for o in &mut outs {
-        if o.uw.word.text.is_empty() || (o.uw.word.text.chars().all(|c| c == ' ') && !units[o.unit].nontext) {
+        if o.uw.word.text.is_empty()
+            || (o.uw.word.text.chars().all(|c| c == ' ') && !units[o.unit].nontext)
+        {
             o.deleted = true;
         }
     }
-    Ok(assemble(h, blocks, &units, &outs, &margins, recs.first().expect("recognizer")))
+    Ok(assemble(
+        h,
+        blocks,
+        &units,
+        &outs,
+        &margins,
+        recs.first().expect("recognizer"),
+    ))
 }
 
 /// Recognition unit crop: image rectangle, rotation count, inner coordinate box
@@ -488,7 +631,12 @@ fn rotate_orth(p: &crate::netinput::Pix, quads: i32) -> crate::netinput::Pix {
 }
 
 /// Recognizes a single unit (in a rotated crop the words are moved to inner coordinates)
-fn recognize_crop<R: UnitRecognizer>(r: &mut R, img: ImageRef<'_>, c: &Crop, whole: bool) -> Result<Vec<UnitWord>> {
+fn recognize_crop<R: UnitRecognizer>(
+    r: &mut R,
+    img: ImageRef<'_>,
+    c: &Crop,
+    whole: bool,
+) -> Result<Vec<UnitWord>> {
     if c.rot == 0 {
         return r.recognize_unit(img, c.rect, whole);
     }
@@ -508,9 +656,20 @@ fn recognize_crop<R: UnitRecognizer>(r: &mut R, img: ImageRef<'_>, c: &Crop, who
 
 /// Recognizes unit groups: rotated crops are rotated first, the group is recognized together with
 /// [`UnitRecognizer::recognize_units`], the words are moved to inner coordinates (same as `recognize_crop`).
-fn recognize_group<R: UnitRecognizer>(r: &mut R, img: ImageRef<'_>, crops: &[Option<Crop>], whole: bool) -> Vec<Result<Vec<UnitWord>>> {
-    let rotated: Vec<Option<crate::netinput::Pix>> =
-        crops.iter().map(|c| c.as_ref().filter(|c| c.rot != 0).map(|c| rotate_orth(&img.crop_pix(c.rect.0, c.rect.1, c.rect.2, c.rect.3), c.rot))).collect();
+fn recognize_group<R: UnitRecognizer>(
+    r: &mut R,
+    img: ImageRef<'_>,
+    crops: &[Option<Crop>],
+    whole: bool,
+) -> Vec<Result<Vec<UnitWord>>> {
+    let rotated: Vec<Option<crate::netinput::Pix>> = crops
+        .iter()
+        .map(|c| {
+            c.as_ref()
+                .filter(|c| c.rot != 0)
+                .map(|c| rotate_orth(&img.crop_pix(c.rect.0, c.rect.1, c.rect.2, c.rect.3), c.rot))
+        })
+        .collect();
     let mut items = Vec::with_capacity(crops.len());
     for (c, p) in crops.iter().zip(&rotated) {
         match (c, p) {
@@ -544,7 +703,12 @@ fn recognize_group<R: UnitRecognizer>(r: &mut R, img: ImageRef<'_>, crops: &[Opt
 
 /// Recognizes units: if independent, distributes them to threads in groups (one recognizer per thread;
 /// the group is run forward together), otherwise sequentially. The result is independent of the grouping and the thread count.
-fn recognize_all<R: UnitRecognizer + Send>(img: ImageRef<'_>, crops: &[Option<Crop>], whole: bool, recs: &mut [R]) -> Result<Vec<Vec<UnitWord>>> {
+fn recognize_all<R: UnitRecognizer + Send>(
+    img: ImageRef<'_>,
+    crops: &[Option<Crop>],
+    whole: bool,
+    recs: &mut [R],
+) -> Result<Vec<Vec<UnitWord>>> {
     for r in recs.iter_mut() {
         r.begin_page();
     }
@@ -573,12 +737,15 @@ fn recognize_all<R: UnitRecognizer + Send>(img: ImageRef<'_>, crops: &[Option<Cr
         }
         return Ok(out);
     }
-    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Mutex;
+    use std::sync::atomic::{AtomicUsize, Ordering};
     let next = AtomicUsize::new(0);
     // one recognizer per share (persistent pool, `par::run`)
     type Slot<'a, R> = Mutex<(&'a mut R, Vec<(usize, Result<Vec<UnitWord>>)>)>;
-    let slots: Vec<Slot<'_, R>> = recs[..threads].iter_mut().map(|r| Mutex::new((r, Vec::new()))).collect();
+    let slots: Vec<Slot<'_, R>> = recs[..threads]
+        .iter_mut()
+        .map(|r| Mutex::new((r, Vec::new())))
+        .collect();
     super::par::run(threads, |k| {
         let mut g = slots[k].lock().unwrap_or_else(|e| e.into_inner());
         let (r, done) = &mut *g;
@@ -588,10 +755,14 @@ fn recognize_all<R: UnitRecognizer + Send>(img: ImageRef<'_>, crops: &[Option<Cr
                 break;
             }
             let i1 = (i0 + chunk).min(n);
-            done.extend((i0..i1).zip(super::par::with_threads(1, || recognize_group(*r, img, &crops[i0..i1], whole))));
+            done.extend((i0..i1).zip(super::par::with_threads(1, || {
+                recognize_group(*r, img, &crops[i0..i1], whole)
+            })));
         }
     });
-    let parts = slots.into_iter().map(|m| m.into_inner().unwrap_or_else(|e| e.into_inner()).1);
+    let parts = slots
+        .into_iter()
+        .map(|m| m.into_inner().unwrap_or_else(|e| e.into_inner()).1);
     let mut out: Vec<Option<Vec<UnitWord>>> = (0..n).map(|_| None).collect();
     for (i, r) in parts.flatten() {
         out[i] = Some(r?);
@@ -643,8 +814,23 @@ fn compute_margins(h: &Heap, blocks: &[u32]) -> std::collections::HashMap<u32, (
                 let row = &h.ocr.rows[r as usize];
                 let bb = row.bound_box;
                 let first_word = h.ocr.werdl.first(row.words);
-                let first_word_blobs = if first_word == u32::MAX { vec![] } else { h.cbl.ids(h.ocr.werds[first_word as usize].cblobs).into_iter().map(|c| h.cblob_box(c)).collect() };
-                paragraphs::MarginRow { bbox: bb, base_at_left: row.base_line(bb.l as f32), base_at_right: row.base_line(bb.r as f32), xheight: row.xheight, space: row.spacing, first_word_blobs }
+                let first_word_blobs = if first_word == u32::MAX {
+                    vec![]
+                } else {
+                    h.cbl
+                        .ids(h.ocr.werds[first_word as usize].cblobs)
+                        .into_iter()
+                        .map(|c| h.cblob_box(c))
+                        .collect()
+                };
+                paragraphs::MarginRow {
+                    bbox: bb,
+                    base_at_left: row.base_line(bb.l as f32),
+                    base_at_right: row.base_line(bb.r as f32),
+                    xheight: row.xheight,
+                    space: row.spacing,
+                    first_word_blobs,
+                }
             })
             .collect();
         let poly: Option<Vec<super::geom::ICoord>> = blk.poly.as_ref().map(|p| p.pts.clone());
@@ -662,7 +848,12 @@ fn to_bbox(b: &TBox, w: i32, h: i32) -> result::BBox {
     let top = (h - b.t).clamp(0, h);
     let right = b.r.clamp(left, w);
     let bottom = (h - b.b).clamp(top, h);
-    result::BBox { left, top, right, bottom }
+    result::BBox {
+        left,
+        top,
+        right,
+        bottom,
+    }
 }
 
 /// WERD restricted_bounding_box(false, false)
@@ -678,7 +869,14 @@ fn restricted_box(cblobs: &TBox, rej: &[TBox]) -> TBox {
 }
 
 /// Result tree
-fn assemble<R: UnitRecognizer>(h: &Heap, blocks: &[u32], units: &[Unit], outs: &[OutWord], margins: &std::collections::HashMap<u32, (i32, i32, bool)>, rec: &R) -> Vec<result::Block> {
+fn assemble<R: UnitRecognizer>(
+    h: &Heap,
+    blocks: &[u32],
+    units: &[Unit],
+    outs: &[OutWord],
+    margins: &std::collections::HashMap<u32, (i32, i32, bool)>,
+    rec: &R,
+) -> Vec<result::Block> {
     let (iw, ih) = (h.page_tr.x, h.page_tr.y);
     let mut out_blocks = Vec::new();
     for &b in blocks {
@@ -740,7 +938,10 @@ fn assemble<R: UnitRecognizer>(h: &Heap, blocks: &[u32], units: &[Unit], outs: &
         // lines with a word remaining (page order)
         let mut line_rows: Vec<(u32, Vec<&OutWord>)> = Vec::new();
         for &r in &rows {
-            let ws: Vec<&OutWord> = outs.iter().filter(|o| !o.deleted && units[o.unit].row == r).collect();
+            let ws: Vec<&OutWord> = outs
+                .iter()
+                .filter(|o| !o.deleted && units[o.unit].row == r)
+                .collect();
             if !ws.is_empty() {
                 line_rows.push((r, ws));
             }
@@ -767,7 +968,13 @@ fn assemble<R: UnitRecognizer>(h: &Heap, blocks: &[u32], units: &[Unit], outs: &
                             ParaWord {
                                 bbox: o.cblobs.iter().fold(TBox::NULL, |a, x| a.union(x)),
                                 text: o.uw.word.text.clone(),
-                                chars: o.uw.word.unichar_ids.iter().map(|&id| para_char(us, id)).collect(),
+                                chars: o
+                                    .uw
+                                    .word
+                                    .unichar_ids
+                                    .iter()
+                                    .map(|&id| para_char(us, id))
+                                    .collect(),
                                 rep_char: false,
                             }
                         })
@@ -776,7 +983,12 @@ fn assemble<R: UnitRecognizer>(h: &Heap, blocks: &[u32], units: &[Unit], outs: &
             })
             .collect();
         let (row_para, paras) = paragraphs::detect_paragraphs_block(&para_rows, !blk.is_text());
-        let mut out_paras: Vec<result::Paragraph> = (0..paras.len().max(1)).map(|_| result::Paragraph { ltr: true, ..Default::default() }).collect();
+        let mut out_paras: Vec<result::Paragraph> = (0..paras.len().max(1))
+            .map(|_| result::Paragraph {
+                ltr: true,
+                ..Default::default()
+            })
+            .collect();
         for (li, (r, ws)) in line_rows.iter().enumerate() {
             let row = &h.ocr.rows[*r as usize];
             let rbox = row_rbox.get(r).copied().unwrap_or(TBox::NULL);
@@ -785,7 +997,11 @@ fn assemble<R: UnitRecognizer>(h: &Heap, blocks: &[u32], units: &[Unit], outs: &
             let bl_l = rpt(rb.l, (row.base_line(rb.l as f32) + 0.5) as i16 as i32);
             let bl_r = rpt(rb.r, (row.base_line(rb.r as f32) + 0.5) as i16 as i32);
             let (x1, y1, x2, y2) = (bl_l.0, ih - bl_l.1, bl_r.0, ih - bl_r.1);
-            let slope = if x2 != x1 { (y2 - y1) as f32 / (x2 - x1) as f32 } else { 0.0 };
+            let slope = if x2 != x1 {
+                (y2 - y1) as f32 / (x2 - x1) as f32
+            } else {
+                0.0
+            };
             let mut line = result::TextLine {
                 bbox: lb,
                 baseline_slope: slope,
@@ -803,7 +1019,12 @@ fn assemble<R: UnitRecognizer>(h: &Heap, blocks: &[u32], units: &[Unit], outs: &
                 for (i, sb) in o.box_word.iter().enumerate() {
                     let id = o.uw.word.unichar_ids.get(i).copied().unwrap_or(0);
                     let cert = o.uw.word.certs.get(i).copied().unwrap_or(0.0);
-                    let choices = o.uw.word.ctc_choices.get(i + o.uw.word.leading_space as usize).cloned().unwrap_or_default();
+                    let choices =
+                        o.uw.word
+                            .ctc_choices
+                            .get(i + o.uw.word.leading_space as usize)
+                            .cloned()
+                            .unwrap_or_default();
                     let mut sym = result::SymbolResult {
                         bbox: to_bbox(sb, iw, ih),
                         text: us.id_to_unichar_ext(id).to_string(),
@@ -894,12 +1115,23 @@ fn assemble<R: UnitRecognizer>(h: &Heap, blocks: &[u32], units: &[Unit], outs: &
 }
 
 /// `PageIterator::Orientation(&orientation, &writing_direction, &textline_order, &deskew_angle)`
-fn block_orientation(blk: &super::ocr::Block) -> (result::Orientation, result::WritingDirection, result::TextlineOrder, f32) {
+fn block_orientation(
+    blk: &super::ocr::Block,
+) -> (
+    result::Orientation,
+    result::WritingDirection,
+    result::TextlineOrder,
+    f32,
+) {
     let mut up = super::geom::FCoord::new(0.0, 1.0);
     up.unrotate(blk.classify_rotation);
     up.rotate(blk.re_rotation);
     let orientation = if up.x == 0.0 {
-        if up.y > 0.0 { result::Orientation::PageUp } else { result::Orientation::PageDown }
+        if up.y > 0.0 {
+            result::Orientation::PageUp
+        } else {
+            result::Orientation::PageDown
+        }
     } else if up.x > 0.0 {
         result::Orientation::PageRight
     } else {
@@ -913,8 +1145,17 @@ fn block_orientation(blk: &super::ocr::Block) -> (result::Orientation, result::W
     } else {
         result::WritingDirection::LeftToRight
     };
-    let textline_order = if vertical { result::TextlineOrder::RightToLeft } else { result::TextlineOrder::TopToBottom };
-    (orientation, writing_direction, textline_order, -blk.skew.angle())
+    let textline_order = if vertical {
+        result::TextlineOrder::RightToLeft
+    } else {
+        result::TextlineOrder::TopToBottom
+    };
+    (
+        orientation,
+        writing_direction,
+        textline_order,
+        -blk.skew.angle(),
+    )
 }
 
 /// PSM 2 (`PSM_AUTO_ONLY`, layout analysis only): blocks without recognition — box (the union of the word
@@ -939,7 +1180,15 @@ pub fn layout_blocks(h: &Heap, blocks: &[u32]) -> Vec<result::Block> {
             Some(k) => poly_kind(k),
         };
         let (orientation, writing_direction, textline_order, deskew_angle) = block_orientation(blk);
-        out.push(result::Block { bbox: to_bbox(&bx, iw, ih), kind, paragraphs: Vec::new(), orientation, writing_direction, textline_order, deskew_angle });
+        out.push(result::Block {
+            bbox: to_bbox(&bx, iw, ih),
+            kind,
+            paragraphs: Vec::new(),
+            orientation,
+            writing_direction,
+            textline_order,
+            deskew_angle,
+        });
     }
     out
 }
@@ -1009,7 +1258,11 @@ pub struct LineUnit {
 /// Recognition units of a single-line image with the Tesseract layout (`SegmentPage` + `TextordPage`, Otsu thresholding):
 /// the same `ROW_RES` merging and crops as the page path (`recognize_page`).
 /// `pageseg_mode` is usually 7; `lp`: the primary language's layout parameters.
-pub fn line_units(img: ImageRef<'_>, pageseg_mode: i32, lp: &super::lparams::LayoutParams) -> Vec<LineUnit> {
+pub fn line_units(
+    img: ImageRef<'_>,
+    pageseg_mode: i32,
+    lp: &super::lparams::LayoutParams,
+) -> Vec<LineUnit> {
     let (w, hh) = (img.width() as i32, img.height() as i32);
     if w <= 0 || hh <= 0 {
         return Vec::new();
@@ -1027,7 +1280,16 @@ pub fn line_units(img: ImageRef<'_>, pageseg_mode: i32, lp: &super::lparams::Lay
         .filter(|u| !u.crop_box.null_box() && !u.nontext && u.rot == 0)
         .map(|u| {
             let b = u.crop_box;
-            LineUnit { crop: (b.l as usize, (hh - b.t) as usize, b.width() as usize, b.height() as usize), blanks: u.blanks, bol: u.bol }
+            LineUnit {
+                crop: (
+                    b.l as usize,
+                    (hh - b.t) as usize,
+                    b.width() as usize,
+                    b.height() as usize,
+                ),
+                blanks: u.blanks,
+                bol: u.bol,
+            }
         })
         .collect()
 }

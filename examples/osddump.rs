@@ -1,6 +1,6 @@
 //! osddump <image> [osd.traineddata] : OSD intermediate states (same format as ref/osd/osddump.cpp output).
 //!   OSD_FEAT=1: every feature; OSD_CN=1: raw CharNormTrainingSample results.
-use tesseroxide::osd::{self, classify, intfx, OsdModel, OsdParams};
+use tesseroxide::osd::{self, OsdModel, OsdParams, classify, intfx};
 use tesseroxide::page::geom::FCoord;
 
 /// C `printf("%a", double)` (macOS format: trailing zeroes dropped)
@@ -28,15 +28,28 @@ fn hexf(v: f64) -> String {
     }
     mant = 0;
     let _ = mant;
-    let es = if exp >= 0 { format!("+{exp}") } else { format!("{exp}") };
-    if digits.is_empty() { format!("{sign}0x{lead}p{es}") } else { format!("{sign}0x{lead}.{digits}p{es}") }
+    let es = if exp >= 0 {
+        format!("+{exp}")
+    } else {
+        format!("{exp}")
+    };
+    if digits.is_empty() {
+        format!("{sign}0x{lead}p{es}")
+    } else {
+        format!("{sign}0x{lead}.{digits}p{es}")
+    }
 }
 
-fn fnv(h: u32, v: u32) -> u32 { (h ^ v).wrapping_mul(16777619) }
+fn fnv(h: u32, v: u32) -> u32 {
+    (h ^ v).wrapping_mul(16777619)
+}
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let a: Vec<String> = std::env::args().collect();
-    let model_path = a.get(2).cloned().unwrap_or_else(|| "/opt/homebrew/share/tessdata/osd.traineddata".into());
+    let model_path = a
+        .get(2)
+        .cloned()
+        .unwrap_or_else(|| "/opt/homebrew/share/tessdata/osd.traineddata".into());
     let model = OsdModel::load(&model_path)?;
     let feat = std::env::var_os("OSD_FEAT").is_some();
     let cn = std::env::var_os("OSD_CN").is_some();
@@ -45,15 +58,31 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let pix = img.tesseract_input().to_pix();
     let xres = img.xres;
     let dpi = tesseroxide::page::thresh::effective_dpi(img.yres, 0);
-    let tp = tesseroxide::page::thresh::ThresholdParams { binary_input: img.depth == 1, ..Default::default() };
+    let tp = tesseroxide::page::thresh::ThresholdParams {
+        binary_input: img.depth == 1,
+        ..Default::default()
+    };
     let bin = tesseroxide::page::thresh::threshold(&pix, dpi, &tp);
     println!("img {} {} xres {}", bin.w, bin.h, xres);
     let pb = osd::prepare_page_blobs(&bin, xres);
-    println!("res {} vx {} vy {} npix {}", pb.resolution, pb.vertical_x, pb.vertical_y, pb.pix.count());
+    println!(
+        "res {} vx {} vy {} npix {}",
+        pb.resolution,
+        pb.vertical_x,
+        pb.vertical_y,
+        pb.pix.count()
+    );
     let h = &pb.heap;
     let t = &h.to_blocks[pb.to_block as usize];
     let len = |l| h.bbl.ids(l).len();
-    println!("toblock blobs {} noise {} small {} large {} line_size {}", len(t.blobs), len(t.noise_blobs), len(t.small_blobs), len(t.large_blobs), hexf(t.line_size as f64));
+    println!(
+        "toblock blobs {} noise {} small {} large {} line_size {}",
+        len(t.blobs),
+        len(t.noise_blobs),
+        len(t.small_blobs),
+        len(t.large_blobs),
+        hexf(t.line_size as f64)
+    );
     let mut bh = 2166136261u32;
     let mut total = 0;
     for bb in h.bbl.ids(t.blobs) {
@@ -83,8 +112,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             ph = fnv(ph, 0xffff);
         }
-        println!("B {i} {} cb {} {} {} {} tb {} {} {} {} poly {npts} {ph:08x}", tr.seq_index, cbx.l, cbx.b, cbx.r, cbx.t, tbx.l, tbx.b, tbx.r, tbx.t);
-        const ROT: [FCoord; 4] = [FCoord::new(1.0, 0.0), FCoord::new(0.0, 1.0), FCoord::new(-1.0, 0.0), FCoord::new(0.0, -1.0)];
+        println!(
+            "B {i} {} cb {} {} {} {} tb {} {} {} {} poly {npts} {ph:08x}",
+            tr.seq_index, cbx.l, cbx.b, cbx.r, cbx.t, tbx.l, tbx.b, tbx.r, tbx.t
+        );
+        const ROT: [FCoord; 4] = [
+            FCoord::new(1.0, 0.0),
+            FCoord::new(0.0, 1.0),
+            FCoord::new(-1.0, 0.0),
+            FCoord::new(0.0, -1.0),
+        ];
         for o in 0..4 {
             // same normalization as classify_blob_orientations (rebuilt for the dump)
             let bx = tbx;
@@ -107,7 +144,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 fh = fnv(fh, f.theta as u32);
             }
             let nb = rb.bounding_box();
-            println!(" R {o} nb {} {} {} {} L {} rx {} ry {} xm {} ym {} ncn {} fh {fh:08x}", nb.l, nb.b, nb.r, nb.t, fx.length, fx.rx, fx.ry, fx.xmean, fx.ymean, fs.len());
+            println!(
+                " R {o} nb {} {} {} {} L {} rx {} ry {} xm {} ym {} ncn {} fh {fh:08x}",
+                nb.l,
+                nb.b,
+                nb.r,
+                nb.t,
+                fx.length,
+                fx.rx,
+                fx.ry,
+                fx.xmean,
+                fx.ymean,
+                fs.len()
+            );
             if feat {
                 for f in &fs {
                     println!("  F {} {} {}", f.x, f.y, f.theta);
@@ -115,22 +164,47 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             if cn && !fs.is_empty() {
                 for r in classify::char_norm_training_sample(&model, &fs, &fx) {
-                    println!("  N {} {} {} {}", r.unichar_id, hexf(r.rating as f64), r.config, r.feature_misses);
+                    println!(
+                        "  N {} {} {} {}",
+                        r.unichar_id,
+                        hexf(r.rating as f64),
+                        r.config,
+                        r.feature_misses
+                    );
                 }
             }
             for c in &tr.ratings[o] {
-                println!(" C {o} {} {} {} {}", c.unichar_id, hexf(c.certainty as f64), c.script_id, c.fontinfo_id);
+                println!(
+                    " C {o} {} {} {} {}",
+                    c.unichar_id,
+                    hexf(c.certainty as f64),
+                    c.script_id,
+                    c.fontinfo_id
+                );
             }
         }
         let s = &tr.osr.orientations;
-        println!(" S {} {} {} {}", hexf(s[0] as f64), hexf(s[1] as f64), hexf(s[2] as f64), hexf(s[3] as f64));
+        println!(
+            " S {} {} {} {}",
+            hexf(s[0] as f64),
+            hexf(s[1] as f64),
+            hexf(s[2] as f64),
+            hexf(s[3] as f64)
+        );
         i += 1;
     })?;
     if det.blobs_evaluated > 0 {
         let osr = &det.osr;
         println!("evaluated {}", det.blobs_evaluated);
         let b = &osr.best_result;
-        println!("best o {} oconf {} script {} sconf {} get_best {}", b.orientation_id, hexf(b.oconfidence as f64), b.script_id, hexf(b.sconfidence as f64), osr.get_best_script(&model, b.orientation_id));
+        println!(
+            "best o {} oconf {} script {} sconf {} get_best {}",
+            b.orientation_id,
+            hexf(b.oconfidence as f64),
+            b.script_id,
+            hexf(b.sconfidence as f64),
+            osr.get_best_script(&model, b.orientation_id)
+        );
         for o in 0..4 {
             print!("scripts {o}");
             for (j, &v) in osr.scripts_na[o].iter().enumerate() {

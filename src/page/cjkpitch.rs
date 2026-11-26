@@ -7,10 +7,10 @@
 //! `FPRow`, `FPChar`, `SimpleStats`, `LocalCorrelation`. `textord_space_size_is_variable` off (default).
 //! float/double types and libtesseract's FMA contractions (per the disassembly) are preserved.
 
-use crate::act::ContractFma;
 use super::blobbox::{FlowType, Heap, PitchType};
 use super::elist::EIt;
 use super::geom::{ICoord, TBox};
+use crate::act::ContractFma;
 
 /// kFPTolerance
 const K_FP_TOLERANCE: f32 = 0.1;
@@ -57,15 +57,25 @@ impl SimpleStats {
         let reminder = n.fma_c(frac, -(index as f64)) as f32;
         v[index as usize].fma_c(1.0 - reminder, v[index as usize + 1] * reminder)
     }
-    fn median(&mut self) -> f32 { self.ile(0.5) }
+    fn median(&mut self) -> f32 {
+        self.ile(0.5)
+    }
     fn minimum(&mut self) -> f32 {
         if !self.finalized {
             self.finish();
         }
-        if self.values.is_empty() { 0.0 } else { self.values[0] }
+        if self.values.is_empty() {
+            0.0
+        } else {
+            self.values[0]
+        }
     }
-    fn empty(&self) -> bool { self.values.is_empty() }
-    fn size(&self) -> i32 { self.values.len() as i32 }
+    fn empty(&self) -> bool {
+        self.values.is_empty()
+    }
+    fn size(&self) -> i32 {
+        self.values.len() as i32
+    }
 }
 
 /// `LocalCorrelation::float_pair`
@@ -137,7 +147,18 @@ struct FPChar {
 }
 
 impl FPChar {
-    fn new(bx: TBox) -> FPChar { FPChar { bx, real_body: bx, num_blobs: 1, max_gap: 0, fin: false, alignment: Alignment::Unknown, merge_to_prev: false, delete_flag: false } }
+    fn new(bx: TBox) -> FPChar {
+        FPChar {
+            bx,
+            real_body: bx,
+            num_blobs: 1,
+            max_gap: 0,
+            fin: false,
+            alignment: Alignment::Unknown,
+            merge_to_prev: false,
+            delete_flag: false,
+        }
+    }
     fn merge(&mut self, next: &FPChar) {
         let gap = self.real_body.x_gap(&next.real_body);
         if gap > self.max_gap {
@@ -150,7 +171,9 @@ impl FPChar {
 }
 
 /// `TBOX(TDimension, ...)` from floating point (implicit float -> int16)
-fn tbox_f(l: f64, b: i32, r: f64, t: i32) -> TBox { TBox::new(l as i32 as i16 as i32, b, r as i32 as i16 as i32, t) }
+fn tbox_f(l: f64, b: i32, r: f64, t: i32) -> TBox {
+    TBox::new(l as i32 as i16 as i32, b, r as i32 as i16 as i32, t)
+}
 /// `FPRow::Pass2Analyze` `ibody` (5.5.4 `ToTDimension`): x clamped to the int16 range before truncation
 /// (5.5.3: implicit float -> int16 conversion, wrapping on arm64). Identical for in-range values.
 fn tbox_f_clamped(l: f64, b: i32, r: f64, t: i32) -> TBox {
@@ -165,7 +188,9 @@ fn x_overlap_fraction(b1: &TBox, b2: &TBox) -> f32 {
     }
     -b1.x_gap(b2) as f32 / m as f32
 }
-fn mostly_overlap(b1: &TBox, b2: &TBox) -> bool { x_overlap_fraction(b1, b2) as f64 > 0.9 }
+fn mostly_overlap(b1: &TBox, b2: &TBox) -> bool {
+    x_overlap_fraction(b1, b2) as f64 > 0.9
+}
 fn significant_overlap(b1: &TBox, b2: &TBox) -> bool {
     if b1.width().min(b2.width()) == 0 {
         return false;
@@ -173,10 +198,16 @@ fn significant_overlap(b1: &TBox, b2: &TBox) -> bool {
     let overlap = -b1.x_gap(b2);
     overlap > 1 || x_overlap_fraction(b1, b2) as f64 > 0.1
 }
-fn box_pitch(r: &TBox, b: &TBox) -> f32 { ((r.l + r.r - b.l - b.r).abs() as f64 / 2.0) as f32 }
+fn box_pitch(r: &TBox, b: &TBox) -> f32 {
+    ((r.l + r.r - b.l - b.r).abs() as f64 / 2.0) as f32
+}
 fn is_good_pitch(pitch: f32, b1: &TBox, b2: &TBox) -> bool {
     let lim = pitch as f64 * (1.0 + K_FP_TOLERANCE as f64);
-    if b1.width() as f64 >= lim || b2.width() as f64 >= lim || b1.height() as f64 >= lim || b2.height() as f64 >= lim {
+    if b1.width() as f64 >= lim
+        || b2.width() as f64 >= lim
+        || b1.height() as f64 >= lim
+        || b2.height() as f64 >= lim
+    {
         return false;
     }
     let real_pitch = box_pitch(b1, b2);
@@ -205,13 +236,17 @@ impl FPRow {
     /// `FPRow::Init`
     fn init(h: &mut Heap, row: u32) -> FPRow {
         assert!(h.rows[row as usize].xheight > 0.0);
-        let mut r = FPRow { real_row: row, ..Default::default() };
+        let mut r = FPRow {
+            real_row: row,
+            ..Default::default()
+        };
         h.rows[row as usize].pitch_decision = PitchType::CorrProp;
         for b in h.bbl.ids(h.rows[row as usize].blobs) {
             let bb = &h.bb[b as usize];
             if !bb.joined && bb.flow != FlowType::Leader {
                 let c = FPChar::new(bb.bx);
-                if !r.chars.is_empty() && significant_overlap(&c.bx, &r.chars[r.chars.len() - 1].bx) {
+                if !r.chars.is_empty() && significant_overlap(&c.bx, &r.chars[r.chars.len() - 1].bx)
+                {
                     r.chars.last_mut().unwrap().merge(&c);
                 } else {
                     r.chars.push(c);
@@ -227,25 +262,49 @@ impl FPRow {
         r
     }
 
-    fn good_pitches(&self) -> i32 { self.good_pitches.size() }
+    fn good_pitches(&self) -> i32 {
+        self.good_pitches.size()
+    }
     fn height_pitch_ratio(&mut self) -> f32 {
         if self.good_pitches.size() < 2 {
             return -1.0;
         }
         self.height / self.good_pitches.median()
     }
-    fn num_chars(&self) -> usize { self.chars.len() }
-    fn bx(&self, i: usize) -> TBox { self.chars[i].bx }
-    fn real_body(&self, i: usize) -> TBox { self.chars[i].real_body }
-    fn is_box_modified(&self, i: usize) -> bool { self.chars[i].bx != self.chars[i].real_body }
-    fn center_x(&self, i: usize) -> f32 { ((self.chars[i].bx.l + self.chars[i].bx.r) as f64 / 2.0) as f32 }
-    fn is_final(&self, i: usize) -> bool { self.chars[i].fin }
-    fn finalize(&mut self, i: usize) { self.chars[i].fin = true; }
-    fn is_good(&self, i: usize) -> bool { self.chars[i].alignment == Alignment::Good }
-    fn mark_good(&mut self, i: usize) { self.chars[i].alignment = Alignment::Good; }
-    fn mark_bad(&mut self, i: usize) { self.chars[i].alignment = Alignment::Bad; }
+    fn num_chars(&self) -> usize {
+        self.chars.len()
+    }
+    fn bx(&self, i: usize) -> TBox {
+        self.chars[i].bx
+    }
+    fn real_body(&self, i: usize) -> TBox {
+        self.chars[i].real_body
+    }
+    fn is_box_modified(&self, i: usize) -> bool {
+        self.chars[i].bx != self.chars[i].real_body
+    }
+    fn center_x(&self, i: usize) -> f32 {
+        ((self.chars[i].bx.l + self.chars[i].bx.r) as f64 / 2.0) as f32
+    }
+    fn is_final(&self, i: usize) -> bool {
+        self.chars[i].fin
+    }
+    fn finalize(&mut self, i: usize) {
+        self.chars[i].fin = true;
+    }
+    fn is_good(&self, i: usize) -> bool {
+        self.chars[i].alignment == Alignment::Good
+    }
+    fn mark_good(&mut self, i: usize) {
+        self.chars[i].alignment = Alignment::Good;
+    }
+    fn mark_bad(&mut self, i: usize) {
+        self.chars[i].alignment = Alignment::Bad;
+    }
 
-    fn delete_chars(&mut self) { self.chars.retain(|c| !c.delete_flag); }
+    fn delete_chars(&mut self) {
+        self.chars.retain(|c| !c.delete_flag);
+    }
 
     /// `FPRow::OutputEstimations`
     fn output_estimations(&mut self, h: &mut Heap) {
@@ -257,7 +316,10 @@ impl FPRow {
         }
         self.pitch = self.good_pitches.median();
         let pitch = self.pitch;
-        let kern = self.good_gaps.ile(0.125).min((pitch - self.height).max(0.0));
+        let kern = self
+            .good_gaps
+            .ile(0.125)
+            .min((pitch - self.height).max(0.0));
         let gmin = self.good_gaps.minimum();
         let g875 = self.good_gaps.ile(0.875);
         let (ngood, nall) = (self.good_pitches.size(), self.all_pitches.size());
@@ -293,7 +355,9 @@ impl FPRow {
         let mut cells = vec![cell(self.real_body(0).l)];
         let mut right = self.real_body(0).r;
         for i in 1..self.num_chars() {
-            if (self.is_final(i - 1) || self.is_final(i)) && self.real_body(i - 1).x_gap(&self.real_body(i)) > space_threshold {
+            if (self.is_final(i - 1) || self.is_final(i))
+                && self.real_body(i - 1).x_gap(&self.real_body(i)) > space_threshold
+            {
                 cells.push(cell(right + 1));
                 while (right as f32 + pitch) < self.bx(i).l as f32 {
                     right = (right as f32 + pitch) as i32;
@@ -330,7 +394,11 @@ impl FPRow {
                 self.all_pitches.add(pitch as f32);
                 self.all_gaps.add(gap as f32);
                 if self.is_good(i) {
-                    if pass1 || (prev_was_good && (self.estimated_pitch - pitch as f32).abs() < K_FP_TOLERANCE * self.estimated_pitch) {
+                    if pass1
+                        || (prev_was_good
+                            && (self.estimated_pitch - pitch as f32).abs()
+                                < K_FP_TOLERANCE * self.estimated_pitch)
+                    {
                         self.good_pitches.add(pitch as f32);
                         if !self.is_box_modified(i - 1) && !self.is_box_modified(i) {
                             self.good_gaps.add(gap as f32);
@@ -371,13 +439,19 @@ impl FPRow {
         }
         if self.estimated_pitch > 0.0 {
             for i in 2..n {
-                if is_good_pitch(self.estimated_pitch, &self.bx(i - 2), &self.bx(i - 1)) && is_good_pitch(self.estimated_pitch, &self.bx(i - 1), &self.bx(i)) {
+                if is_good_pitch(self.estimated_pitch, &self.bx(i - 2), &self.bx(i - 1))
+                    && is_good_pitch(self.estimated_pitch, &self.bx(i - 1), &self.bx(i))
+                {
                     self.mark_good(i - 1);
                 }
             }
         } else {
             for i in 2..n {
-                if is_good_pitch(box_pitch(&self.bx(i - 2), &self.bx(i - 1)), &self.bx(i - 1), &self.bx(i)) {
+                if is_good_pitch(
+                    box_pitch(&self.bx(i - 2), &self.bx(i - 1)),
+                    &self.bx(i - 1),
+                    &self.bx(i),
+                ) {
                     self.mark_good(i - 1);
                 }
             }
@@ -410,10 +484,15 @@ impl FPRow {
                     skipped_whitespaces = true;
                     c1 -= est;
                 }
-                let mut ibody = tbox_f_clamped(c1 as f64, self.bx(i).b, (c1 + est) as f64, self.bx(i).t);
+                let mut ibody =
+                    tbox_f_clamped(c1 as f64, self.bx(i).b, (c1 + est) as f64, self.bx(i).t);
                 let mut j = i as i64;
                 let mut merged = TBox::NULL;
-                while j >= 0 && !self.is_final(j as usize) && mostly_overlap(&ibody, &self.bx(j as usize)) && (merged.bounding_union(&self.bx(j as usize)).height() as f32) < tol_h {
+                while j >= 0
+                    && !self.is_final(j as usize)
+                    && mostly_overlap(&ibody, &self.bx(j as usize))
+                    && (merged.bounding_union(&self.bx(j as usize)).height() as f32) < tol_h
+                {
                     merged.add(&self.bx(j as usize));
                     j -= 1;
                 }
@@ -451,10 +530,15 @@ impl FPRow {
                     skipped_whitespaces = true;
                     c1 += est;
                 }
-                let mut ibody = tbox_f_clamped((c1 - est) as f64, self.bx(i).b, c1 as f64, self.bx(i).t);
+                let mut ibody =
+                    tbox_f_clamped((c1 - est) as f64, self.bx(i).b, c1 as f64, self.bx(i).t);
                 let mut j = i;
                 let mut merged = TBox::NULL;
-                while j < n && !self.is_final(j) && mostly_overlap(&ibody, &self.bx(j)) && (merged.bounding_union(&self.bx(j)).height() as f32) < tol_h {
+                while j < n
+                    && !self.is_final(j)
+                    && mostly_overlap(&ibody, &self.bx(j))
+                    && (merged.bounding_union(&self.bx(j)).height() as f32) < tol_h
+                {
                     merged.add(&self.bx(j));
                     j += 1;
                 }
@@ -524,12 +608,19 @@ impl FPRow {
             }
             let cx = self.center_x(i) as f64;
             // clang: fmadd (row_pitch * -0.5 + cx, row_pitch * 0.5 + cx)
-            let ibody = tbox_f((row_pitch as f64).fma_c(-0.5, cx), 0, (row_pitch as f64).fma_c(0.5, cx), 1);
+            let ibody = tbox_f(
+                (row_pitch as f64).fma_c(-0.5, cx),
+                0,
+                (row_pitch as f64).fma_c(0.5, cx),
+                1,
+            );
             if i > 0 {
                 if x_overlap_fraction(&ibody, &self.bx(i - 1)) as f64 > 0.1 {
                     continue;
                 }
-                if !self.is_final(i - 1) && (self.bx(i).union(&self.bx(i - 1)).width() as f32) < row_pitch {
+                if !self.is_final(i - 1)
+                    && (self.bx(i).union(&self.bx(i - 1)).width() as f32) < row_pitch
+                {
                     continue;
                 }
             }
@@ -537,7 +628,9 @@ impl FPRow {
                 if x_overlap_fraction(&ibody, &self.bx(i + 1)) as f64 > 0.1 {
                     continue;
                 }
-                if !self.is_final(i + 1) && (self.bx(i).union(&self.bx(i + 1)).width() as f32) < row_pitch {
+                if !self.is_final(i + 1)
+                    && (self.bx(i).union(&self.bx(i + 1)).width() as f32) < row_pitch
+                {
                     continue;
                 }
             }
@@ -587,7 +680,12 @@ impl FPAnalyzer {
                 super::topitch::find_repeated_chars(h, tb);
             }
         }
-        let mut a = FPAnalyzer { rows: Vec::new(), num_tall_rows: 0, num_bad_rows: 0, max_chars_per_row: 0 };
+        let mut a = FPAnalyzer {
+            rows: Vec::new(),
+            num_tall_rows: 0,
+            num_bad_rows: 0,
+            max_chars_per_row: 0,
+        };
         for &tb in tbs {
             let rl = h.to_blocks[tb as usize].rows;
             let mut it = EIt::new(&h.rowl, rl);
@@ -608,7 +706,9 @@ impl FPAnalyzer {
         }
     }
 
-    fn maybe_fixed_pitch(&self) -> bool { !(self.rows.is_empty() || self.rows.len() <= self.num_bad_rows + self.num_tall_rows + 1) }
+    fn maybe_fixed_pitch(&self) -> bool {
+        !(self.rows.is_empty() || self.rows.len() <= self.num_bad_rows + self.num_tall_rows + 1)
+    }
 
     /// `FPAnalyzer::EstimatePitch`
     fn estimate_pitch(&mut self, pass1: bool) {

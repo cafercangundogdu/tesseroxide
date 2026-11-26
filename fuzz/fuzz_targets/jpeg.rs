@@ -16,7 +16,10 @@ fuzz_target!(|data: &[u8]| {
     };
     if let Ok(pages) = tesseroxide::io::decode(d) {
         for p in &pages {
-            assert_eq!(p.pixel_bytes(), tesseroxide::io::bytes_per_line(p.w, p.depth) * p.h);
+            assert_eq!(
+                p.pixel_bytes(),
+                tesseroxide::io::bytes_per_line(p.w, p.depth) * p.h
+            );
         }
     }
 });

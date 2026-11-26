@@ -27,7 +27,14 @@ pub struct PBits {
 
 /// Mask of the pixels [lo, hi) of a word (0 <= lo < hi <= 32).
 #[inline(always)]
-fn range_mask(lo: usize, hi: usize) -> u32 { (u32::MAX >> lo) & if hi >= 32 { u32::MAX } else { !(u32::MAX >> hi) } }
+fn range_mask(lo: usize, hi: usize) -> u32 {
+    (u32::MAX >> lo)
+        & if hi >= 32 {
+            u32::MAX
+        } else {
+            !(u32::MAX >> hi)
+        }
+}
 
 /// Sets the pixels [x0, x1) of a packed row.
 #[inline]
@@ -107,7 +114,11 @@ fn for_each_run(row: &[u32], w: usize, mut f: impl FnMut(usize, usize)) {
             }
             z = !row[j];
         }
-        let b = if j >= wpl { w } else { (j * 32 + z.leading_zeros() as usize).min(w) };
+        let b = if j >= wpl {
+            w
+        } else {
+            (j * 32 + z.leading_zeros() as usize).min(w)
+        };
         f(a, b);
         x = b;
     }
@@ -116,7 +127,12 @@ fn for_each_run(row: &[u32], w: usize, mut f: impl FnMut(usize, usize)) {
 impl PBits {
     pub fn new(w: i32, h: i32) -> PBits {
         let wpl = ((w.max(0) + 31) / 32) as usize;
-        PBits { w, h, wpl, d: vec![0; wpl * h.max(0) as usize] }
+        PBits {
+            w,
+            h,
+            wpl,
+            d: vec![0; wpl * h.max(0) as usize],
+        }
     }
 
     /// An all-black image.
@@ -130,10 +146,17 @@ impl PBits {
     /// Packs a byte image (non-zero = black).
     pub fn from_bitmap(b: &Bitmap) -> PBits {
         let (d, wpl) = lept::pack(b);
-        PBits { w: b.w, h: b.h, wpl, d }
+        PBits {
+            w: b.w,
+            h: b.h,
+            wpl,
+            d,
+        }
     }
 
-    pub fn to_bitmap(&self) -> Bitmap { lept::unpack(&self.d, self.wpl, self.w, self.h) }
+    pub fn to_bitmap(&self) -> Bitmap {
+        lept::unpack(&self.d, self.wpl, self.w, self.h)
+    }
 
     /// Overwrites the same-sized byte image `b` with 0/1 pixels (row-parallel).
     pub fn write_to(&self, b: &mut Bitmap) {
@@ -162,16 +185,26 @@ impl PBits {
     }
 
     #[inline]
-    pub fn row(&self, y: usize) -> &[u32] { &self.d[y * self.wpl..(y + 1) * self.wpl] }
+    pub fn row(&self, y: usize) -> &[u32] {
+        &self.d[y * self.wpl..(y + 1) * self.wpl]
+    }
     #[inline]
-    pub fn row_mut(&mut self, y: usize) -> &mut [u32] { &mut self.d[y * self.wpl..(y + 1) * self.wpl] }
+    pub fn row_mut(&mut self, y: usize) -> &mut [u32] {
+        &mut self.d[y * self.wpl..(y + 1) * self.wpl]
+    }
 
     #[inline]
-    pub fn get(&self, x: i32, y: i32) -> bool { (self.d[y as usize * self.wpl + x as usize / 32] >> (31 - x as usize % 32)) & 1 != 0 }
+    pub fn get(&self, x: i32, y: i32) -> bool {
+        (self.d[y as usize * self.wpl + x as usize / 32] >> (31 - x as usize % 32)) & 1 != 0
+    }
     #[inline]
-    pub fn clear(&mut self, x: i32, y: i32) { self.d[y as usize * self.wpl + x as usize / 32] &= !(1 << (31 - x as usize % 32)); }
+    pub fn clear(&mut self, x: i32, y: i32) {
+        self.d[y as usize * self.wpl + x as usize / 32] &= !(1 << (31 - x as usize % 32));
+    }
     #[inline]
-    pub fn set(&mut self, x: i32, y: i32) { self.d[y as usize * self.wpl + x as usize / 32] |= 1 << (31 - x as usize % 32); }
+    pub fn set(&mut self, x: i32, y: i32) {
+        self.d[y as usize * self.wpl + x as usize / 32] |= 1 << (31 - x as usize % 32);
+    }
 
     /// `pixSetInRect` ([`lept::set_in_rect`]: clipped to the image)
     pub fn set_in_rect(&mut self, bx: &LBox) {
@@ -214,15 +247,25 @@ impl PBits {
     }
 
     /// [`lept::clip_box_to_foreground`] on the packed image.
-    pub fn clip_box_to_foreground(&self, bx: Option<LBox>) -> Option<LBox> { lept::clip_box_to_foreground_with(self.w, self.h, bx, |x0, y0, x1, y1| self.scan_bounds(x0, y0, x1, y1)) }
+    pub fn clip_box_to_foreground(&self, bx: Option<LBox>) -> Option<LBox> {
+        lept::clip_box_to_foreground_with(self.w, self.h, bx, |x0, y0, x1, y1| {
+            self.scan_bounds(x0, y0, x1, y1)
+        })
+    }
 
     /// `pixZero`
-    pub fn is_zero(&self) -> bool { self.d.iter().all(|&v| v == 0) }
+    pub fn is_zero(&self) -> bool {
+        self.d.iter().all(|&v| v == 0)
+    }
 
     /// `pixCountPixels`
-    pub fn count(&self) -> i32 { self.d.iter().map(|v| v.count_ones()).sum::<u32>() as i32 }
+    pub fn count(&self) -> i32 {
+        self.d.iter().map(|v| v.count_ones()).sum::<u32>() as i32
+    }
 
-    fn same_size(&self, o: &PBits) { assert!(self.w == o.w && self.h == o.h, "pbits: size mismatch"); }
+    fn same_size(&self, o: &PBits) {
+        assert!(self.w == o.w && self.h == o.h, "pbits: size mismatch");
+    }
 
     /// `pixAnd(a, a, b)`
     pub fn and_in_place(&mut self, o: &PBits) {
@@ -265,7 +308,9 @@ impl PBits {
         let Some(c) = bx.clip_to(self.w, self.h) else {
             return 0;
         };
-        (c.y..c.y + c.h).map(|y| count_bits(self.row(y as usize), c.x as usize, (c.x + c.w) as usize)).sum::<u32>() as i32
+        (c.y..c.y + c.h)
+            .map(|y| count_bits(self.row(y as usize), c.x as usize, (c.x + c.w) as usize))
+            .sum::<u32>() as i32
     }
 
     /// First set pixel of row `y` in [x0, x1).
@@ -324,7 +369,9 @@ impl PBits {
             if i0 == i1 {
                 return row[0] & m0 & m1 != 0;
             }
-            row[0] & m0 != 0 || row[row.len() - 1] & m1 != 0 || row[1..row.len() - 1].iter().any(|&v| v != 0)
+            row[0] & m0 != 0
+                || row[row.len() - 1] & m1 != 0
+                || row[1..row.len() - 1].iter().any(|&v| v != 0)
         };
         let miny = (y0..=y1).find(|&y| nonempty(y))?;
         let maxy = (miny..=y1).rev().find(|&y| nonempty(y)).unwrap_or(miny);
@@ -339,7 +386,12 @@ impl PBits {
         let last = acc.iter().rposition(|&v| v != 0)?;
         let minx = (i0 + first) * 32 + acc[first].leading_zeros() as usize;
         let maxx = (i0 + last) * 32 + 31 - acc[last].trailing_zeros() as usize;
-        Some(LBox::new(minx as i32, miny, (maxx - minx + 1) as i32, maxy - miny + 1))
+        Some(LBox::new(
+            minx as i32,
+            miny,
+            (maxx - minx + 1) as i32,
+            maxy - miny + 1,
+        ))
     }
 
     /// The 1-runs of row `y` restricted to [x0, x1), relative to x0.
@@ -368,7 +420,10 @@ impl PBits {
             return 0;
         };
         let (x0, x1) = (c.x as usize, (c.x + c.w) as usize);
-        lept::conn_comp_runs(c.h as usize, conn, false, |y, f| self.runs_in(c.y as usize + y, x0, x1, f)).len()
+        lept::conn_comp_runs(c.h as usize, conn, false, |y, f| {
+            self.runs_in(c.y as usize + y, x0, x1, f)
+        })
+        .len()
     }
 
     /// An image of this size whose rows are produced by `f(first_row, rows)` (row-parallel).
@@ -391,7 +446,9 @@ impl PBits {
         let w = self.w as usize;
         self.map_rows(|y0, blk| {
             for (k, out) in blk.chunks_exact_mut(self.wpl).enumerate() {
-                for_each_run(self.row(y0 + k), w, |a, b| fill_bits(out, a.saturating_sub(hi), (b + lo).min(w)));
+                for_each_run(self.row(y0 + k), w, |a, b| {
+                    fill_bits(out, a.saturating_sub(hi), (b + lo).min(w))
+                });
             }
         })
     }
@@ -491,13 +548,21 @@ impl PBits {
     }
 
     /// `pixDilateBrick`
-    pub fn dilate_brick(&self, hsize: i32, vsize: i32) -> PBits { self.dilate_h(hsize).dilate_v(vsize) }
+    pub fn dilate_brick(&self, hsize: i32, vsize: i32) -> PBits {
+        self.dilate_h(hsize).dilate_v(vsize)
+    }
     /// `pixErodeBrick`
-    pub fn erode_brick(&self, hsize: i32, vsize: i32) -> PBits { self.erode_h(hsize).erode_v(vsize) }
+    pub fn erode_brick(&self, hsize: i32, vsize: i32) -> PBits {
+        self.erode_h(hsize).erode_v(vsize)
+    }
     /// `pixOpenBrick`
-    pub fn open_brick(&self, hsize: i32, vsize: i32) -> PBits { self.erode_brick(hsize, vsize).dilate_brick(hsize, vsize) }
+    pub fn open_brick(&self, hsize: i32, vsize: i32) -> PBits {
+        self.erode_brick(hsize, vsize).dilate_brick(hsize, vsize)
+    }
     /// `pixCloseBrick`
-    pub fn close_brick(&self, hsize: i32, vsize: i32) -> PBits { self.dilate_brick(hsize, vsize).erode_brick(hsize, vsize) }
+    pub fn close_brick(&self, hsize: i32, vsize: i32) -> PBits {
+        self.dilate_brick(hsize, vsize).erode_brick(hsize, vsize)
+    }
 
     /// Clears the padding bits after pixel `w` in every row.
     fn clear_padding(&mut self) {
@@ -532,9 +597,13 @@ impl PBits {
     }
 
     /// `pixAnd(d, d, s)` with images of any size
-    pub fn and_clipped(&mut self, o: &PBits) { self.rop_clipped(o, |d, s| d & s); }
+    pub fn and_clipped(&mut self, o: &PBits) {
+        self.rop_clipped(o, |d, s| d & s);
+    }
     /// `pixOr(d, d, s)` with images of any size
-    pub fn or_clipped(&mut self, o: &PBits) { self.rop_clipped(o, |d, s| d | s); }
+    pub fn or_clipped(&mut self, o: &PBits) {
+        self.rop_clipped(o, |d, s| d | s);
+    }
 
     /// `pixReduceRankBinary2(pix, level)`: a pixel of the half-size image is black if at least `level` of
     /// its 2x2 block are.
@@ -572,7 +641,11 @@ impl PBits {
                 let (ra, rb) = (self.row(2 * y), self.row(2 * y + 1));
                 for (j, o) in orow.iter_mut().enumerate() {
                     let hi = compress(rank(ra[2 * j], rb[2 * j]));
-                    let lo = if 2 * j + 1 < wpls { compress(rank(ra[2 * j + 1], rb[2 * j + 1])) } else { 0 };
+                    let lo = if 2 * j + 1 < wpls {
+                        compress(rank(ra[2 * j + 1], rb[2 * j + 1]))
+                    } else {
+                        0
+                    };
                     *o = (hi << 16) | lo;
                 }
             }
@@ -618,7 +691,11 @@ impl PBits {
                 let src = self.row((y0 + k) / 2);
                 for (j, o) in orow.iter_mut().enumerate() {
                     let v = src[j / 2];
-                    *o = if j % 2 == 0 { spread(v >> 16) } else { spread(v) };
+                    *o = if j % 2 == 0 {
+                        spread(v >> 16)
+                    } else {
+                        spread(v)
+                    };
                 }
             }
         });
@@ -664,8 +741,22 @@ impl PBits {
 
     /// `pixSeedfillBinary(NULL, seed, mask, conn)` (result has the seed's size)
     pub fn seedfill(seed: &PBits, mask: &PBits, conn: i32) -> PBits {
-        let (d, wpl) = lept::seedfill_packed_iter(seed.d.clone(), seed.wpl, seed.w, seed.h.max(0) as usize, &mask.d, mask.wpl, mask.h.max(0) as usize, conn);
-        PBits { w: seed.w, h: seed.h, wpl, d }
+        let (d, wpl) = lept::seedfill_packed_iter(
+            seed.d.clone(),
+            seed.wpl,
+            seed.w,
+            seed.h.max(0) as usize,
+            &mask.d,
+            mask.wpl,
+            mask.h.max(0) as usize,
+            conn,
+        );
+        PBits {
+            w: seed.w,
+            h: seed.h,
+            wpl,
+            d,
+        }
     }
 }
 
@@ -679,10 +770,14 @@ pub struct WordCounts {
 }
 
 impl WordCounts {
-    pub fn new(b: &Bitmap) -> WordCounts { Self::from_bits(PBits::from_bitmap(b)) }
+    pub fn new(b: &Bitmap) -> WordCounts {
+        Self::from_bits(PBits::from_bitmap(b))
+    }
 
     /// The packed image
-    pub fn bits(&self) -> &PBits { &self.bits }
+    pub fn bits(&self) -> &PBits {
+        &self.bits
+    }
 
     pub fn from_bits(bits: PBits) -> WordCounts {
         let (h, wpl) = (bits.h.max(0) as usize, bits.wpl);
@@ -712,9 +807,15 @@ impl WordCounts {
             if j0 >= j1 {
                 return 0;
             }
-            self.sat[y1 * s + j1] + self.sat[y0 * s + j0] - self.sat[y0 * s + j1] - self.sat[y1 * s + j0]
+            self.sat[y1 * s + j1] + self.sat[y0 * s + j0]
+                - self.sat[y0 * s + j1]
+                - self.sat[y1 * s + j0]
         };
-        let partial = |j: usize, m: u32| -> u32 { (y0..y1).map(|y| (self.bits.d[y * self.bits.wpl + j] & m).count_ones()).sum() };
+        let partial = |j: usize, m: u32| -> u32 {
+            (y0..y1)
+                .map(|y| (self.bits.d[y * self.bits.wpl + j] & m).count_ones())
+                .sum()
+        };
         let (jl, jr) = (x0 / 32, (x1 - 1) / 32);
         if jl == jr {
             return partial(jl, range_mask(x0 % 32, (x1 - 1) % 32 + 1));
@@ -735,18 +836,35 @@ impl WordCounts {
 }
 
 impl super::colpartgrid::PixCount for PBits {
-    fn pw(&self) -> i32 { self.w }
-    fn ph(&self) -> i32 { self.h }
-    fn count_rect(&self, x0: i32, y0: i32, x1: i32, y1: i32) -> usize {
-        (y0..y1).map(|y| count_bits(self.row(y as usize), x0 as usize, x1 as usize) as usize).sum()
+    fn pw(&self) -> i32 {
+        self.w
     }
-    fn any_rect(&self, x0: i32, y0: i32, x1: i32, y1: i32) -> bool { (y0..y1).any(|y| self.first_set(y as usize, x0 as usize, x1 as usize).is_some()) }
+    fn ph(&self) -> i32 {
+        self.h
+    }
+    fn count_rect(&self, x0: i32, y0: i32, x1: i32, y1: i32) -> usize {
+        (y0..y1)
+            .map(|y| count_bits(self.row(y as usize), x0 as usize, x1 as usize) as usize)
+            .sum()
+    }
+    fn any_rect(&self, x0: i32, y0: i32, x1: i32, y1: i32) -> bool {
+        (y0..y1).any(|y| {
+            self.first_set(y as usize, x0 as usize, x1 as usize)
+                .is_some()
+        })
+    }
 }
 
 impl super::colpartgrid::PixCount for WordCounts {
-    fn pw(&self) -> i32 { self.bits.w }
-    fn ph(&self) -> i32 { self.bits.h }
-    fn count_rect(&self, x0: i32, y0: i32, x1: i32, y1: i32) -> usize { self.count(x0 as usize, y0 as usize, x1 as usize, y1 as usize) as usize }
+    fn pw(&self) -> i32 {
+        self.bits.w
+    }
+    fn ph(&self) -> i32 {
+        self.bits.h
+    }
+    fn count_rect(&self, x0: i32, y0: i32, x1: i32, y1: i32) -> usize {
+        self.count(x0 as usize, y0 as usize, x1 as usize, y1 as usize) as usize
+    }
 }
 
 #[cfg(test)]
@@ -768,7 +886,15 @@ mod tests {
         b
     }
 
-    const SIZES: [(i32, i32); 7] = [(1, 1), (31, 5), (32, 40), (33, 7), (64, 64), (100, 300), (290, 270)];
+    const SIZES: [(i32, i32); 7] = [
+        (1, 1),
+        (31, 5),
+        (32, 40),
+        (33, 7),
+        (64, 64),
+        (100, 300),
+        (290, 270),
+    ];
 
     #[test]
     fn morphology_matches_bytes() {
@@ -780,11 +906,40 @@ mod tests {
                 assert_eq!(p.to_bitmap(), b);
                 for n in [1, 3] {
                     super::super::par::with_threads(n, || {
-                        for (hs, vs) in [(1, 1), (2, 1), (1, 2), (3, 3), (5, 5), (6, 1), (1, 6), (15, 15), (1, 75), (75, 1), (4, 9), (40, 33)] {
-                            assert_eq!(p.dilate_brick(hs, vs).to_bitmap(), lept::dilate_brick(&b, hs, vs), "dilate {w}x{h} {hs}x{vs}");
-                            assert_eq!(p.erode_brick(hs, vs).to_bitmap(), lept::erode_brick(&b, hs, vs), "erode {w}x{h} {hs}x{vs}");
-                            assert_eq!(p.open_brick(hs, vs).to_bitmap(), lept::open_brick(&b, hs, vs), "open {w}x{h} {hs}x{vs}");
-                            assert_eq!(p.close_brick(hs, vs).to_bitmap(), lept::close_brick(&b, hs, vs), "close {w}x{h} {hs}x{vs}");
+                        for (hs, vs) in [
+                            (1, 1),
+                            (2, 1),
+                            (1, 2),
+                            (3, 3),
+                            (5, 5),
+                            (6, 1),
+                            (1, 6),
+                            (15, 15),
+                            (1, 75),
+                            (75, 1),
+                            (4, 9),
+                            (40, 33),
+                        ] {
+                            assert_eq!(
+                                p.dilate_brick(hs, vs).to_bitmap(),
+                                lept::dilate_brick(&b, hs, vs),
+                                "dilate {w}x{h} {hs}x{vs}"
+                            );
+                            assert_eq!(
+                                p.erode_brick(hs, vs).to_bitmap(),
+                                lept::erode_brick(&b, hs, vs),
+                                "erode {w}x{h} {hs}x{vs}"
+                            );
+                            assert_eq!(
+                                p.open_brick(hs, vs).to_bitmap(),
+                                lept::open_brick(&b, hs, vs),
+                                "open {w}x{h} {hs}x{vs}"
+                            );
+                            assert_eq!(
+                                p.close_brick(hs, vs).to_bitmap(),
+                                lept::close_brick(&b, hs, vs),
+                                "close {w}x{h} {hs}x{vs}"
+                            );
                         }
                     });
                 }
@@ -802,10 +957,15 @@ mod tests {
                 for k in 0..80 {
                     let (x0, y0) = ((k * 7) % w, (k * 3) % h);
                     let (x1, y1) = ((x0 + k * 13) % w, (y0 + k * 5) % h);
-                    assert_eq!(p.scan_bounds(x0, y0, x1, y1), lept::scan_bounds(&b, x0, y0, x1, y1), "{w}x{h} ({x0},{y0})-({x1},{y1})");
+                    assert_eq!(
+                        p.scan_bounds(x0, y0, x1, y1),
+                        lept::scan_bounds(&b, x0, y0, x1, y1),
+                        "{w}x{h} ({x0},{y0})-({x1},{y1})"
+                    );
                     let bx = Some(LBox::new(x0 - 3, y0 - 2, k % 50, k % 40));
                     assert_eq!(
-                        lept::clip_box_to_foreground_with(w, h, bx, |a, b2, c, d| p.scan_bounds(a, b2, c, d)),
+                        lept::clip_box_to_foreground_with(w, h, bx, |a, b2, c, d| p
+                            .scan_bounds(a, b2, c, d)),
                         lept::clip_box_to_foreground(&b, bx)
                     );
                 }
@@ -826,7 +986,11 @@ mod tests {
                         if y0 >= y1 {
                             continue;
                         }
-                        assert_eq!(wc.count_rect(x0, y0, x1, y1), b.count_rect(x0, y0, x1, y1), "{w}x{h} ({x0},{y0})-({x1},{y1})");
+                        assert_eq!(
+                            wc.count_rect(x0, y0, x1, y1),
+                            b.count_rect(x0, y0, x1, y1),
+                            "{w}x{h} ({x0},{y0})-({x1},{y1})"
+                        );
                     }
                 }
             }
@@ -836,20 +1000,44 @@ mod tests {
     #[test]
     fn reduce_expand_close_safe_match_bytes() {
         let mut seed = 0x77aau64;
-        for &(w, h) in &[(1, 1), (2, 2), (3, 5), (33, 9), (64, 33), (65, 70), (130, 129), (300, 210)] {
+        for &(w, h) in &[
+            (1, 1),
+            (2, 2),
+            (3, 5),
+            (33, 9),
+            (64, 33),
+            (65, 70),
+            (130, 129),
+            (300, 210),
+        ] {
             let b = rnd_bitmap(&mut seed, w, h, 25);
             let p = PBits::from_bitmap(&b);
             for level in 1..=4 {
-                assert_eq!(p.reduce_rank2(level).to_bitmap(), lept::reduce_rank_binary2(&b, level), "reduce {w}x{h} l{level}");
+                assert_eq!(
+                    p.reduce_rank2(level).to_bitmap(),
+                    lept::reduce_rank_binary2(&b, level),
+                    "reduce {w}x{h} l{level}"
+                );
             }
             for levels in [[1, 0, 0, 0], [4, 4, 0, 0], [1, 1, 3, 3], [3, 3, 3, 0]] {
-                assert_eq!(p.reduce_cascade(levels).to_bitmap(), lept::reduce_rank_binary_cascade(&b, levels));
+                assert_eq!(
+                    p.reduce_cascade(levels).to_bitmap(),
+                    lept::reduce_rank_binary_cascade(&b, levels)
+                );
             }
             for f in [1, 2, 3, 4, 8, 16] {
-                assert_eq!(p.expand_replicate(f).to_bitmap(), lept::expand_replicate(&b, f), "expand {w}x{h} f{f}");
+                assert_eq!(
+                    p.expand_replicate(f).to_bitmap(),
+                    lept::expand_replicate(&b, f),
+                    "expand {w}x{h} f{f}"
+                );
             }
             for (hs, vs) in [(4, 4), (1, 1), (5, 2), (40, 3)] {
-                assert_eq!(p.close_safe_brick(hs, vs).to_bitmap(), lept::close_safe_brick(&b, hs, vs), "close_safe {w}x{h} {hs}x{vs}");
+                assert_eq!(
+                    p.close_safe_brick(hs, vs).to_bitmap(),
+                    lept::close_safe_brick(&b, hs, vs),
+                    "close_safe {w}x{h} {hs}x{vs}"
+                );
             }
             // different sizes: rop in the intersection
             let b2 = rnd_bitmap(&mut seed, w / 2 + 7, h + 3, 40);
@@ -890,9 +1078,15 @@ mod tests {
                 }
             }
             for k in 0..60 {
-                let bx = LBox::new((k * 7) % (w + 10) - 5, (k * 13) % (h + 10) - 5, (k * 11) % (w + 3), (k * 5) % (h + 3));
+                let bx = LBox::new(
+                    (k * 7) % (w + 10) - 5,
+                    (k * 13) % (h + 10) - 5,
+                    (k * 11) % (w + 3),
+                    (k * 5) % (h + 3),
+                );
                 assert_eq!(p.count_in_rect(&bx), lept::count_pixels_in_rect(&b, &bx));
-                let want = lept::clip_rectangle(&b, &bx).map_or(0, |c| lept::conn_comp(&c, 8, false).len());
+                let want = lept::clip_rectangle(&b, &bx)
+                    .map_or(0, |c| lept::conn_comp(&c, 8, false).len());
                 assert_eq!(p.conn_comp_count_in_rect(&bx, 8), want);
                 let mut q = p.clone();
                 q.clear_in_rect(&bx);
@@ -905,7 +1099,10 @@ mod tests {
             assert_eq!(wb, b);
             for conn in [4, 8] {
                 let s = rnd_bitmap(&mut seed, w, h, 1);
-                assert_eq!(PBits::seedfill(&PBits::from_bitmap(&s), &p2, conn).to_bitmap(), lept::seedfill_binary(&s, &b2, conn));
+                assert_eq!(
+                    PBits::seedfill(&PBits::from_bitmap(&s), &p2, conn).to_bitmap(),
+                    lept::seedfill_binary(&s, &b2, conn)
+                );
             }
         }
     }

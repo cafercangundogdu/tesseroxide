@@ -4,16 +4,23 @@
 // Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 1.
 
 //! ALTO XML (v3): `TessBaseAPI::GetAltoText` + `TessAltoRenderer` (altorenderer.cpp).
-use super::{hocr_escape, Doc, PageInput, Renderer, TESSERACT_VERSION};
-use crate::result::iter::{Level, ResultIter};
+use super::{Doc, PageInput, Renderer, TESSERACT_VERSION, hocr_escape};
 use crate::result::Page;
+use crate::result::iter::{Level, ResultIter};
 use std::fmt::Write as _;
 use std::io::Write;
 
 /// `AddBoxToAlto`
 fn add_box(it: &ResultIter, level: Level, s: &mut String) {
     let b = it.bounding_box(level).unwrap_or_default();
-    let _ = write!(s, " HPOS=\"{}\" VPOS=\"{}\" WIDTH=\"{}\" HEIGHT=\"{}\"", b.left, b.top, b.width(), b.height());
+    let _ = write!(
+        s,
+        " HPOS=\"{}\" VPOS=\"{}\" WIDTH=\"{}\" HEIGHT=\"{}\"",
+        b.left,
+        b.top,
+        b.width(),
+        b.height()
+    );
     if level == Level::Word {
         let wc = it.confidence(Level::Word) as i32;
         // 5.5.4 (#4616): `std::fixed << std::setprecision(2) << wc / 100.0f` (was `"0." << wc`)
@@ -51,7 +58,11 @@ pub fn alto_text(page: &Page, page_number: i32) -> String {
         }
         let kind = it.block_kind();
         if kind.is_image() {
-            let _ = write!(s, "\t\t\t\t<Illustration ID=\"{}\"", id("cblock", page_number, bcnt));
+            let _ = write!(
+                s,
+                "\t\t\t\t<Illustration ID=\"{}\"",
+                id("cblock", page_number, bcnt)
+            );
             bcnt += 1;
             add_box(&it, Level::Block, &mut s);
             s.push_str("</Illustration>\n");
@@ -59,7 +70,11 @@ pub fn alto_text(page: &Page, page_number: i32) -> String {
             continue;
         }
         if kind.is_line() {
-            let _ = write!(s, "\t\t\t\t<GraphicalElement ID=\"{}\"", id("cblock", page_number, bcnt));
+            let _ = write!(
+                s,
+                "\t\t\t\t<GraphicalElement ID=\"{}\"",
+                id("cblock", page_number, bcnt)
+            );
             bcnt += 1;
             add_box(&it, Level::Block, &mut s);
             s.push_str("</GraphicalElement >\n");
@@ -67,21 +82,37 @@ pub fn alto_text(page: &Page, page_number: i32) -> String {
             continue;
         }
         if it.is_at_beginning_of(Level::Block) {
-            let _ = write!(s, "\t\t\t\t<ComposedBlock ID=\"{}\"", id("cblock", page_number, bcnt));
+            let _ = write!(
+                s,
+                "\t\t\t\t<ComposedBlock ID=\"{}\"",
+                id("cblock", page_number, bcnt)
+            );
             add_box(&it, Level::Block, &mut s);
             s.push('\n');
         }
         if it.is_at_beginning_of(Level::Para) {
-            let _ = write!(s, "\t\t\t\t\t<TextBlock ID=\"{}\"", id("block", page_number, tcnt));
+            let _ = write!(
+                s,
+                "\t\t\t\t\t<TextBlock ID=\"{}\"",
+                id("block", page_number, tcnt)
+            );
             add_box(&it, Level::Para, &mut s);
             s.push('\n');
         }
         if it.is_at_beginning_of(Level::TextLine) {
-            let _ = write!(s, "\t\t\t\t\t\t<TextLine ID=\"{}\"", id("line", page_number, lcnt));
+            let _ = write!(
+                s,
+                "\t\t\t\t\t\t<TextLine ID=\"{}\"",
+                id("line", page_number, lcnt)
+            );
             add_box(&it, Level::TextLine, &mut s);
             s.push('\n');
         }
-        let _ = write!(s, "\t\t\t\t\t\t\t<String ID=\"{}\"", id("string", page_number, wcnt));
+        let _ = write!(
+            s,
+            "\t\t\t\t\t\t\t<String ID=\"{}\"",
+            id("string", page_number, wcnt)
+        );
         add_box(&it, Level::Word, &mut s);
         s.push_str(" CONTENT=\"");
         let last_word_in_line = it.is_at_final_element(Level::TextLine, Level::Word);
@@ -107,7 +138,11 @@ pub fn alto_text(page: &Page, page_number: i32) -> String {
             let vpos = wb.top;
             // C++: if BoundingBox fails the previous values remain.
             let nb = it.bounding_box(Level::Word).unwrap_or(wb);
-            let _ = writeln!(s, "<SP WIDTH=\"{}\" VPOS=\"{vpos}\" HPOS=\"{hpos}\"/>", nb.left - hpos);
+            let _ = writeln!(
+                s,
+                "<SP WIDTH=\"{}\" VPOS=\"{vpos}\" HPOS=\"{hpos}\"/>",
+                nb.left - hpos
+            );
         }
         if last_word_in_tblock {
             s.push_str("\t\t\t\t\t</TextBlock>\n");
@@ -129,8 +164,15 @@ pub struct AltoRenderer<W: Write> {
 }
 
 impl<W: Write> AltoRenderer<W> {
-    pub fn new(out: W) -> Self { AltoRenderer { doc: Doc::new(out), begin_document: false } }
-    pub fn into_inner(self) -> W { self.doc.out }
+    pub fn new(out: W) -> Self {
+        AltoRenderer {
+            doc: Doc::new(out),
+            begin_document: false,
+        }
+    }
+    pub fn into_inner(self) -> W {
+        self.doc.out
+    }
 }
 
 impl<W: Write> Renderer for AltoRenderer<W> {

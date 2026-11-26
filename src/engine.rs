@@ -120,7 +120,9 @@ impl Engine {
     /// Loads a `.traineddata` file.
     /// The model's embedded `tessedit_load_sublangs` sub-languages are loaded from the same directory
     /// (as in Tesseract; a sub-language that cannot be loaded is skipped).
-    pub fn load(path: &str) -> Result<Engine> { Engine::load_with(path, None) }
+    pub fn load(path: &str) -> Result<Engine> {
+        Engine::load_with(path, None)
+    }
 
     /// Loads with user dictionaries (counterparts of `user_words_file` / `user_patterns_file`):
     /// `Engine::load_with(path, Some(&UserDicts::from_files(Some(words), None)?))`.
@@ -131,8 +133,16 @@ impl Engine {
             e => e,
         })?;
         let p = std::path::Path::new(path);
-        let code = p.file_name().and_then(|f| f.to_str()).and_then(|f| f.strip_suffix(".traineddata")).unwrap_or("").to_string();
-        let dir = p.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(std::path::Path::new("."));
+        let code = p
+            .file_name()
+            .and_then(|f| f.to_str())
+            .and_then(|f| f.strip_suffix(".traineddata"))
+            .unwrap_or("")
+            .to_string();
+        let dir = p
+            .parent()
+            .filter(|d| !d.as_os_str().is_empty())
+            .unwrap_or(std::path::Path::new("."));
         let _warnings = e.load_sublangs(dir, &code);
         Ok(e)
     }
@@ -161,7 +171,9 @@ impl Engine {
 
     /// Line recognition options from the model's parameters (`Params::line_options`: `tessedit_do_invert`,
     /// `invert_threshold`, `lstm_choice_*`, no crop if `tessedit_pageseg_mode` is 13).
-    pub fn options(&self) -> Options { self.params.line_options() }
+    pub fn options(&self) -> Options {
+        self.params.line_options()
+    }
 
     /// WITHOUT applying the embedded configuration (parameters at their defaults): for callers that set
     /// parameters themselves, such as `MultiEngine`.
@@ -181,17 +193,33 @@ impl Engine {
         model.net.release_weights();
         let recoder = Recoder::new(&model.encoder);
         let us = unicharset_ext(bytes, &model)?;
-        Ok(Engine { model, prep, recoder, us, params: crate::params::Params::default(), code: String::new(), sublangs: Vec::new() })
+        Ok(Engine {
+            model,
+            prep,
+            recoder,
+            us,
+            params: crate::params::Params::default(),
+            code: String::new(),
+            sublangs: Vec::new(),
+        })
     }
 
     /// Maximum number of units forwarded together. In f32 (best) models the recurrent weights are
     /// large (e.g. eng Lfx512: 5 MB) and GEMV is memory-bandwidth bound: 8 units on a single thread is
     /// ~1.5x faster. In int8 (fast) models the weights are in L1/L2 and large groups spoil the locality
     /// of the intermediate tensors: 2 (measurement: M2 Pro, corpus; 1: 335, 2: 350, 8: 330 lines/s).
-    pub fn max_batch(&self) -> usize { if self.model.int_mode { 2 } else { 8 } }
+    pub fn max_batch(&self) -> usize {
+        if self.model.int_mode { 2 } else { 8 }
+    }
 
     pub fn session(&self) -> Session<'_> {
-        Session { e: self, beam: None, beam_nodict: None, pool: Vec::new(), multi: None }
+        Session {
+            e: self,
+            beam: None,
+            beam_nodict: None,
+            pool: Vec::new(),
+            multi: None,
+        }
     }
 
     /// Processes multiple lines in `threads` threads (one Session per thread; lines are distributed with
@@ -199,7 +227,12 @@ impl Engine {
     /// run. An error or panic in one line affects only that line's result (`Err`); the other lines keep
     /// being processed.
     /// `imgs`: `&[Gray]` or `&[Pix]`.
-    pub fn recognize_lines<T>(&self, imgs: &[T], opt: &Options, threads: usize) -> Vec<Result<LineOutput>>
+    pub fn recognize_lines<T>(
+        &self,
+        imgs: &[T],
+        opt: &Options,
+        threads: usize,
+    ) -> Vec<Result<LineOutput>>
     where
         T: Sync,
         for<'a> &'a T: Into<ImageRef<'a>>,
@@ -222,14 +255,20 @@ impl Engine {
                                 break;
                             }
                             let i1 = (i0 + chunk).min(imgs.len());
-                            let refs: Vec<ImageRef<'_>> = imgs[i0..i1].iter().map(|x| x.into()).collect();
-                            match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| s.recognize_batch(&refs, opt))) {
+                            let refs: Vec<ImageRef<'_>> =
+                                imgs[i0..i1].iter().map(|x| x.into()).collect();
+                            match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                                s.recognize_batch(&refs, opt)
+                            })) {
                                 Ok(rs) => done.extend((i0..i1).zip(rs)),
                                 Err(_) => {
                                     // one line in the group panicked: redo the lines one by one (only that line is Err)
                                     s = self.session(); // buffers may be inconsistent after a panic
                                     for i in i0..i1 {
-                                        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| s.recognize_line(&imgs[i], opt)));
+                                        let r =
+                                            std::panic::catch_unwind(std::panic::AssertUnwindSafe(
+                                                || s.recognize_line(&imgs[i], opt),
+                                            ));
                                         let r = r.unwrap_or_else(|p| {
                                             s = self.session();
                                             Err(Error::Panic(panic_msg(&*p)))
@@ -243,13 +282,19 @@ impl Engine {
                     })
                 })
                 .collect();
-            hs.into_iter().map(|h| h.join().unwrap_or_default()).collect()
+            hs.into_iter()
+                .map(|h| h.join().unwrap_or_default())
+                .collect()
         });
         let mut out: Vec<Option<Result<LineOutput>>> = (0..imgs.len()).map(|_| None).collect();
         for (i, r) in parts.into_iter().flatten() {
             out[i] = Some(r);
         }
-        out.into_iter().map(|r| r.unwrap_or_else(|| Err(Error::Panic("worker thread produced no result".into())))).collect()
+        out.into_iter()
+            .map(|r| {
+                r.unwrap_or_else(|| Err(Error::Panic("worker thread produced no result".into())))
+            })
+            .collect()
     }
 }
 
@@ -257,14 +302,24 @@ impl Engine {
 /// (load balance), a group is at most `max` units ([`Engine::max_batch`]; `TESSEROXIDE_BATCH=k` forces it for measurement).
 pub fn batch_chunk(n: usize, threads: usize, max: usize) -> usize {
     static M: std::sync::OnceLock<Option<usize>> = std::sync::OnceLock::new();
-    let max = M.get_or_init(|| std::env::var("TESSEROXIDE_BATCH").ok().and_then(|v| v.parse().ok())).unwrap_or(max).max(1);
+    let max = M
+        .get_or_init(|| {
+            std::env::var("TESSEROXIDE_BATCH")
+                .ok()
+                .and_then(|v| v.parse().ok())
+        })
+        .unwrap_or(max)
+        .max(1);
     (n / (threads.max(1) * 4)).clamp(1, max)
 }
 
 /// The traineddata's LSTM unicharset (otherwise the embedded unicharset representations, without features).
 fn unicharset_ext(bytes: &[u8], model: &Model) -> Result<crate::unichar::UnicharsetExt> {
     let comps = crate::model::split_traineddata(bytes).map_err(Error::Model)?;
-    if let Some(u) = comps.get(crate::model::TESSDATA_LSTM_UNICHARSET).and_then(|c| c.as_deref()) {
+    if let Some(u) = comps
+        .get(crate::model::TESSDATA_LSTM_UNICHARSET)
+        .and_then(|c| c.as_deref())
+    {
         return crate::unichar::UnicharsetExt::parse(u).map_err(Error::Model);
     }
     let us = &model.unicharset;
@@ -338,25 +393,56 @@ type TextUnit<'a> = (u8, bool, Vec<(&'a Word, &'a crate::unichar::UnicharsetExt)
 /// [`crate::params::interword_spaces`] (the unit's first word takes the unit's blank count).
 fn tesseract_text(preserve: bool, units: &[TextUnit<'_>]) -> String {
     use crate::result;
-    let plain: Vec<Vec<Word>> = units.iter().map(|u| u.2.iter().map(|(w, _)| (*w).clone()).collect()).collect();
-    let spec: Vec<(u8, bool, &[Word])> = units.iter().zip(&plain).map(|(u, v)| (u.0, u.1, v.as_slice())).collect();
+    let plain: Vec<Vec<Word>> = units
+        .iter()
+        .map(|u| u.2.iter().map(|(w, _)| (*w).clone()).collect())
+        .collect();
+    let spec: Vec<(u8, bool, &[Word])> = units
+        .iter()
+        .zip(&plain)
+        .map(|(u, v)| (u.0, u.1, v.as_slice()))
+        .collect();
     let blanks = crate::params::interword_spaces(true, &spec);
     let mut words = Vec::with_capacity(blanks.len());
     for ((w, us), b) in units.iter().flat_map(|u| u.2.iter()).zip(blanks) {
         let symbols = w
             .unichar_ids
             .iter()
-            .map(|&id| result::SymbolResult { text: us.id_to_unichar_ext(id).to_string(), direction: Some(us.direction(id) as u8), ..Default::default() })
+            .map(|&id| result::SymbolResult {
+                text: us.id_to_unichar_ext(id).to_string(),
+                direction: Some(us.direction(id) as u8),
+                ..Default::default()
+            })
             .collect();
-        words.push(result::WordResult { text: w.text.clone(), symbols, blanks_before: b as i32, ..Default::default() });
+        words.push(result::WordResult {
+            text: w.text.clone(),
+            symbols,
+            blanks_before: b as i32,
+            ..Default::default()
+        });
     }
     if words.is_empty() {
         return String::new();
     }
-    let mut para = result::Paragraph { lines: vec![result::TextLine { words, ..Default::default() }], ..Default::default() };
+    let mut para = result::Paragraph {
+        lines: vec![result::TextLine {
+            words,
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
     para.ltr = para.is_ltr();
-    let page = result::Page { blocks: vec![result::Block { paragraphs: vec![para], ..Default::default() }], ..Default::default() };
-    let opts = crate::render::RenderOptions { preserve_interword_spaces: preserve, ..Default::default() };
+    let page = result::Page {
+        blocks: vec![result::Block {
+            paragraphs: vec![para],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let opts = crate::render::RenderOptions {
+        preserve_interword_spaces: preserve,
+        ..Default::default()
+    };
     let mut t = crate::render::utf8_text(&page, &opts);
     while t.ends_with('\n') {
         t.pop();
@@ -367,12 +453,21 @@ fn tesseract_text(preserve: bool, units: &[TextUnit<'_>]) -> String {
 /// Boxes of the Tesseract PSM 7 recognition units (x, y, w, h); with default layout parameters
 /// [`crate::page::recog::line_units`] (identical to the page path).
 pub fn tight_boxes<'a>(img: impl Into<ImageRef<'a>>) -> Vec<(usize, usize, usize, usize)> {
-    crate::page::recog::line_units(img.into(), 7, &crate::page::lparams::LayoutParams::default()).into_iter().map(|u| u.crop).collect()
+    crate::page::recog::line_units(
+        img.into(),
+        7,
+        &crate::page::lparams::LayoutParams::default(),
+    )
+    .into_iter()
+    .map(|u| u.crop)
+    .collect()
 }
 
 impl<'e> Session<'e> {
     /// The session's engine
-    pub fn engine(&self) -> &'e Engine { self.e }
+    pub fn engine(&self) -> &'e Engine {
+        self.e
+    }
 
     /// Recognizes a single line (Tesseract `--psm 7`; `--psm 13` when `tight_crop = false`). `img`: `&Gray` or
     /// `&Pix` (colour images are scaled in colour as in Tesseract).
@@ -387,24 +482,51 @@ impl<'e> Session<'e> {
     /// small to scale" and returns empty, where the scaled size is below the network's minimum width),
     /// `ImageTooLarge` (`Options` limits), `Unsupported` (model/input shape mismatch). In PSM 7, if
     /// there are multiple units, very small units are silently skipped as in Tesseract.
-    pub fn recognize_line<'a>(&mut self, img: impl Into<ImageRef<'a>>, opt: &Options) -> Result<LineOutput> {
-        self.recognize_batch(&[img.into()], opt).pop().expect("single result")
+    pub fn recognize_line<'a>(
+        &mut self,
+        img: impl Into<ImageRef<'a>>,
+        opt: &Options,
+    ) -> Result<LineOutput> {
+        self.recognize_batch(&[img.into()], opt)
+            .pop()
+            .expect("single result")
     }
 
     /// Recognizes multiple lines; each line's result is identical to calling [`Session::recognize_line`]
     /// individually. Without sub-languages the units are forwarded together
     /// ([`Session::recognize_batch_raw`]); in a sub-language engine the lines are processed sequentially
     /// (Tesseract's language-order state is reset at the start of each line).
-    pub fn recognize_batch(&mut self, imgs: &[ImageRef<'_>], opt: &Options) -> Vec<Result<LineOutput>> {
+    pub fn recognize_batch(
+        &mut self,
+        imgs: &[ImageRef<'_>],
+        opt: &Options,
+    ) -> Vec<Result<LineOutput>> {
         if !self.e.sublangs.is_empty() {
-            return imgs.iter().map(|&img| self.recognize_line_multi(img, opt)).collect();
+            return imgs
+                .iter()
+                .map(|&img| self.recognize_line_multi(img, opt))
+                .collect();
         }
         let preserve = self.e.params.bool("preserve_interword_spaces");
         let us = &self.e.us;
         let mut rs = self.recognize_batch_raw(imgs, opt);
         for o in rs.iter_mut().flatten() {
-            let units: Vec<TextUnit<'_>> =
-                o.parts.iter().map(|p| (p.blanks, p.bol, p.raw.words.iter().filter(|w| !w.text.trim().is_empty()).map(|w| (w, us)).collect())).collect();
+            let units: Vec<TextUnit<'_>> = o
+                .parts
+                .iter()
+                .map(|p| {
+                    (
+                        p.blanks,
+                        p.bol,
+                        p.raw
+                            .words
+                            .iter()
+                            .filter(|w| !w.text.trim().is_empty())
+                            .map(|w| (w, us))
+                            .collect(),
+                    )
+                })
+                .collect();
             o.text = tesseract_text(preserve, &units);
         }
         rs
@@ -416,8 +538,16 @@ impl<'e> Session<'e> {
         let e = self.e;
         let psm = if opt.tight_crop { 7 } else { 13 };
         let ms = self.multi.get_or_insert_with(|| {
-            let mut langs = vec![crate::multilang::LangRef { engine: e, params: &e.params, us: &e.us }];
-            langs.extend(e.sublangs.iter().map(|l| crate::multilang::LangRef { engine: &l.engine, params: &l.params, us: &l.us }));
+            let mut langs = vec![crate::multilang::LangRef {
+                engine: e,
+                params: &e.params,
+                us: &e.us,
+            }];
+            langs.extend(e.sublangs.iter().map(|l| crate::multilang::LangRef {
+                engine: &l.engine,
+                params: &l.params,
+                us: &l.us,
+            }));
             Box::new(crate::multilang::MultiSession::new(langs, None))
         });
         ms.set_main_override(psm, opt.clone());
@@ -427,13 +557,21 @@ impl<'e> Session<'e> {
         let mut parts = Vec::with_capacity(r.units.len());
         let mut words = Vec::new();
         for u in &r.units {
-            let ws: Vec<(&Word, &crate::unichar::UnicharsetExt)> =
-                u.words.iter().filter(|w| !w.failed && !w.word.text.trim().is_empty()).map(|w| (&w.word, ms.unicharset(w.lang))).collect();
+            let ws: Vec<(&Word, &crate::unichar::UnicharsetExt)> = u
+                .words
+                .iter()
+                .filter(|w| !w.failed && !w.word.text.trim().is_empty())
+                .map(|w| (&w.word, ms.unicharset(w.lang)))
+                .collect();
             words.extend(ws.iter().map(|(w, _)| (*w).clone()));
             units.push((u.blanks, u.bol, ws));
             // raw result of the unit: main language (or the first language tried if untried)
             if let Some(p) = u.parts.iter().flatten().next() {
-                parts.push(LinePart { blanks: u.blanks, bol: u.bol, ..p.clone() });
+                parts.push(LinePart {
+                    blanks: u.blanks,
+                    bol: u.bol,
+                    ..p.clone()
+                });
             }
         }
         let text = tesseract_text(e.params.bool("preserve_interword_spaces"), &units);
@@ -441,19 +579,52 @@ impl<'e> Session<'e> {
         let crop = if r.units.is_empty() {
             (0, 0, 0, 0)
         } else {
-            let (x0, y0) = (r.units.iter().map(|u| u.crop.0).min().unwrap_or(0), r.units.iter().map(|u| u.crop.1).min().unwrap_or(0));
-            let (x1, y1) = (r.units.iter().map(|u| u.crop.0 + u.crop.2).max().unwrap_or(w), r.units.iter().map(|u| u.crop.1 + u.crop.3).max().unwrap_or(h));
+            let (x0, y0) = (
+                r.units.iter().map(|u| u.crop.0).min().unwrap_or(0),
+                r.units.iter().map(|u| u.crop.1).min().unwrap_or(0),
+            );
+            let (x1, y1) = (
+                r.units
+                    .iter()
+                    .map(|u| u.crop.0 + u.crop.2)
+                    .max()
+                    .unwrap_or(w),
+                r.units
+                    .iter()
+                    .map(|u| u.crop.1 + u.crop.3)
+                    .max()
+                    .unwrap_or(h),
+            );
             (x0, y0, x1 - x0, y1 - y0)
         };
-        let (inverted, raw) = parts.first().map_or((false, LineResult::default()), |p| (p.inverted, p.raw.clone()));
-        let timings = Timings { crop_ms: t0.elapsed().as_secs_f64() * 1e3, ..Timings::default() };
-        Ok(LineOutput { text, words, inverted, crop, raw, parts, timings })
+        let (inverted, raw) = parts.first().map_or((false, LineResult::default()), |p| {
+            (p.inverted, p.raw.clone())
+        });
+        let timings = Timings {
+            crop_ms: t0.elapsed().as_secs_f64() * 1e3,
+            ..Timings::default()
+        };
+        Ok(LineOutput {
+            text,
+            words,
+            inverted,
+            crop,
+            raw,
+            parts,
+            timings,
+        })
     }
 
     /// Raw line recognition: base language only, `text` is the units' words left to right (LSTM output
     /// order; visual order in RTL lines, no bidi ordering). Otherwise identical to [`Session::recognize_line`].
-    pub fn recognize_line_raw<'a>(&mut self, img: impl Into<ImageRef<'a>>, opt: &Options) -> Result<LineOutput> {
-        self.recognize_batch_raw(&[img.into()], opt).pop().expect("single result")
+    pub fn recognize_line_raw<'a>(
+        &mut self,
+        img: impl Into<ImageRef<'a>>,
+        opt: &Options,
+    ) -> Result<LineOutput> {
+        self.recognize_batch_raw(&[img.into()], opt)
+            .pop()
+            .expect("single result")
     }
 
     /// Raw-recognizes multiple lines together (see [`Session::recognize_line_raw`]); each line's result
@@ -463,12 +634,20 @@ impl<'e> Session<'e> {
     /// once per step); units needing an inverted-colour retry are processed in a second batched pass.
     /// Memory grows linearly with the number of units: the caller should split long lists into parts
     /// (e.g. 4-16 lines).
-    pub fn recognize_batch_raw(&mut self, imgs: &[ImageRef<'_>], opt: &Options) -> Vec<Result<LineOutput>> {
+    pub fn recognize_batch_raw(
+        &mut self,
+        imgs: &[ImageRef<'_>],
+        opt: &Options,
+    ) -> Vec<Result<LineOutput>> {
         let n = imgs.len();
         let mut tms: Vec<Timings> = vec![Timings::default(); n];
         // 1) recognition units per line
         // Tesseract layout (SegmentPage + TextordPage, PSM 7) with the model's layout parameters
-        let lp = if opt.tight_crop { crate::page::lparams::LayoutParams::from_params(&self.e.params) } else { Default::default() };
+        let lp = if opt.tight_crop {
+            crate::page::lparams::LayoutParams::from_params(&self.e.params)
+        } else {
+            Default::default()
+        };
         let units: Vec<Result<Vec<LineUnit>>> = imgs
             .iter()
             .zip(tms.iter_mut())
@@ -489,10 +668,23 @@ impl<'e> Session<'e> {
                 let st = self.prepare_crop(imgs[i], crop, opt, &mut ctx);
                 tms[i].prep_ms += t1.elapsed().as_secs_f64() * 1e3;
                 jobs.push(match st {
-                    Ok((scaled, input)) => Job { line: i, crop, st: Ok(JobData { scaled, ctx, out: input, inverted: false }) },
+                    Ok((scaled, input)) => Job {
+                        line: i,
+                        crop,
+                        st: Ok(JobData {
+                            scaled,
+                            ctx,
+                            out: input,
+                            inverted: false,
+                        }),
+                    },
                     Err(e) => {
                         self.pool.push(ctx);
-                        Job { line: i, crop, st: Err(e) }
+                        Job {
+                            line: i,
+                            crop,
+                            st: Err(e),
+                        }
                     }
                 });
             }
@@ -509,7 +701,13 @@ impl<'e> Session<'e> {
             let r = j.st.and_then(|d| {
                 let raw = self.decode(&d.out, opt);
                 self.pool.push(d.ctx);
-                Ok(LinePart { crop: j.crop, inverted: d.inverted, raw: raw?, blanks: 0, bol: true })
+                Ok(LinePart {
+                    crop: j.crop,
+                    inverted: d.inverted,
+                    raw: raw?,
+                    blanks: 0,
+                    bol: true,
+                })
             });
             tms[j.line].decode_ms += t3.elapsed().as_secs_f64() * 1e3;
             parts[j.line].push(r);
@@ -524,34 +722,68 @@ impl<'e> Session<'e> {
     }
 
     /// A forward-pass context from the pool (or a new one); its buffers are reused across lines.
-    fn take_ctx(&mut self) -> Ctx { self.pool.pop().unwrap_or_else(|| Ctx::new(self.e.model.sample_iteration)) }
+    fn take_ctx(&mut self) -> Ctx {
+        self.pool
+            .pop()
+            .unwrap_or_else(|| Ctx::new(self.e.model.sample_iteration))
+    }
 
     /// The unit's network input: the RNG reset happens BEFORE input preparation (fixed-width padding
     /// noise advances the RNG). Returns: the image after PreScale (for the inverted-colour retry) + input.
-    fn prepare_crop(&self, img: ImageRef<'_>, crop: Rect, opt: &Options, ctx: &mut Ctx) -> Result<(netinput::Pix, Tensor)> {
+    fn prepare_crop(
+        &self,
+        img: ImageRef<'_>,
+        crop: Rect,
+        opt: &Options,
+        ctx: &mut Ctx,
+    ) -> Result<(netinput::Pix, Tensor)> {
         let m = &self.e.model;
         let (w, h) = (img.width(), img.height());
         let (cw, ch) = (crop.2, crop.3);
         // Time/memory guard: the expected network width BEFORE scaling
-        let th = if m.input_height() == 0 { ch.min(MAX_INPUT_HEIGHT) } else { m.input_height() };
+        let th = if m.input_height() == 0 {
+            ch.min(MAX_INPUT_HEIGHT)
+        } else {
+            m.input_height()
+        };
         let exp_w = ((th as f32 / ch as f32 * cw as f32) as f64 + 0.5) as usize;
         if opt.max_scaled_width > 0 && exp_w > opt.max_scaled_width {
-            return Err(Error::ImageTooLarge { w, h, reason: format!("scaled width {exp_w} > max_scaled_width {}", opt.max_scaled_width) });
+            return Err(Error::ImageTooLarge {
+                w,
+                h,
+                reason: format!(
+                    "scaled width {exp_w} > max_scaled_width {}",
+                    opt.max_scaled_width
+                ),
+            });
         }
         // Fixed-input-width model (Input layer width != 0): the network pads and scales every line to
         // this width; the cost grows with this width independently of the image.
         let (_, fixed_w, _) = m.input_shape();
         if opt.max_scaled_width > 0 && fixed_w > opt.max_scaled_width {
-            return Err(Error::ImageTooLarge { w, h, reason: format!("fixed model input width {fixed_w} > max_scaled_width {}", opt.max_scaled_width) });
+            return Err(Error::ImageTooLarge {
+                w,
+                h,
+                reason: format!(
+                    "fixed model input width {fixed_w} > max_scaled_width {}",
+                    opt.max_scaled_width
+                ),
+            });
         }
         let pix = img.crop_pix(crop.0, crop.1, cw, ch);
         ctx.reset(m.sample_iteration);
         let (scaled, _) = netinput::pre_scale(&pix, m.input_height());
         let min_width = m.x_scale_factor();
         if scaled.w() < min_width || scaled.h() < min_width {
-            return Err(Error::ImageTooSmall { w: cw, h: ch, scaled_w: scaled.w(), min_width });
+            return Err(Error::ImageTooSmall {
+                w: cw,
+                h: ch,
+                scaled_w: scaled.w(),
+                min_width,
+            });
         }
-        let input = netinput::prepare_pix_input(&scaled, m.input_shape(), m.int_mode, &mut ctx.rng).map_err(Error::Unsupported)?;
+        let input = netinput::prepare_pix_input(&scaled, m.input_shape(), m.int_mode, &mut ctx.rng)
+            .map_err(Error::Unsupported)?;
         Ok((scaled, input))
     }
 
@@ -563,13 +795,25 @@ impl<'e> Session<'e> {
         let mut xs = Vec::with_capacity(idx.len());
         let mut ctxs = Vec::with_capacity(idx.len());
         for &i in idx {
-            let Ok(d) = &mut jobs[i].st else { unreachable!("only ready jobs") };
-            xs.push(std::mem::replace(&mut d.out, Tensor { h: 0, w: 0, c: 0, d: Data::F(Vec::new()) }));
+            let Ok(d) = &mut jobs[i].st else {
+                unreachable!("only ready jobs")
+            };
+            xs.push(std::mem::replace(
+                &mut d.out,
+                Tensor {
+                    h: 0,
+                    w: 0,
+                    c: 0,
+                    d: Data::F(Vec::new()),
+                },
+            ));
             ctxs.push(std::mem::replace(&mut d.ctx, Ctx::new(0)));
         }
         let ys = forward::forward_batch(&self.e.prep, xs, &mut ctxs);
         for ((&i, y), c) in idx.iter().zip(ys).zip(ctxs) {
-            let Ok(d) = &mut jobs[i].st else { unreachable!() };
+            let Ok(d) = &mut jobs[i].st else {
+                unreachable!()
+            };
             d.out = y;
             d.ctx = c;
         }
@@ -599,9 +843,23 @@ impl<'e> Session<'e> {
             if pos_mean < opt.invert_threshold {
                 let mut ctx = self.take_ctx();
                 ctx.reset(m.sample_iteration);
-                match netinput::prepare_pix_input(&d.scaled.invert(), m.input_shape(), m.int_mode, &mut ctx.rng) {
+                match netinput::prepare_pix_input(
+                    &d.scaled.invert(),
+                    m.input_shape(),
+                    m.int_mode,
+                    &mut ctx.rng,
+                ) {
                     Ok(input) => {
-                        inv.push(Job { line: jobs[i].line, crop: jobs[i].crop, st: Ok(JobData { scaled: netinput::Pix::Gray(crate::Gray::new(0, 0)), ctx, out: input, inverted: true }) });
+                        inv.push(Job {
+                            line: jobs[i].line,
+                            crop: jobs[i].crop,
+                            st: Ok(JobData {
+                                scaled: netinput::Pix::Gray(crate::Gray::new(0, 0)),
+                                ctx,
+                                out: input,
+                                inverted: true,
+                            }),
+                        });
                         inv_of.push((i, pos_mean));
                     }
                     Err(err) => {
@@ -619,7 +877,9 @@ impl<'e> Session<'e> {
             self.pool.push(d.ctx);
             match better {
                 Ok(true) => {
-                    let Ok(cur) = &mut jobs[i].st else { unreachable!() };
+                    let Ok(cur) = &mut jobs[i].st else {
+                        unreachable!()
+                    };
                     cur.out = d.out;
                     cur.inverted = true;
                 }
@@ -638,8 +898,13 @@ impl<'e> Session<'e> {
     /// Beam result from the unit's network output.
     fn decode(&mut self, out: &Tensor, opt: &Options) -> Result<LineResult> {
         let probs = float_output(out)?;
-        let slot = if opt.use_dict { &mut self.beam } else { &mut self.beam_nodict };
-        let bs = slot.get_or_insert_with(|| BeamSearch::new(&self.e.model, &self.e.recoder, opt.use_dict));
+        let slot = if opt.use_dict {
+            &mut self.beam
+        } else {
+            &mut self.beam_nodict
+        };
+        let bs = slot
+            .get_or_insert_with(|| BeamSearch::new(&self.e.model, &self.e.recoder, opt.use_dict));
         bs.set_choice_mode(opt.lstm_choice_mode, opt.lstm_choice_iterations);
         bs.decode(probs, out.c);
         Ok(bs.result())
@@ -647,11 +912,25 @@ impl<'e> Session<'e> {
 
     /// Line result from the unit results. Unit errors: with multiple units `ImageTooSmall` is silently
     /// skipped; the first other error is the line's error (units left to right).
-    fn assemble_line(&self, img: ImageRef<'_>, units: Vec<LineUnit>, results: Vec<Result<LinePart>>, tm: Timings) -> Result<LineOutput> {
+    fn assemble_line(
+        &self,
+        img: ImageRef<'_>,
+        units: Vec<LineUnit>,
+        results: Vec<Result<LinePart>>,
+        tm: Timings,
+    ) -> Result<LineOutput> {
         let (w, h) = (img.width(), img.height());
         if units.is_empty() {
             // Tesseract considered the line noise and deleted it (`clean_noise_from_row`): empty text
-            return Ok(LineOutput { text: String::new(), words: vec![], inverted: false, crop: (0, 0, 0, 0), raw: LineResult::default(), parts: vec![], timings: tm });
+            return Ok(LineOutput {
+                text: String::new(),
+                words: vec![],
+                inverted: false,
+                crop: (0, 0, 0, 0),
+                raw: LineResult::default(),
+                parts: vec![],
+                timings: tm,
+            });
         }
         let mut parts = Vec::with_capacity(units.len());
         let mut spaces = Vec::with_capacity(units.len());
@@ -674,14 +953,43 @@ impl<'e> Session<'e> {
         }
         // Tesseract text output: only whitespace-only words are dropped; if `preserve_interword_spaces`
         // (the model's configuration) is on, the pre-word blank counts are preserved (the unit's WERD::space()/W_BOL).
-        let per_unit: Vec<Vec<Word>> = parts.iter().map(|p| p.raw.words.iter().filter(|w| !w.text.trim().is_empty()).cloned().collect()).collect();
+        let per_unit: Vec<Vec<Word>> = parts
+            .iter()
+            .map(|p| {
+                p.raw
+                    .words
+                    .iter()
+                    .filter(|w| !w.text.trim().is_empty())
+                    .cloned()
+                    .collect()
+            })
+            .collect();
         let words: Vec<Word> = per_unit.iter().flatten().cloned().collect();
-        let units_ws: Vec<(u8, bool, &[Word])> = per_unit.iter().enumerate().map(|(i, v)| (spaces[i].0, spaces[i].1, v.as_slice())).collect();
-        let text = crate::params::line_text(self.e.params.bool("preserve_interword_spaces"), &units_ws);
-        let (x0, y0) = (units.iter().map(|u| u.crop.0).min().unwrap_or(0), units.iter().map(|u| u.crop.1).min().unwrap_or(0));
-        let (x1, y1) = (units.iter().map(|u| u.crop.0 + u.crop.2).max().unwrap_or(w), units.iter().map(|u| u.crop.1 + u.crop.3).max().unwrap_or(h));
+        let units_ws: Vec<(u8, bool, &[Word])> = per_unit
+            .iter()
+            .enumerate()
+            .map(|(i, v)| (spaces[i].0, spaces[i].1, v.as_slice()))
+            .collect();
+        let text =
+            crate::params::line_text(self.e.params.bool("preserve_interword_spaces"), &units_ws);
+        let (x0, y0) = (
+            units.iter().map(|u| u.crop.0).min().unwrap_or(0),
+            units.iter().map(|u| u.crop.1).min().unwrap_or(0),
+        );
+        let (x1, y1) = (
+            units.iter().map(|u| u.crop.0 + u.crop.2).max().unwrap_or(w),
+            units.iter().map(|u| u.crop.1 + u.crop.3).max().unwrap_or(h),
+        );
         let crop = (x0, y0, x1 - x0, y1 - y0);
-        Ok(LineOutput { text, words, inverted: parts[0].inverted, crop, raw: parts[0].raw.clone(), parts, timings: tm })
+        Ok(LineOutput {
+            text,
+            words,
+            inverted: parts[0].inverted,
+            crop,
+            raw: parts[0].raw.clone(),
+            parts,
+            timings: tm,
+        })
     }
 }
 
@@ -691,20 +999,40 @@ use crate::page::recog::LineUnit;
 
 /// The line's recognition units (PSM 7 crop or the whole image) and the input limits. Empty list:
 /// Tesseract considered the line noise and deleted it.
-fn line_units(img: ImageRef<'_>, opt: &Options, lp: &crate::page::lparams::LayoutParams) -> Result<Vec<LineUnit>> {
+fn line_units(
+    img: ImageRef<'_>,
+    opt: &Options,
+    lp: &crate::page::lparams::LayoutParams,
+) -> Result<Vec<LineUnit>> {
     let (w, h) = (img.width(), img.height());
     if w == 0 || h == 0 {
         return Err(Error::EmptyImage { w, h });
     }
     if opt.max_input_pixels > 0 && w.saturating_mul(h) > opt.max_input_pixels {
-        return Err(Error::ImageTooLarge { w, h, reason: format!("{} pixels > max_input_pixels {}", w * h, opt.max_input_pixels) });
+        return Err(Error::ImageTooLarge {
+            w,
+            h,
+            reason: format!(
+                "{} pixels > max_input_pixels {}",
+                w * h,
+                opt.max_input_pixels
+            ),
+        });
     }
     if !opt.tight_crop {
-        return Ok(vec![LineUnit { crop: (0, 0, w, h), blanks: 0, bol: true }]);
+        return Ok(vec![LineUnit {
+            crop: (0, 0, w, h),
+            blanks: 0,
+            bol: true,
+        }]);
     }
     if w > i16::MAX as usize || h > i16::MAX as usize {
         // ThresholdToPix / find_components: "Image too large"
-        return Err(Error::ImageTooLarge { w, h, reason: "size > 32767 for PSM 7 crop".into() });
+        return Err(Error::ImageTooLarge {
+            w,
+            h,
+            reason: "size > 32767 for PSM 7 crop".into(),
+        });
     }
     Ok(crate::page::recog::line_units(img, 7, lp))
 }
@@ -732,9 +1060,23 @@ mod tests {
 
     /// The system's eng.traineddata (test skipped if absent).
     fn engine() -> Option<Engine> {
-        let mut c: Vec<std::path::PathBuf> = std::env::var_os("TESSDATA_PREFIX").map(std::path::PathBuf::from).into_iter().collect();
-        c.extend(["/opt/homebrew/share/tessdata", "/usr/local/share/tessdata", "/usr/share/tesseract-ocr/5/tessdata", "/usr/share/tessdata"].map(std::path::PathBuf::from));
-        let p = c.into_iter().map(|d| d.join("eng.traineddata")).find(|p| p.is_file())?;
+        let mut c: Vec<std::path::PathBuf> = std::env::var_os("TESSDATA_PREFIX")
+            .map(std::path::PathBuf::from)
+            .into_iter()
+            .collect();
+        c.extend(
+            [
+                "/opt/homebrew/share/tessdata",
+                "/usr/local/share/tessdata",
+                "/usr/share/tesseract-ocr/5/tessdata",
+                "/usr/share/tessdata",
+            ]
+            .map(std::path::PathBuf::from),
+        );
+        let p = c
+            .into_iter()
+            .map(|d| d.join("eng.traineddata"))
+            .find(|p| p.is_file())?;
         Some(Engine::load(p.to_str()?).expect("could not load eng"))
     }
 
@@ -769,7 +1111,9 @@ mod tests {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data");
         for (f, want) in cases {
             let p = dir.join(f);
-            let Ok(pix) = crate::netinput::Pix::open(p.to_str().unwrap()) else { continue };
+            let Ok(pix) = crate::netinput::Pix::open(p.to_str().unwrap()) else {
+                continue;
+            };
             let g = pix.to_gray();
             assert_eq!(tight_boxes(&g), want.to_vec(), "{f}");
         }
@@ -794,9 +1138,18 @@ mod tests {
 
     #[test]
     fn load_errors() {
-        assert!(matches!(Engine::load("/nonexistent/dir/missing.traineddata"), Err(Error::Io { .. })));
-        assert!(matches!(Engine::from_bytes(b"corrupt data", None), Err(Error::Model(_))));
-        assert!(matches!(Engine::from_bytes(&[], None), Err(Error::Model(_))));
+        assert!(matches!(
+            Engine::load("/nonexistent/dir/missing.traineddata"),
+            Err(Error::Io { .. })
+        ));
+        assert!(matches!(
+            Engine::from_bytes(b"corrupt data", None),
+            Err(Error::Model(_))
+        ));
+        assert!(matches!(
+            Engine::from_bytes(&[], None),
+            Err(Error::Model(_))
+        ));
     }
 
     #[test]
@@ -805,22 +1158,55 @@ mod tests {
         let mut s = e.session();
         let opt = Options::default();
         // 0 size
-        assert!(matches!(s.recognize_line(&Gray::new(0, 5), &opt), Err(Error::EmptyImage { .. })));
-        assert!(matches!(s.recognize_line(&Gray::new(5, 0), &opt), Err(Error::EmptyImage { .. })));
+        assert!(matches!(
+            s.recognize_line(&Gray::new(0, 5), &opt),
+            Err(Error::EmptyImage { .. })
+        ));
+        assert!(matches!(
+            s.recognize_line(&Gray::new(5, 0), &opt),
+            Err(Error::EmptyImage { .. })
+        ));
         // 5000x3: would be scaled 12x into 60000 columns -> fast error
         let t = std::time::Instant::now();
-        let long = Gray { w: 5000, h: 3, data: vec![0; 15000] };
-        let tight = Options { tight_crop: false, ..Options::default() };
-        assert!(matches!(s.recognize_line(&long, &tight), Err(Error::ImageTooLarge { .. })));
+        let long = Gray {
+            w: 5000,
+            h: 3,
+            data: vec![0; 15000],
+        };
+        let tight = Options {
+            tight_crop: false,
+            ..Options::default()
+        };
+        assert!(matches!(
+            s.recognize_line(&long, &tight),
+            Err(Error::ImageTooLarge { .. })
+        ));
         assert!(t.elapsed().as_secs_f64() < 1.0);
         // pixel limit
-        let small_px = Options { max_input_pixels: 100, ..Options::default() };
-        assert!(matches!(s.recognize_line(&Gray::new(20, 20), &small_px), Err(Error::ImageTooLarge { .. })));
+        let small_px = Options {
+            max_input_pixels: 100,
+            ..Options::default()
+        };
+        assert!(matches!(
+            s.recognize_line(&Gray::new(20, 20), &small_px),
+            Err(Error::ImageTooLarge { .. })
+        ));
         // too small: the scaled width is below the network's minimum width
-        let tiny = Gray { w: 1, h: 200, data: vec![128; 200] };
-        assert!(matches!(s.recognize_line(&tiny, &tight), Err(Error::ImageTooSmall { .. })));
+        let tiny = Gray {
+            w: 1,
+            h: 200,
+            data: vec![128; 200],
+        };
+        assert!(matches!(
+            s.recognize_line(&tiny, &tight),
+            Err(Error::ImageTooSmall { .. })
+        ));
         // blank (white) line: not an error
-        let blank = Gray { w: 100, h: 30, data: vec![255; 3000] };
+        let blank = Gray {
+            w: 100,
+            h: 30,
+            data: vec![255; 3000],
+        };
         assert!(s.recognize_line(&blank, &opt).is_ok());
     }
 
@@ -840,9 +1226,15 @@ mod tests {
         let mut imgs: Vec<crate::netinput::Pix> = vec![];
         if let Some(r) = std::env::var_os("TESSEROXIDE_REF") {
             let d = std::path::Path::new(&r).join("data");
-            let mut ps: Vec<_> = std::fs::read_dir(&d).map(|it| it.flatten().map(|e| e.path()).collect()).unwrap_or_default();
+            let mut ps: Vec<_> = std::fs::read_dir(&d)
+                .map(|it| it.flatten().map(|e| e.path()).collect())
+                .unwrap_or_default();
             ps.sort();
-            for p in ps.iter().filter(|p| p.extension().is_some_and(|x| x == "png")).take(24) {
+            for p in ps
+                .iter()
+                .filter(|p| p.extension().is_some_and(|x| x == "png"))
+                .take(24)
+            {
                 if let Ok(i) = crate::netinput::Pix::open(p.to_str().unwrap()) {
                     imgs.push(i);
                 }
@@ -850,7 +1242,11 @@ mod tests {
         }
         // synthetic: blank, very small, inverted colours (dark background), different widths
         let bar = |w: usize, h: usize, bg: u8, fg: u8| {
-            let mut g = Gray { w, h, data: vec![bg; w * h] };
+            let mut g = Gray {
+                w,
+                h,
+                data: vec![bg; w * h],
+            };
             for y in h / 3..2 * h / 3 {
                 for x in (w / 10..w - w / 10).filter(|x| (x / 4) % 3 != 0) {
                     g.data[y * w + x] = fg;
@@ -858,16 +1254,58 @@ mod tests {
             }
             crate::netinput::Pix::Gray(g)
         };
-        imgs.extend([bar(200, 30, 255, 0), bar(60, 24, 20, 230), bar(900, 40, 250, 10), bar(1, 200, 128, 128), bar(30, 30, 255, 255)]);
+        imgs.extend([
+            bar(200, 30, 255, 0),
+            bar(60, 24, 20, 230),
+            bar(900, 40, 250, 10),
+            bar(1, 200, 128, 128),
+            bar(30, 30, 255, 255),
+        ]);
         for e in &engines {
-            for opt in [Options::default(), Options { tight_crop: false, ..Options::default() }, Options { invert_threshold: 0.0, use_dict: false, ..Options::default() }] {
+            for opt in [
+                Options::default(),
+                Options {
+                    tight_crop: false,
+                    ..Options::default()
+                },
+                Options {
+                    invert_threshold: 0.0,
+                    use_dict: false,
+                    ..Options::default()
+                },
+            ] {
                 let mut s = e.session();
-                let one: Vec<String> = imgs.iter().map(|i| format!("{:?}", s.recognize_line(i, &opt).map(|o| (o.text, o.parts.iter().map(|p| (p.crop, p.inverted, format!("{:?}", p.raw))).collect::<Vec<_>>())))).collect();
+                let one: Vec<String> = imgs
+                    .iter()
+                    .map(|i| {
+                        format!(
+                            "{:?}",
+                            s.recognize_line(i, &opt).map(|o| (
+                                o.text,
+                                o.parts
+                                    .iter()
+                                    .map(|p| (p.crop, p.inverted, format!("{:?}", p.raw)))
+                                    .collect::<Vec<_>>()
+                            ))
+                        )
+                    })
+                    .collect();
                 let refs: Vec<ImageRef<'_>> = imgs.iter().map(|i| i.into()).collect();
                 for chunk in [1usize, 3, 8, refs.len()] {
                     let mut got = vec![];
                     for c in refs.chunks(chunk) {
-                        got.extend(s.recognize_batch(c, &opt).into_iter().map(|r| format!("{:?}", r.map(|o| (o.text, o.parts.iter().map(|p| (p.crop, p.inverted, format!("{:?}", p.raw))).collect::<Vec<_>>())))));
+                        got.extend(s.recognize_batch(c, &opt).into_iter().map(|r| {
+                            format!(
+                                "{:?}",
+                                r.map(|o| (
+                                    o.text,
+                                    o.parts
+                                        .iter()
+                                        .map(|p| (p.crop, p.inverted, format!("{:?}", p.raw)))
+                                        .collect::<Vec<_>>()
+                                ))
+                            )
+                        }));
                     }
                     for (i, (a, b)) in one.iter().zip(&got).enumerate() {
                         assert_eq!(a, b, "line {i}, group {chunk}");
@@ -880,7 +1318,15 @@ mod tests {
     #[test]
     fn batch_api_line_error_does_not_affect_others() {
         let Some(e) = engine() else { return };
-        let imgs = vec![Gray::new(0, 0), Gray { w: 100, h: 30, data: vec![255; 3000] }, Gray::new(3, 0)];
+        let imgs = vec![
+            Gray::new(0, 0),
+            Gray {
+                w: 100,
+                h: 30,
+                data: vec![255; 3000],
+            },
+            Gray::new(3, 0),
+        ];
         let r = e.recognize_lines(&imgs, &Options::default(), 2);
         assert_eq!(r.len(), 3);
         assert!(r[0].is_err() && r[1].is_ok() && r[2].is_err());

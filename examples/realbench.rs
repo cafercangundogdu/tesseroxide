@@ -20,7 +20,9 @@ fn lev(a: &str, b: &str) -> usize {
     for (i, ca) in a.iter().enumerate() {
         let mut cur = vec![i + 1; b.len() + 1];
         for (j, cb) in b.iter().enumerate() {
-            cur[j + 1] = (prev[j + 1] + 1).min(cur[j] + 1).min(prev[j] + usize::from(ca != cb));
+            cur[j + 1] = (prev[j + 1] + 1)
+                .min(cur[j] + 1)
+                .min(prev[j] + usize::from(ca != cb));
         }
         prev = cur;
     }
@@ -34,12 +36,17 @@ struct Row {
 }
 
 fn read_manifest(dir: &str) -> Vec<Row> {
-    let s = std::fs::read_to_string(format!("{dir}/manifest.tsv")).expect("could not read manifest.tsv");
+    let s = std::fs::read_to_string(format!("{dir}/manifest.tsv"))
+        .expect("could not read manifest.tsv");
     s.lines()
         .filter(|l| !l.is_empty())
         .map(|l| {
             let c: Vec<&str> = l.split('\t').collect();
-            Row { file: c[0].to_string(), lang: c.get(1).unwrap_or(&"eng").to_string(), gt: c.get(2).unwrap_or(&"").to_string() }
+            Row {
+                file: c[0].to_string(),
+                lang: c.get(1).unwrap_or(&"eng").to_string(),
+                gt: c.get(2).unwrap_or(&"").to_string(),
+            }
         })
         .collect()
 }
@@ -61,12 +68,16 @@ fn main() {
     let mut engines: HashMap<String, Engine> = HashMap::new();
     for r in &rows {
         if !engines.contains_key(&r.lang) {
-            let e = Engine::load(&format!("{td}/{}.traineddata", r.lang)).unwrap_or_else(|e| panic!("model {}: {e}", r.lang));
+            let e = Engine::load(&format!("{td}/{}.traineddata", r.lang))
+                .unwrap_or_else(|e| panic!("model {}: {e}", r.lang));
             engines.insert(r.lang.clone(), e);
         }
     }
     // one session per language (buffers are reused as in real use)
-    let mut sessions: HashMap<&str, tesseroxide::Session<'_>> = engines.iter().map(|(l, e)| (l.as_str(), e.session())).collect();
+    let mut sessions: HashMap<&str, tesseroxide::Session<'_>> = engines
+        .iter()
+        .map(|(l, e)| (l.as_str(), e.session()))
+        .collect();
     let opt = Options::default();
     let mut out = std::fs::File::create(format!("{dir}/tesseroxide.tsv")).unwrap();
     let mut texts: HashMap<String, String> = HashMap::new();
@@ -100,15 +111,28 @@ fn main() {
                 (String::new(), format!("err:{err}"))
             }
         };
-        writeln!(out, "{}\t{}\t{ms:.3}\t{st}", r.file, text.replace(['\t', '\n'], " ")).unwrap();
+        writeln!(
+            out,
+            "{}\t{}\t{ms:.3}\t{st}",
+            r.file,
+            text.replace(['\t', '\n'], " ")
+        )
+        .unwrap();
         texts.insert(r.file.clone(), text);
     }
     let n = rows.len().max(1);
-    println!("lines: {} (tesseroxide errors {n_err}), tesseroxide avg {:.2} ms/line (single thread)", rows.len(), total_ms / n as f64);
+    println!(
+        "lines: {} (tesseroxide errors {n_err}), tesseroxide avg {:.2} ms/line (single thread)",
+        rows.len(),
+        total_ms / n as f64
+    );
     let _ = n_ok;
     let Some(tf) = a.get(4) else { return };
     let mut tess: HashMap<String, String> = HashMap::new();
-    for l in std::fs::read_to_string(tf).expect("could not read tesseract.tsv").lines() {
+    for l in std::fs::read_to_string(tf)
+        .expect("could not read tesseract.tsv")
+        .lines()
+    {
         let mut it = l.splitn(2, '\t');
         let p = it.next().unwrap_or("");
         let t = it.next().unwrap_or("").trim_end().to_string();
@@ -120,7 +144,9 @@ fn main() {
     let (mut d_rs, mut d_ts, mut gl) = (0usize, 0usize, 0usize);
     let (mut same_ns, mut ws_only) = (0usize, 0usize);
     for r in &rows {
-        let (Some(rt), Some(tt)) = (texts.get(&r.file), tess.get(&r.file)) else { continue };
+        let (Some(rt), Some(tt)) = (texts.get(&r.file), tess.get(&r.file)) else {
+            continue;
+        };
         cmp += 1;
         if rt == tt {
             same += 1;

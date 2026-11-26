@@ -175,7 +175,10 @@ impl Sim<'_> {
             self.warn += 1; // JWRN_HUFF_BAD_CODE
             return 0;
         }
-        h.t.huffval.get((code + h.t.valoffset[l as usize]) as usize & 0xff).copied().unwrap_or(0) as u32
+        h.t.huffval
+            .get((code + h.t.valoffset[l as usize]) as usize & 0xff)
+            .copied()
+            .unwrap_or(0) as u32
     }
 
     /// `HUFF_DECODE` (slow path)
@@ -267,7 +270,14 @@ impl Sim<'_> {
                     s = (s << 1) | get(*gb, bl, 1) as i32;
                     nb += 1;
                 }
-                s = if nb > 16 { 0 } else { h.t.huffval.get((s + h.t.valoffset[nb as usize]) as usize & 0xff).copied().unwrap_or(0) as i32 };
+                s = if nb > 16 {
+                    0
+                } else {
+                    h.t.huffval
+                        .get((s + h.t.valoffset[nb as usize]) as usize & 0xff)
+                        .copied()
+                        .unwrap_or(0) as i32
+                };
             }
             s as u32
         };
@@ -412,22 +422,36 @@ pub(crate) fn leptonica_abort(d: &[u8]) -> Option<(usize, u32)> {
         comps.push((ci, Tbl::new(dc), Tbl::new(ac)));
     }
     // blocks per MCU and MCU count per iMCU row
-    let (blocks, mcus_x, mcus_y, mcu_rows_per_imcu): (Vec<(&Tbl, &Tbl)>, usize, usize, usize) = if ns == 1 {
-        let c = &f.comps[comps[0].0];
-        (vec![(&comps[0].1, &comps[0].2)], c.wib, c.hib, c.v)
-    } else {
-        let mut b = Vec::new();
-        for (ci, dc, ac) in &comps {
-            for _ in 0..f.comps[*ci].h * f.comps[*ci].v {
-                b.push((dc, ac));
+    let (blocks, mcus_x, mcus_y, mcu_rows_per_imcu): (Vec<(&Tbl, &Tbl)>, usize, usize, usize) =
+        if ns == 1 {
+            let c = &f.comps[comps[0].0];
+            (vec![(&comps[0].1, &comps[0].2)], c.wib, c.hib, c.v)
+        } else {
+            let mut b = Vec::new();
+            for (ci, dc, ac) in &comps {
+                for _ in 0..f.comps[*ci].h * f.comps[*ci].v {
+                    b.push((dc, ac));
+                }
             }
-        }
-        (b, f.mcux, f.mcuy, 1)
-    };
+            (b, f.mcux, f.mcuy, 1)
+        };
     if mcus_x == 0 {
         return None;
     }
-    let mut sim = Sim { src: Src { d, pos: start, fake: None }, get_buffer: 0, bits_left: 0, unread_marker: 0, insufficient: false, warn: 0, discarded: 0, next_rst: 0 };
+    let mut sim = Sim {
+        src: Src {
+            d,
+            pos: start,
+            fake: None,
+        },
+        get_buffer: 0,
+        bits_left: 0,
+        unread_marker: 0,
+        insufficient: false,
+        warn: 0,
+        discarded: 0,
+        next_rst: 0,
+    };
     let restart = st.restart;
     let mut to_go = restart;
     let mut first_row: Option<usize> = None;
@@ -444,7 +468,10 @@ pub(crate) fn leptonica_abort(d: &[u8]) -> Option<(usize, u32)> {
             }
             usefast = false;
         }
-        if sim.src.bytes_in_buffer() < FAST_BUF * blocks.len() || sim.unread_marker != 0 || sim.src.fake.is_some() {
+        if sim.src.bytes_in_buffer() < FAST_BUF * blocks.len()
+            || sim.unread_marker != 0
+            || sim.src.fake.is_some()
+        {
             usefast = false;
         }
         if !sim.insufficient && !(usefast && sim.mcu_fast(&blocks)) {
@@ -463,7 +490,11 @@ pub(crate) fn leptonica_abort(d: &[u8]) -> Option<(usize, u32)> {
         let (hx, vx) = (f.hmax / c.h, f.vmax / c.v);
         (hx == 2 && vx == 2 && c.dw > 2) || (hx == 1 && vx == 2)
     });
-    let line = if context && r > 0 { r * 8 * f.vmax - f.vmax } else { r * 8 * f.vmax };
+    let line = if context && r > 0 {
+        r * 8 * f.vmax - f.vmax
+    } else {
+        r * 8 * f.vmax
+    };
     Some((line, sim.warn))
 }
 

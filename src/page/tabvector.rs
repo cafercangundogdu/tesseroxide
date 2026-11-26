@@ -17,7 +17,7 @@
 use super::bbgrid::{BBGrid, GridSearch};
 use super::blobbox::{BlobNBox, FlowType, RegionType};
 use super::elist::{CLinks, EIt, Links, ListId, NIL};
-use super::geom::{int_cast_rounded, DetLineFit, FCoord, ICoord, Stats, TBox};
+use super::geom::{DetLineFit, FCoord, ICoord, Stats, TBox, int_cast_rounded};
 
 // tabvector.cpp constants
 const K_GUTTER_MULTIPLE: i32 = 4;
@@ -36,9 +36,13 @@ pub const TEXTORD_TABVECTOR_VERTICAL_BOX_RATIO: f64 = 0.5;
 
 /// ICOORD component (int16) wrapping
 #[inline]
-pub fn w16(v: i32) -> i32 { v as i16 as i32 }
+pub fn w16(v: i32) -> i32 {
+    v as i16 as i32
+}
 #[inline]
-fn ic(x: i32, y: i32) -> ICoord { ICoord::new(w16(x), w16(y)) }
+fn ic(x: i32, y: i32) -> ICoord {
+    ICoord::new(w16(x), w16(y))
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum TabAlignment {
@@ -51,15 +55,37 @@ pub enum TabAlignment {
     Separator,
 }
 
-pub const K_ALIGNMENT_NAMES: [&str; 6] = ["Left Aligned", "Left Ragged", "Center", "Right Aligned", "Right Ragged", "Separator"];
+pub const K_ALIGNMENT_NAMES: [&str; 6] = [
+    "Left Aligned",
+    "Left Ragged",
+    "Center",
+    "Right Aligned",
+    "Right Ragged",
+    "Separator",
+];
 
 /// Functions of TabFind called inside `Evaluate`. `tvs`: the current state of the vectors (for LeftEdgeForBox etc.).
 pub trait TabFinder {
     /// `GutterWidthAndNeighbourGap(tab_x, max_gutter, left, bbox, &gutter_width, &neighbour_gap)`
-    fn gutter_width_and_neighbour_gap(&mut self, tvs: &TabVectors, tab_x: i32, max_gutter: i32, left: bool, bbox: u32) -> (i32, i32);
+    fn gutter_width_and_neighbour_gap(
+        &mut self,
+        tvs: &TabVectors,
+        tab_x: i32,
+        max_gutter: i32,
+        left: bool,
+        bbox: u32,
+    ) -> (i32, i32);
     /// `GutterWidth(bottom_y, top_y, v, ignore_unmergeables, max_gutter_width, &required_shift)`:
     /// (gutter, required_shift)
-    fn gutter_width(&mut self, tvs: &TabVectors, bottom_y: i32, top_y: i32, v: &TabVector, ignore_unmergeables: bool, max_gutter_width: i32) -> (i32, i32);
+    fn gutter_width(
+        &mut self,
+        tvs: &TabVectors,
+        bottom_y: i32,
+        top_y: i32,
+        v: &TabVector,
+        ignore_unmergeables: bool,
+        max_gutter_width: i32,
+    ) -> (i32, i32);
 }
 
 /// TabVector
@@ -88,12 +114,33 @@ pub struct TabVector {
 }
 
 impl TabVector {
-    pub fn is_left_tab(&self) -> bool { matches!(self.alignment, TabAlignment::LeftAligned | TabAlignment::LeftRagged) }
-    pub fn is_right_tab(&self) -> bool { matches!(self.alignment, TabAlignment::RightAligned | TabAlignment::RightRagged) }
-    pub fn is_separator(&self) -> bool { self.alignment == TabAlignment::Separator }
-    pub fn is_center_tab(&self) -> bool { self.alignment == TabAlignment::CenterJustified }
-    pub fn is_ragged(&self) -> bool { matches!(self.alignment, TabAlignment::LeftRagged | TabAlignment::RightRagged) }
-    pub fn is_left_of(&self, o: &TabVector) -> bool { self.sort_key < o.sort_key }
+    pub fn is_left_tab(&self) -> bool {
+        matches!(
+            self.alignment,
+            TabAlignment::LeftAligned | TabAlignment::LeftRagged
+        )
+    }
+    pub fn is_right_tab(&self) -> bool {
+        matches!(
+            self.alignment,
+            TabAlignment::RightAligned | TabAlignment::RightRagged
+        )
+    }
+    pub fn is_separator(&self) -> bool {
+        self.alignment == TabAlignment::Separator
+    }
+    pub fn is_center_tab(&self) -> bool {
+        self.alignment == TabAlignment::CenterJustified
+    }
+    pub fn is_ragged(&self) -> bool {
+        matches!(
+            self.alignment,
+            TabAlignment::LeftRagged | TabAlignment::RightRagged
+        )
+    }
+    pub fn is_left_of(&self, o: &TabVector) -> bool {
+        self.sort_key < o.sort_key
+    }
 
     /// `XAtY(y)`
     pub fn x_at_y(&self, y: i32) -> i32 {
@@ -105,14 +152,22 @@ impl TabVector {
         }
     }
     /// `VOverlap(other)`
-    pub fn v_overlap(&self, o: &TabVector) -> i32 { o.endpt.y.min(self.endpt.y) - o.startpt.y.max(self.startpt.y) }
+    pub fn v_overlap(&self, o: &TabVector) -> i32 {
+        o.endpt.y.min(self.endpt.y) - o.startpt.y.max(self.startpt.y)
+    }
     /// `VOverlap(top_y, bottom_y)`
-    pub fn v_overlap_y(&self, top_y: i32, bottom_y: i32) -> i32 { top_y.min(self.endpt.y) - bottom_y.max(self.startpt.y) }
+    pub fn v_overlap_y(&self, top_y: i32, bottom_y: i32) -> i32 {
+        top_y.min(self.endpt.y) - bottom_y.max(self.startpt.y)
+    }
     /// `ExtendedOverlap`
-    pub fn extended_overlap(&self, top_y: i32, bottom_y: i32) -> i32 { top_y.min(self.extended_ymax) - bottom_y.max(self.extended_ymin) }
+    pub fn extended_overlap(&self, top_y: i32, bottom_y: i32) -> i32 {
+        top_y.min(self.extended_ymax) - bottom_y.max(self.extended_ymin)
+    }
 
     /// `SortKey(vertical, x, y)`: ICOORD(x, y) * vertical
-    pub fn sort_key_of(vertical: ICoord, x: i32, y: i32) -> i32 { ic(x, y).cross(vertical) }
+    pub fn sort_key_of(vertical: ICoord, x: i32, y: i32) -> i32 {
+        ic(x, y).cross(vertical)
+    }
     /// `XAtY(vertical, sort_key, y)` (static)
     pub fn x_at_y_key(vertical: ICoord, sort_key: i32, y: i32) -> i32 {
         if vertical.y != 0 {
@@ -122,7 +177,9 @@ impl TabVector {
         }
     }
     /// `SortVectorsByKey`
-    pub fn sort_vectors_by_key(a: &TabVector, b: &TabVector) -> i32 { a.sort_key - b.sort_key }
+    pub fn sort_vectors_by_key(a: &TabVector, b: &TabVector) -> i32 {
+        a.sort_key - b.sort_key
+    }
 
     /// `SetYStart`
     pub fn set_y_start(&mut self, start_y: i32) {
@@ -193,15 +250,32 @@ pub struct TabVectors {
 }
 
 impl Default for TabVectors {
-    fn default() -> Self { TabVectors::new() }
+    fn default() -> Self {
+        TabVectors::new()
+    }
 }
 
 impl TabVectors {
-    pub fn new() -> TabVectors { TabVectors { v: Vec::new(), l: Links::new(true), bl: CLinks::new(), pl: CLinks::new(), cons: Vec::new(), cl: Links::new(false), vertical_gap_fraction: TEXTORD_TABVECTOR_VERTICAL_GAP_FRACTION, vertical_box_ratio: TEXTORD_TABVECTOR_VERTICAL_BOX_RATIO } }
+    pub fn new() -> TabVectors {
+        TabVectors {
+            v: Vec::new(),
+            l: Links::new(true),
+            bl: CLinks::new(),
+            pl: CLinks::new(),
+            cons: Vec::new(),
+            cl: Links::new(false),
+            vertical_gap_fraction: TEXTORD_TABVECTOR_VERTICAL_GAP_FRACTION,
+            vertical_box_ratio: TEXTORD_TABVECTOR_VERTICAL_BOX_RATIO,
+        }
+    }
     /// New empty TabVector_LIST
-    pub fn new_list(&mut self) -> ListId { self.l.new_list() }
+    pub fn new_list(&mut self) -> ListId {
+        self.l.new_list()
+    }
     /// New BLOBNBOX_CLIST (e.g. good_points)
-    pub fn new_box_list(&mut self) -> ListId { self.bl.new_list() }
+    pub fn new_box_list(&mut self) -> ListId {
+        self.bl.new_list()
+    }
 
     fn alloc(&mut self, extended_ymin: i32, extended_ymax: i32, alignment: TabAlignment) -> u32 {
         let boxes = self.bl.new_list();
@@ -228,7 +302,13 @@ impl TabVectors {
     }
 
     /// Special constructor `TabVector(extended_ymin, extended_ymax, alignment, boxes)`: the `boxes` list is consumed.
-    pub fn new_vector(&mut self, extended_ymin: i32, extended_ymax: i32, alignment: TabAlignment, boxes: ListId) -> u32 {
+    pub fn new_vector(
+        &mut self,
+        extended_ymin: i32,
+        extended_ymax: i32,
+        alignment: TabAlignment,
+        boxes: ListId,
+    ) -> u32 {
         let id = self.alloc(extended_ymin, extended_ymax, alignment);
         let my = self.v[id as usize].boxes;
         let mut it = self.bl.it(my);
@@ -237,7 +317,17 @@ impl TabVectors {
     }
 
     /// `FitVector`: None if it fails (the vector is deleted). If not ragged, adds a contribution to vertical_x/y.
-    pub fn fit_vector(&mut self, bb: &[BlobNBox], alignment: TabAlignment, vertical: ICoord, extended_start_y: i32, extended_end_y: i32, good_points: ListId, vertical_x: &mut i32, vertical_y: &mut i32) -> Option<u32> {
+    pub fn fit_vector(
+        &mut self,
+        bb: &[BlobNBox],
+        alignment: TabAlignment,
+        vertical: ICoord,
+        extended_start_y: i32,
+        extended_end_y: i32,
+        good_points: ListId,
+        vertical_x: &mut i32,
+        vertical_y: &mut i32,
+    ) -> Option<u32> {
         let id = self.new_vector(extended_start_y, extended_end_y, alignment, good_points);
         if !self.fit(bb, id, vertical, false) {
             self.v[id as usize].deleted = true;
@@ -254,8 +344,18 @@ impl TabVectors {
     }
 
     /// `TabVector(src, alignment, vertical_skew, blob)`: ragged copy.
-    pub fn new_ragged_copy(&mut self, bb: &[BlobNBox], src: u32, alignment: TabAlignment, vertical_skew: ICoord, blob: u32) -> u32 {
-        let (ymin, ymax) = (self.v[src as usize].extended_ymin, self.v[src as usize].extended_ymax);
+    pub fn new_ragged_copy(
+        &mut self,
+        bb: &[BlobNBox],
+        src: u32,
+        alignment: TabAlignment,
+        vertical_skew: ICoord,
+        blob: u32,
+    ) -> u32 {
+        let (ymin, ymax) = (
+            self.v[src as usize].extended_ymin,
+            self.v[src as usize].extended_ymax,
+        );
         let id = self.alloc(ymin, ymax, alignment);
         let boxes = self.v[id as usize].boxes;
         self.bl.push_back(boxes, blob);
@@ -268,7 +368,11 @@ impl TabVectors {
             t.startpt = bx.botright();
             t.endpt = bx.topright();
         }
-        t.sort_key = TabVector::sort_key_of(vertical_skew, (t.startpt.x + t.endpt.x) / 2, (t.startpt.y + t.endpt.y) / 2);
+        t.sort_key = TabVector::sort_key_of(
+            vertical_skew,
+            (t.startpt.x + t.endpt.x) / 2,
+            (t.startpt.y + t.endpt.y) / 2,
+        );
         id
     }
 
@@ -288,8 +392,12 @@ impl TabVectors {
         id
     }
 
-    pub fn box_count(&self, id: u32) -> i32 { self.bl.length(self.v[id as usize].boxes) }
-    pub fn partnerless(&self, id: u32) -> bool { self.pl.empty(self.v[id as usize].partners) }
+    pub fn box_count(&self, id: u32) -> i32 {
+        self.bl.length(self.v[id as usize].boxes)
+    }
+    pub fn partnerless(&self, id: u32) -> bool {
+        self.pl.empty(self.v[id as usize].partners)
+    }
     /// `Freeze`
     pub fn freeze(&mut self, id: u32) {
         let b = self.v[id as usize].boxes;
@@ -326,8 +434,17 @@ impl TabVectors {
 
     fn new_constraint(&mut self, vector: u32, is_top: bool) -> u32 {
         let t = &self.v[vector as usize];
-        let (y_min, y_max) = if is_top { (t.endpt.y, t.extended_ymax) } else { (t.extended_ymin, t.startpt.y) };
-        self.cons.push(TabConstraint { vector, is_top, y_min, y_max });
+        let (y_min, y_max) = if is_top {
+            (t.endpt.y, t.extended_ymax)
+        } else {
+            (t.extended_ymin, t.startpt.y)
+        };
+        self.cons.push(TabConstraint {
+            vector,
+            is_top,
+            y_min,
+            y_max,
+        });
         self.cl.add_elem()
     }
     /// `TabConstraint::CreateConstraint`
@@ -408,7 +525,10 @@ impl TabVectors {
         it.mark_cycle_pt();
         while !it.cycled_list(&self.pl.l) {
             let partner = self.pl.it_data(&it);
-            let (pt, pb) = (self.v[partner as usize].top_constraints, self.v[partner as usize].bottom_constraints);
+            let (pt, pb) = (
+                self.v[partner as usize].top_constraints,
+                self.v[partner as usize].bottom_constraints,
+            );
             if pt == NIL || pb == NIL {
                 eprintln!("Impossible: has no constraints");
                 it.forward(&self.pl.l);
@@ -439,11 +559,17 @@ impl TabVectors {
     }
     /// `SetupPartnerConstraints(partner)`
     pub fn setup_partner_constraints_with(&mut self, id: u32, partner: u32) {
-        let (mb, pb) = (self.v[id as usize].bottom_constraints, self.v[partner as usize].bottom_constraints);
+        let (mb, pb) = (
+            self.v[id as usize].bottom_constraints,
+            self.v[partner as usize].bottom_constraints,
+        );
         if self.compatible_constraints(mb, pb) {
             self.merge_constraints(mb, pb);
         }
-        let (mt, pt) = (self.v[id as usize].top_constraints, self.v[partner as usize].top_constraints);
+        let (mt, pt) = (
+            self.v[id as usize].top_constraints,
+            self.v[partner as usize].top_constraints,
+        );
         if self.compatible_constraints(mt, pt) {
             self.merge_constraints(mt, pt);
         }
@@ -463,7 +589,13 @@ impl TabVectors {
     // ------------------------------------------------------------ merging
 
     /// `MergeSimilarTabVectors(vertical, vectors, grid)`; grid: (BlobGrid, blobs)
-    pub fn merge_similar_tab_vectors(&mut self, bb: &[BlobNBox], vertical: ICoord, vectors: ListId, grid: Option<&BBGrid>) {
+    pub fn merge_similar_tab_vectors(
+        &mut self,
+        bb: &[BlobNBox],
+        vertical: ICoord,
+        vectors: ListId,
+        grid: Option<&BBGrid>,
+    ) {
         let mut it1 = EIt::new(&self.l, vectors);
         it1.mark_cycle_pt();
         while !it1.cycled_list(&self.l) {
@@ -484,7 +616,14 @@ impl TabVectors {
     }
 
     /// `SimilarTo(vertical, other, grid)` (self = id)
-    pub fn similar_to(&self, bb: &[BlobNBox], id: u32, vertical: ICoord, other: u32, grid: Option<&BBGrid>) -> bool {
+    pub fn similar_to(
+        &self,
+        bb: &[BlobNBox],
+        id: u32,
+        vertical: ICoord,
+        other: u32,
+        grid: Option<&BBGrid>,
+    ) -> bool {
         let s = &self.v[id as usize];
         let o = &self.v[other as usize];
         if (s.is_right_tab() && o.is_right_tab()) || (s.is_left_tab() && o.is_left_tab()) {
@@ -495,16 +634,26 @@ impl TabVectors {
             if v_scale == 0 {
                 v_scale = 1;
             }
-            if s.sort_key + K_SIMILAR_VECTOR_DIST * v_scale >= o.sort_key && s.sort_key - K_SIMILAR_VECTOR_DIST * v_scale <= o.sort_key {
+            if s.sort_key + K_SIMILAR_VECTOR_DIST * v_scale >= o.sort_key
+                && s.sort_key - K_SIMILAR_VECTOR_DIST * v_scale <= o.sort_key
+            {
                 return true;
             }
-            if !s.is_ragged() || !o.is_ragged() || s.sort_key + K_SIMILAR_RAGGED_DIST * v_scale < o.sort_key || s.sort_key - K_SIMILAR_RAGGED_DIST * v_scale > o.sort_key {
+            if !s.is_ragged()
+                || !o.is_ragged()
+                || s.sort_key + K_SIMILAR_RAGGED_DIST * v_scale < o.sort_key
+                || s.sort_key - K_SIMILAR_RAGGED_DIST * v_scale > o.sort_key
+            {
                 return false;
             }
             let Some(grid) = grid else {
                 return true;
             };
-            let mover = if s.is_right_tab() && s.sort_key < o.sort_key { s } else { o };
+            let mover = if s.is_right_tab() && s.sort_key < o.sort_key {
+                s
+            } else {
+                o
+            };
             let top_y = mover.endpt.y;
             let bottom_y = mover.startpt.y;
             let mut left = mover.x_at_y(top_y).min(mover.x_at_y(bottom_y));
@@ -549,7 +698,12 @@ impl TabVectors {
     pub fn merge_with(&mut self, bb: &[BlobNBox], id: u32, vertical: ICoord, other: u32) {
         {
             let (a, b) = (self.v[id as usize].clone(), &self.v[other as usize]);
-            let (ymin, ymax, oragged, oal) = (a.extended_ymin.min(b.extended_ymin), a.extended_ymax.max(b.extended_ymax), b.is_ragged(), b.alignment);
+            let (ymin, ymax, oragged, oal) = (
+                a.extended_ymin.min(b.extended_ymin),
+                a.extended_ymax.max(b.extended_ymax),
+                b.is_ragged(),
+                b.alignment,
+            );
             let t = &mut self.v[id as usize];
             t.extended_ymin = ymin;
             t.extended_ymax = ymax;
@@ -604,7 +758,9 @@ impl TabVectors {
         self.pl.add_after_then_move(&mut it, partner);
     }
     /// `IsAPartner`
-    pub fn is_a_partner(&self, id: u32, other: u32) -> bool { self.pl.items(self.v[id as usize].partners).contains(&other) }
+    pub fn is_a_partner(&self, id: u32, other: u32) -> bool {
+        self.pl.items(self.v[id as usize].partners).contains(&other)
+    }
 
     /// `Delete(replacement)`: redirects the partners to replacement (may be NIL) and deletes the vector.
     pub fn delete(&mut self, id: u32, replacement: u32) {
@@ -649,7 +805,13 @@ impl TabVectors {
     // ------------------------------------------------------------ fitting / evaluation
 
     /// `FitAndEvaluateIfNeeded`
-    pub fn fit_and_evaluate_if_needed(&mut self, bb: &[BlobNBox], id: u32, vertical: ICoord, finder: &mut dyn TabFinder) {
+    pub fn fit_and_evaluate_if_needed(
+        &mut self,
+        bb: &[BlobNBox],
+        id: u32,
+        vertical: ICoord,
+        finder: &mut dyn TabFinder,
+    ) {
         if self.v[id as usize].needs_refit {
             self.fit(bb, id, vertical, true);
         }
@@ -659,7 +821,13 @@ impl TabVectors {
     }
 
     /// `Evaluate`
-    pub fn evaluate(&mut self, bb: &[BlobNBox], id: u32, vertical: ICoord, finder: &mut dyn TabFinder) {
+    pub fn evaluate(
+        &mut self,
+        bb: &[BlobNBox],
+        id: u32,
+        vertical: ICoord,
+        finder: &mut dyn TabFinder,
+    ) {
         self.v[id as usize].needs_evaluation = false;
         let boxes = self.v[id as usize].boxes;
         let length = self.v[id as usize].endpt.y - self.v[id as usize].startpt.y;
@@ -695,7 +863,8 @@ impl TabVectors {
             let mid_y = (bx.t + bx.b) / 2;
             let left = self.v[id as usize].is_left_tab();
             let tab_x = self.v[id as usize].x_at_y(mid_y);
-            let (gutter_width, neighbour_gap) = finder.gutter_width_and_neighbour_gap(self, tab_x, max_gutter, left, bbox);
+            let (gutter_width, neighbour_gap) =
+                finder.gutter_width_and_neighbour_gap(self, tab_x, max_gutter, left, bbox);
             if neighbour_gap * K_GUTTER_TO_NEIGHBOUR_RATIO <= gutter_width {
                 good_length += bx.t - bx.b;
                 gutters.add(gutter_width, 1);
@@ -736,7 +905,8 @@ impl TabVectors {
                 if ragged {
                     max_gutter = K_GUTTER_TO_NEIGHBOUR_RATIO * mean_height;
                 }
-                let (gutter_width, _neighbour_gap) = finder.gutter_width_and_neighbour_gap(self, tab_x, max_gutter, left, bbox);
+                let (gutter_width, _neighbour_gap) =
+                    finder.gutter_width_and_neighbour_gap(self, tab_x, max_gutter, left, bbox);
                 if gutter_width as f64 >= median_gutter as f64 * K_MIN_GUTTER_FRACTION {
                     if prev_good_box.is_none() {
                         self.v[id as usize].set_y_start(bx.b);
@@ -767,13 +937,24 @@ impl TabVectors {
                 search_top = self.v[id as usize].endpt.y;
             }
             let mut min_gutter_width = K_LINE_COUNT_RECIPROCAL / self.bl.length(boxes) as f64;
-            min_gutter_width += if self.v[id as usize].is_ragged() { K_MIN_RAGGED_GUTTER } else { K_MIN_ALIGNED_GUTTER };
+            min_gutter_width += if self.v[id as usize].is_ragged() {
+                K_MIN_RAGGED_GUTTER
+            } else {
+                K_MIN_ALIGNED_GUTTER
+            };
             min_gutter_width *= mean_height as f64;
             let mut max_gutter_width = int_cast_rounded(min_gutter_width) + 1;
             if median_gutter > max_gutter_width {
                 max_gutter_width = median_gutter;
             }
-            let (gutter_width, _required_shift) = finder.gutter_width(self, search_bottom, search_top, &self.v[id as usize], text_on_image, max_gutter_width);
+            let (gutter_width, _required_shift) = finder.gutter_width(
+                self,
+                search_bottom,
+                search_top,
+                &self.v[id as usize],
+                text_on_image,
+                max_gutter_width,
+            );
             if (gutter_width as f64) < min_gutter_width {
                 self.bl.clear(boxes);
                 self.v[id as usize].percent_score = 0;
@@ -784,7 +965,13 @@ impl TabVectors {
     }
 
     /// `Fit(vertical, force_parallel)`
-    pub fn fit(&mut self, bb: &[BlobNBox], id: u32, mut vertical: ICoord, force_parallel: bool) -> bool {
+    pub fn fit(
+        &mut self,
+        bb: &[BlobNBox],
+        id: u32,
+        mut vertical: ICoord,
+        force_parallel: bool,
+    ) -> bool {
         let boxes = self.v[id as usize].boxes;
         self.v[id as usize].needs_refit = false;
         if self.bl.empty(boxes) {
@@ -856,7 +1043,10 @@ impl TabVectors {
         t.endpt = ic(t.startpt.x + vertical.x, t.startpt.y + vertical.y);
         t.needs_evaluation = true;
         if start_y != end_y {
-            t.startpt = ic(TabVector::x_at_y_key(vertical, t.sort_key, start_y), start_y);
+            t.startpt = ic(
+                TabVector::x_at_y_key(vertical, t.sort_key, start_y),
+                start_y,
+            );
             t.endpt = ic(TabVector::x_at_y_key(vertical, t.sort_key, end_y), end_y);
             return true;
         }
@@ -900,7 +1090,11 @@ impl TabVectors {
             while j < b2.len() && b2[j] != bbox && bb[b2[j] as usize].bx.b < bx.b {
                 j += 1;
             }
-            if j < b2.len() && b2[j] == bbox && bb[bbox as usize].region_type >= RegionType::Unknown && (prev_bbox == NIL || bb[prev_bbox as usize].region_type >= RegionType::Unknown) {
+            if j < b2.len()
+                && b2[j] == bbox
+                && bb[bbox as usize].region_type >= RegionType::Unknown
+                && (prev_bbox == NIL || bb[prev_bbox as usize].region_type >= RegionType::Unknown)
+            {
                 num_matched += 1;
             } else {
                 num_unmatched += 1;
@@ -914,7 +1108,8 @@ impl TabVectors {
         let avg_width = total_widths as f64 * 1.0 / (num_unmatched + num_matched) as f64;
         let max_gap = self.vertical_gap_fraction * avg_width;
         let min_box_match = ((num_matched + num_unmatched) as f64 * self.vertical_box_ratio) as i32;
-        let is_vertical = gaps.get_total() > 0 && num_matched >= min_box_match && gaps.median() <= max_gap;
+        let is_vertical =
+            gaps.get_total() > 0 && num_matched >= min_box_match && gaps.median() <= max_gap;
         if is_vertical { partner } else { NIL }
     }
 
@@ -938,9 +1133,13 @@ impl TabVectors {
     }
 
     /// Vector ids in the list (front to back)
-    pub fn ids(&self, list: ListId) -> Vec<u32> { self.l.ids(list) }
+    pub fn ids(&self, list: ListId) -> Vec<u32> {
+        self.l.ids(list)
+    }
     /// `vectors.add_to_end(v)` (with a new iterator)
-    pub fn push_back(&mut self, list: ListId, id: u32) { self.l.push_back(list, id); }
+    pub fn push_back(&mut self, list: ListId, id: u32) {
+        self.l.push_back(list, id);
+    }
     /// `vectors.clear()` (the elements are deleted)
     pub fn clear_list(&mut self, list: ListId) {
         for id in self.l.ids(list) {

@@ -12,6 +12,7 @@
 #![allow(dead_code)]
 
 use super::alignedblob::{AlignedBlob, AlignedBlobParams};
+use super::bbgrid::GridSearch;
 use super::blobbox::{BlobNBox, Heap, TabType};
 use super::elist::{EIt, ListId, NIL};
 use super::geom::{ICoord, TBox};
@@ -19,7 +20,6 @@ use super::lept::LBox;
 use super::outline::{Bitmap, CBlob, Outlines};
 use super::pbits::PBits;
 use super::strokew::distance_function_4_8;
-use super::bbgrid::GridSearch;
 use super::tabvector::TabVectors;
 
 const K_THIN_LINE_FRACTION: i32 = 20;
@@ -32,7 +32,12 @@ const K_THICK_LENGTH_MULTIPLE: f64 = 0.75;
 const K_MAX_NON_LINE_DENSITY: f64 = 0.25;
 
 /// `RemoveUnusedLineSegments`
-fn remove_unused_line_segments(horizontal_lines: bool, bb: &[BlobNBox], line_bblobs: &[u32], line_pix: &mut PBits) {
+fn remove_unused_line_segments(
+    horizontal_lines: bool,
+    bb: &[BlobNBox],
+    line_bblobs: &[u32],
+    line_pix: &mut PBits,
+) {
     let height = line_pix.h;
     for &b in line_bblobs {
         let blob = &bb[b as usize];
@@ -73,7 +78,8 @@ fn num_touching_intersections(line_box: &LBox, intersection_pix: Option<&PBits>)
 
 /// `CountPixelsAdjacentToLine`
 fn count_pixels_adjacent_to_line(line_width: i32, line_box: &LBox, nonline_pix: &PBits) -> i32 {
-    let (mut x, mut y, mut box_width, mut box_height) = (line_box.x, line_box.y, line_box.w, line_box.h);
+    let (mut x, mut y, mut box_width, mut box_height) =
+        (line_box.x, line_box.y, line_box.w, line_box.h);
     if box_width > box_height {
         let bottom = nonline_pix.h.min(y + box_height + line_width);
         y = 0.max(y - line_width);
@@ -87,7 +93,12 @@ fn count_pixels_adjacent_to_line(line_width: i32, line_box: &LBox, nonline_pix: 
 }
 
 /// `FilterFalsePositives`: number of remaining components
-fn filter_false_positives(resolution: i32, nonline_pix: &PBits, intersection_pix: Option<&PBits>, line_pix: &mut PBits) -> i32 {
+fn filter_false_positives(
+    resolution: i32,
+    nonline_pix: &PBits,
+    intersection_pix: Option<&PBits>,
+    line_pix: &mut PBits,
+) -> i32 {
     let min_thick_length = (resolution as f64 * K_THICK_LENGTH_MULTIPLE) as i32;
     let comps = line_pix.conn_comp(8, true);
     let nboxes = comps.len() as i32;
@@ -97,7 +108,12 @@ fn filter_false_positives(resolution: i32, nonline_pix: &PBits, intersection_pix
         let (box_width, box_height) = (bx.w, bx.h);
         let max_width = max_stroke_width(c.pix.as_ref().unwrap());
         let mut bad_line = false;
-        if box_width >= K_MIN_THICK_LINE_WIDTH && box_height >= K_MIN_THICK_LINE_WIDTH && box_width < min_thick_length && box_height < min_thick_length && max_width > K_MIN_THICK_LINE_WIDTH {
+        if box_width >= K_MIN_THICK_LINE_WIDTH
+            && box_height >= K_MIN_THICK_LINE_WIDTH
+            && box_width < min_thick_length
+            && box_height < min_thick_length
+            && max_width > K_MIN_THICK_LINE_WIDTH
+        {
             bad_line = true;
         }
         if !bad_line && num_touching_intersections(&bx, intersection_pix) < 2 {
@@ -130,7 +146,12 @@ struct Buckets {
 
 impl Buckets {
     fn range(&self, bx: &TBox) -> (i32, i32, i32, i32) {
-        ((bx.l - self.bl.x) / BUCKETSIZE, (bx.r - self.bl.x) / BUCKETSIZE, (bx.b - self.bl.y) / BUCKETSIZE, (bx.t - self.bl.y) / BUCKETSIZE)
+        (
+            (bx.l - self.bl.x) / BUCKETSIZE,
+            (bx.r - self.bl.x) / BUCKETSIZE,
+            (bx.b - self.bl.y) / BUCKETSIZE,
+            (bx.t - self.bl.y) / BUCKETSIZE,
+        )
     }
     fn count_children(&self, s: &Outlines, outline: u32, max_count: i32) -> i32 {
         let olbox = s.ol[outline as usize].bx;
@@ -147,9 +168,11 @@ impl Buckets {
                     if child != outline && s.less(child, outline) {
                         child_count += 1;
                         if child_count <= max_count {
-                            let max_grand = (max_count - child_count) / EDGES_CHILDREN_PER_GRANDCHILD;
+                            let max_grand =
+                                (max_count - child_count) / EDGES_CHILDREN_PER_GRANDCHILD;
                             if max_grand > 0 {
-                                grandchild_count += self.count_children(s, child, max_grand) * EDGES_CHILDREN_PER_GRANDCHILD;
+                                grandchild_count += self.count_children(s, child, max_grand)
+                                    * EDGES_CHILDREN_PER_GRANDCHILD;
                             } else {
                                 grandchild_count += self.count_children(s, child, 1);
                             }
@@ -162,7 +185,8 @@ impl Buckets {
                             if parent_area < 0 {
                                 parent_area = -parent_area;
                             }
-                            max_parent_area = (s.ol[outline as usize].bx.area() as f64 * EDGES_BOXAREA) as f32;
+                            max_parent_area =
+                                (s.ol[outline as usize].bx.area() as f64 * EDGES_BOXAREA) as f32;
                             if (parent_area as f32) < max_parent_area {
                                 parent_box = false;
                             }
@@ -172,7 +196,9 @@ impl Buckets {
                             if child_area < 0 {
                                 child_area = -child_area;
                             }
-                            if (child_area as f64) < s.ol[child as usize].bx.area() as f64 * EDGES_CHILDAREA {
+                            if (child_area as f64)
+                                < s.ol[child as usize].bx.area() as f64 * EDGES_CHILDAREA
+                            {
                                 return max_count + 1;
                             }
                         }
@@ -246,7 +272,11 @@ fn convert_boxa_to_blobs(image_width: i32, image_height: i32, boxes: &[LBox]) ->
     let bxdim = (tright.x - bleft.x) / BUCKETSIZE + 1;
     let bydim = (tright.y - bleft.y) / BUCKETSIZE + 1;
     let lists: Vec<ListId> = (0..bxdim * bydim).map(|_| s.links.new_list()).collect();
-    let buckets = Buckets { bxdim, lists, bl: bleft };
+    let buckets = Buckets {
+        bxdim,
+        lists,
+        bl: bleft,
+    };
     // fill_buckets
     {
         let mut it = EIt::new(&s.links, outlines);
@@ -254,7 +284,8 @@ fn convert_boxa_to_blobs(image_width: i32, image_height: i32, boxes: &[LBox]) ->
         while !it.cycled_list(&s.links) {
             let o = it.extract(&mut s.links);
             let b = s.ol[o as usize].bx;
-            let idx = ((b.b - bleft.y) / BUCKETSIZE * bxdim + (b.l - bleft.x) / BUCKETSIZE) as usize;
+            let idx =
+                ((b.b - bleft.y) / BUCKETSIZE * bxdim + (b.l - bleft.x) / BUCKETSIZE) as usize;
             s.links.push_back(buckets.lists[idx], o);
             it.forward(&s.links);
         }
@@ -266,7 +297,11 @@ fn convert_boxa_to_blobs(image_width: i32, image_height: i32, boxes: &[LBox]) ->
         while i < buckets.lists.len() && s.links.empty(buckets.lists[i]) {
             i += 1;
         }
-        if i < buckets.lists.len() { Some(i) } else { None }
+        if i < buckets.lists.len() {
+            Some(i)
+        } else {
+            None
+        }
     };
     let Some(mut cur) = scan_next(&s, 0) else {
         return Vec::new();
@@ -314,7 +349,12 @@ fn convert_boxa_to_blobs(image_width: i32, image_height: i32, boxes: &[LBox]) ->
 }
 
 /// `GetLineBoxes`: splits the line image (in place), builds BLOBNBOXes from the components.
-fn get_line_boxes(horizontal_lines: bool, pix_lines: &mut PBits, pix_intersections: Option<&PBits>, heap: &mut Heap) -> Vec<u32> {
+fn get_line_boxes(
+    horizontal_lines: bool,
+    pix_lines: &mut PBits,
+    pix_intersections: Option<&PBits>,
+    heap: &mut Heap,
+) -> Vec<u32> {
     let (width, height) = (pix_lines.w, pix_lines.h);
     if horizontal_lines {
         for y in 0..height {
@@ -331,7 +371,11 @@ fn get_line_boxes(horizontal_lines: bool, pix_lines: &mut PBits, pix_intersectio
             y += K_CRACK_SPACING;
         }
     }
-    let boxes: Vec<LBox> = pix_lines.conn_comp(8, false).into_iter().map(|c| c.bx).collect();
+    let boxes: Vec<LBox> = pix_lines
+        .conn_comp(8, false)
+        .into_iter()
+        .map(|c| c.bx)
+        .collect();
     let blob_boxes = convert_boxa_to_blobs(width, height, &boxes);
     let mut out = Vec::with_capacity(blob_boxes.len());
     for bbox in blob_boxes {
@@ -351,7 +395,16 @@ fn get_line_boxes(horizontal_lines: bool, pix_lines: &mut PBits, pix_intersectio
 }
 
 /// `FindLineVectors`
-fn find_line_vectors(bleft: ICoord, tright: ICoord, bb: &mut [BlobNBox], line_bblobs: &[u32], vertical_x: &mut i32, vertical_y: &mut i32, tvs: &mut TabVectors, vectors: ListId) {
+fn find_line_vectors(
+    bleft: ICoord,
+    tright: ICoord,
+    bb: &mut [BlobNBox],
+    line_bblobs: &[u32],
+    vertical_x: &mut i32,
+    vertical_y: &mut i32,
+    tvs: &mut TabVectors,
+    vectors: ListId,
+) {
     let mut blob_grid = AlignedBlob::new(K_LINE_FIND_GRID_SIZE, bleft, tright);
     for &b in line_bblobs {
         let blob = &mut bb[b as usize];
@@ -360,7 +413,9 @@ fn find_line_vectors(bleft: ICoord, tright: ICoord, bb: &mut [BlobNBox], line_bb
         blob.right_rule = tright.x;
         blob.left_crossing_rule = bleft.x;
         blob.right_crossing_rule = tright.x;
-        blob_grid.grid.insert_bbox(false, true, b, &|i| bb[i as usize].bx);
+        blob_grid
+            .grid
+            .insert_bbox(false, true, b, &|i| bb[i as usize].bx);
     }
     if line_bblobs.is_empty() {
         return;
@@ -377,7 +432,14 @@ fn find_line_vectors(bleft: ICoord, tright: ICoord, bb: &mut [BlobNBox], line_bb
         if bb[bbox as usize].left_tab_type == TabType::MaybeAligned {
             let bx = bb[bbox as usize].bx;
             let align_params = AlignedBlobParams::new_vline(*vertical_x, *vertical_y, bx.width());
-            if let Some(v) = blob_grid.find_vertical_alignment(tvs, bb, align_params, bbox, vertical_x, vertical_y) {
+            if let Some(v) = blob_grid.find_vertical_alignment(
+                tvs,
+                bb,
+                align_params,
+                bbox,
+                vertical_x,
+                vertical_y,
+            ) {
                 tvs.freeze(v);
                 tvs.push_back(vectors, v);
             }
@@ -404,7 +466,10 @@ fn get_line_masks(resolution: i32, src_pix: &PBits) -> LineMasks {
     let pix_hollow = pix_closed.subtract(&pix_solid);
     drop(pix_solid);
     // vertical and horizontal opening are independent: parallel
-    let (v, hz) = super::par::join(|| pix_hollow.open_brick(1, min_line_length), || pix_hollow.open_brick(min_line_length, 1));
+    let (v, hz) = super::par::join(
+        || pix_hollow.open_brick(1, min_line_length),
+        || pix_hollow.open_brick(min_line_length, 1),
+    );
     let (mut pix_vline, mut pix_hline) = (Some(v), Some(hz));
     drop(pix_hollow);
     let v_empty = pix_vline.as_ref().unwrap().is_zero();
@@ -432,7 +497,11 @@ fn get_line_masks(resolution: i32, src_pix: &PBits) -> LineMasks {
     // vertical and horizontal branch: reads only the shared inputs, modifies its own line mask -> parallel
     let (nl, inter) = (pix_nonlines.as_ref(), pix_intersections.as_ref());
     // the v branch uses the horizontal mask from BEFORE the h branch's filtering (Tesseract order)
-    let hl_ro = if !v_empty && !h_empty { pix_hline.clone() } else { None };
+    let hl_ro = if !v_empty && !h_empty {
+        pix_hline.clone()
+    } else {
+        None
+    };
     let (pv, ph) = (&mut pix_vline, &mut pix_hline);
     let (pix_non_vline, pix_non_hline) = super::par::join(
         || {
@@ -469,11 +538,26 @@ fn get_line_masks(resolution: i32, src_pix: &PBits) -> LineMasks {
             Some(nh)
         },
     );
-    LineMasks { vline: pix_vline, non_vline: pix_non_vline, hline: pix_hline, non_hline: pix_non_hline, intersections: pix_intersections }
+    LineMasks {
+        vline: pix_vline,
+        non_vline: pix_non_vline,
+        hline: pix_hline,
+        non_hline: pix_non_hline,
+        intersections: pix_intersections,
+    }
 }
 
 /// `FindAndRemoveVLines`
-fn find_and_remove_vlines(pix_intersections: Option<&PBits>, vertical_x: &mut i32, vertical_y: &mut i32, pix_vline: &mut Option<PBits>, pix_non_vline: Option<&PBits>, src_pix: &mut PBits, tvs: &mut TabVectors, vectors: ListId) {
+fn find_and_remove_vlines(
+    pix_intersections: Option<&PBits>,
+    vertical_x: &mut i32,
+    vertical_y: &mut i32,
+    pix_vline: &mut Option<PBits>,
+    pix_non_vline: Option<&PBits>,
+    src_pix: &mut PBits,
+    tvs: &mut TabVectors,
+    vectors: ListId,
+) {
     let Some(vl) = pix_vline.as_mut() else {
         return;
     };
@@ -482,7 +566,16 @@ fn find_and_remove_vlines(pix_intersections: Option<&PBits>, vertical_x: &mut i3
     let (width, height) = (src_pix.w, src_pix.h);
     let bleft = ICoord::new(0, 0);
     let tright = ICoord::new(width, height);
-    find_line_vectors(bleft, tright, &mut heap.bb, &line_bblobs, vertical_x, vertical_y, tvs, vectors);
+    find_line_vectors(
+        bleft,
+        tright,
+        &mut heap.bb,
+        &line_bblobs,
+        vertical_x,
+        vertical_y,
+        tvs,
+        vectors,
+    );
     if !tvs.l.empty(vectors) {
         remove_unused_line_segments(false, &heap.bb, &line_bblobs, vl);
         subtract_lines_and_residue(vl, pix_non_vline.unwrap(), src_pix);
@@ -494,7 +587,16 @@ fn find_and_remove_vlines(pix_intersections: Option<&PBits>, vertical_x: &mut i3
 }
 
 /// `FindAndRemoveHLines`
-fn find_and_remove_hlines(pix_intersections: Option<&PBits>, mut vertical_x: i32, mut vertical_y: i32, pix_hline: &mut Option<PBits>, pix_non_hline: Option<&PBits>, src_pix: &mut PBits, tvs: &mut TabVectors, vectors: ListId) {
+fn find_and_remove_hlines(
+    pix_intersections: Option<&PBits>,
+    mut vertical_x: i32,
+    mut vertical_y: i32,
+    pix_hline: &mut Option<PBits>,
+    pix_non_hline: Option<&PBits>,
+    src_pix: &mut PBits,
+    tvs: &mut TabVectors,
+    vectors: ListId,
+) {
     let Some(hl) = pix_hline.as_mut() else {
         return;
     };
@@ -503,7 +605,16 @@ fn find_and_remove_hlines(pix_intersections: Option<&PBits>, mut vertical_x: i32
     let (width, height) = (src_pix.w, src_pix.h);
     let bleft = ICoord::new(0, 0);
     let tright = ICoord::new(height, width);
-    find_line_vectors(bleft, tright, &mut heap.bb, &line_bblobs, &mut vertical_x, &mut vertical_y, tvs, vectors);
+    find_line_vectors(
+        bleft,
+        tright,
+        &mut heap.bb,
+        &line_bblobs,
+        &mut vertical_x,
+        &mut vertical_y,
+        tvs,
+        vectors,
+    );
     if !tvs.l.empty(vectors) {
         remove_unused_line_segments(true, &heap.bb, &line_bblobs, hl);
         subtract_lines_and_residue(hl, pix_non_hline.unwrap(), src_pix);
@@ -529,12 +640,30 @@ pub fn set_with_shrink(x: i32, y: i32) -> ICoord {
 
 /// `LineFinder::FindAndRemoveLines`: finds the lines, removes them from `pix`; the vertical/horizontal line
 /// vectors are appended to the `v_lines` / `h_lines` lists; `vertical_x/y` is the sum of the vertical line vectors.
-pub fn find_and_remove_lines(resolution: i32, pix_bytes: &mut Bitmap, vertical_x: &mut i32, vertical_y: &mut i32, tvs: &mut TabVectors, v_lines: ListId, h_lines: ListId) {
-    find_and_remove_lines_bits(resolution, pix_bytes, vertical_x, vertical_y, tvs, v_lines, h_lines);
+pub fn find_and_remove_lines(
+    resolution: i32,
+    pix_bytes: &mut Bitmap,
+    vertical_x: &mut i32,
+    vertical_y: &mut i32,
+    tvs: &mut TabVectors,
+    v_lines: ListId,
+    h_lines: ListId,
+) {
+    find_and_remove_lines_bits(
+        resolution, pix_bytes, vertical_x, vertical_y, tvs, v_lines, h_lines,
+    );
 }
 
 /// [`find_and_remove_lines`] also returning the packed image after the line removal (identical to `pix_bytes`).
-pub fn find_and_remove_lines_bits(resolution: i32, pix_bytes: &mut Bitmap, vertical_x: &mut i32, vertical_y: &mut i32, tvs: &mut TabVectors, v_lines: ListId, h_lines: ListId) -> PBits {
+pub fn find_and_remove_lines_bits(
+    resolution: i32,
+    pix_bytes: &mut Bitmap,
+    vertical_x: &mut i32,
+    vertical_y: &mut i32,
+    tvs: &mut TabVectors,
+    v_lines: ListId,
+    h_lines: ListId,
+) -> PBits {
     // packed 1 bpp throughout (pixel-for-pixel the byte operations); written back only if lines were removed
     let mut packed = PBits::from_bitmap(pix_bytes);
     let pix = &mut packed;
@@ -545,7 +674,9 @@ pub fn find_and_remove_lines_bits(resolution: i32, pix_bytes: &mut Bitmap, verti
     if big {
         pix_bytes.data = Vec::new();
     }
-    find_and_remove_lines_packed(resolution, pix, vertical_x, vertical_y, tvs, v_lines, h_lines);
+    find_and_remove_lines_packed(
+        resolution, pix, vertical_x, vertical_y, tvs, v_lines, h_lines,
+    );
     if big {
         let mut b = Bitmap::new(pix.w, pix.h);
         pix.write_to(&mut b);
@@ -557,21 +688,59 @@ pub fn find_and_remove_lines_bits(resolution: i32, pix_bytes: &mut Bitmap, verti
 }
 
 /// [`find_and_remove_lines`] on the packed image.
-fn find_and_remove_lines_packed(resolution: i32, pix: &mut PBits, vertical_x: &mut i32, vertical_y: &mut i32, tvs: &mut TabVectors, v_lines: ListId, h_lines: ListId) {
+fn find_and_remove_lines_packed(
+    resolution: i32,
+    pix: &mut PBits,
+    vertical_x: &mut i32,
+    vertical_y: &mut i32,
+    tvs: &mut TabVectors,
+    v_lines: ListId,
+    h_lines: ListId,
+) {
     let m = get_line_masks(resolution, pix);
-    let LineMasks { vline: mut pix_vline, non_vline, hline: mut pix_hline, non_hline, intersections } = m;
-    find_and_remove_vlines(intersections.as_ref(), vertical_x, vertical_y, &mut pix_vline, non_vline.as_ref(), pix, tvs, v_lines);
+    let LineMasks {
+        vline: mut pix_vline,
+        non_vline,
+        hline: mut pix_hline,
+        non_hline,
+        intersections,
+    } = m;
+    find_and_remove_vlines(
+        intersections.as_ref(),
+        vertical_x,
+        vertical_y,
+        &mut pix_vline,
+        non_vline.as_ref(),
+        pix,
+        tvs,
+        v_lines,
+    );
     drop(intersections);
     let mut pix_intersections: Option<PBits> = None;
     if pix_hline.is_some() {
         if let Some(vl) = pix_vline.as_ref() {
             pix_intersections = Some(vl.and(pix_hline.as_ref().unwrap()));
         }
-        if filter_false_positives(resolution, non_hline.as_ref().unwrap(), pix_intersections.as_ref(), pix_hline.as_mut().unwrap()) == 0 {
+        if filter_false_positives(
+            resolution,
+            non_hline.as_ref().unwrap(),
+            pix_intersections.as_ref(),
+            pix_hline.as_mut().unwrap(),
+        ) == 0
+        {
             pix_hline = None;
         }
     }
-    find_and_remove_hlines(pix_intersections.as_ref(), *vertical_x, *vertical_y, &mut pix_hline, non_hline.as_ref(), pix, tvs, h_lines);
+    find_and_remove_hlines(
+        pix_intersections.as_ref(),
+        *vertical_x,
+        *vertical_y,
+        &mut pix_hline,
+        non_hline.as_ref(),
+        pix,
+        tvs,
+        h_lines,
+    );
     if let (Some(vl), Some(hl)) = (pix_vline.as_ref(), pix_hline.as_ref()) {
         let inter = vl.and(hl);
         let residue = inter.dilate_brick(5, 5);
@@ -616,9 +785,25 @@ pub fn prepare_lines(bin: &mut Bitmap, resolution: i32, col_find: bool) -> PageP
     let h_lines = tvs.new_list();
     let mut vertical_x = 0;
     let mut vertical_y = 1;
-    let bits = find_and_remove_lines_bits(resolution, bin, &mut vertical_x, &mut vertical_y, &mut tvs, v_lines, h_lines);
+    let bits = find_and_remove_lines_bits(
+        resolution,
+        bin,
+        &mut vertical_x,
+        &mut vertical_y,
+        &mut tvs,
+        v_lines,
+        h_lines,
+    );
     if !col_find {
         tvs.clear_list(v_lines);
     }
-    PagePrep { tvs, v_lines, h_lines, vertical_x, vertical_y, photo_mask: None, bits: Some(bits) }
+    PagePrep {
+        tvs,
+        v_lines,
+        h_lines,
+        vertical_x,
+        vertical_y,
+        photo_mask: None,
+        bits: Some(bits),
+    }
 }

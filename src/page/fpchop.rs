@@ -12,7 +12,7 @@ use super::blobbox::Heap;
 use super::elist::{EIt, Links, ListId, NIL};
 use super::geom::{ICoord, TBox};
 use super::ocr::{W_BOL, W_DONT_CHOP, W_EOL, W_REP_CHAR};
-use super::outline::{Outlines, K_MAX_OUTLINE_LENGTH, STEP_COORDS};
+use super::outline::{K_MAX_OUTLINE_LENGTH, Outlines, STEP_COORDS};
 
 pub const TEXTORD_FP_CHOP_ERROR: i32 = 2;
 
@@ -34,7 +34,12 @@ struct Frags {
 }
 
 impl Frags {
-    fn new() -> Frags { Frags { f: Vec::new(), l: Links::new(false) } }
+    fn new() -> Frags {
+        Frags {
+            f: Vec::new(),
+            l: Links::new(false),
+        }
+    }
     fn add(&mut self, fr: Frag) -> u32 {
         self.f.push(fr);
         self.l.add_elem()
@@ -68,7 +73,11 @@ impl Outlines {
             pos += STEP_COORDS[nd as usize];
             if (dirdiff == 64 || dirdiff == -64) && stepindex > 0 {
                 stepindex -= 2;
-                prevdir = if stepindex >= 0 { steps[stepindex as usize] as i32 * 32 } else { lastdir };
+                prevdir = if stepindex >= 0 {
+                    steps[stepindex as usize] as i32 * 32
+                } else {
+                    lastdir
+                };
             } else {
                 prevdir = dir;
             }
@@ -76,7 +85,10 @@ impl Outlines {
         }
         let mut start = startpt;
         loop {
-            let dirdiff = diff(steps[(stepindex - 1) as usize] as i32 * 32, steps[0] as i32 * 32);
+            let dirdiff = diff(
+                steps[(stepindex - 1) as usize] as i32 * 32,
+                steps[0] as i32 * 32,
+            );
             if dirdiff == 64 || dirdiff == -64 {
                 start += STEP_COORDS[steps[0] as usize];
                 stepindex -= 2;
@@ -113,7 +125,14 @@ fn frag_close(ols: &mut Outlines, fr: &Frag) -> Option<u32> {
 }
 
 /// `split_to_blob`: `blob` (BLOBNBOX, may be NIL) is chopped; the pieces go to the left/right outline lists.
-pub fn split_to_blob(h: &mut Heap, blob: u32, chop_coord: i32, pitch_error: f32, left: ListId, right: ListId) {
+pub fn split_to_blob(
+    h: &mut Heap,
+    blob: u32,
+    chop_coord: i32,
+    pitch_error: f32,
+    left: ListId,
+    right: ListId,
+) {
     let real_cblob = if blob != NIL {
         let c = h.bb[blob as usize].cblob;
         h.bb[blob as usize].cblob = NIL;
@@ -128,7 +147,14 @@ pub fn split_to_blob(h: &mut Heap, blob: u32, chop_coord: i32, pitch_error: f32,
 }
 
 /// `fixed_chop_cblob`
-fn fixed_chop_cblob(h: &mut Heap, blob: u32, chop_coord: i32, pitch_error: f32, left: ListId, right: ListId) {
+fn fixed_chop_cblob(
+    h: &mut Heap,
+    blob: u32,
+    chop_coord: i32,
+    pitch_error: f32,
+    left: ListId,
+    right: ListId,
+) {
     let mut left_it = EIt::new(&h.ols.links, left);
     let mut right_it = EIt::new(&h.ols.links, right);
     let new_outlines = h.ols.links.new_list();
@@ -137,7 +163,14 @@ fn fixed_chop_cblob(h: &mut Heap, blob: u32, chop_coord: i32, pitch_error: f32, 
         while !right_it.empty(&h.ols.links) {
             let old = right_it.extract(&mut h.ols.links);
             right_it.forward(&h.ols.links);
-            fixed_split_coutline(&mut h.ols, old, chop_coord, pitch_error, &mut left_it, &mut new_it);
+            fixed_split_coutline(
+                &mut h.ols,
+                old,
+                chop_coord,
+                pitch_error,
+                &mut left_it,
+                &mut new_it,
+            );
         }
         right_it.add_list_before(&mut h.ols.links, new_outlines);
     }
@@ -147,18 +180,35 @@ fn fixed_chop_cblob(h: &mut Heap, blob: u32, chop_coord: i32, pitch_error: f32, 
         blob_it.mark_cycle_pt();
         while !blob_it.cycled_list(&h.ols.links) {
             let o = blob_it.extract(&mut h.ols.links);
-            fixed_split_coutline(&mut h.ols, o, chop_coord, pitch_error, &mut left_it, &mut right_it);
+            fixed_split_coutline(
+                &mut h.ols,
+                o,
+                chop_coord,
+                pitch_error,
+                &mut left_it,
+                &mut right_it,
+            );
             blob_it.forward(&h.ols.links);
         }
     }
 }
 
 /// `fixed_split_coutline`
-fn fixed_split_coutline(ols: &mut Outlines, srcline: u32, chop_coord: i32, pitch_error: f32, left_it: &mut EIt, right_it: &mut EIt) {
+fn fixed_split_coutline(
+    ols: &mut Outlines,
+    srcline: u32,
+    chop_coord: i32,
+    pitch_error: f32,
+    left_it: &mut EIt,
+    right_it: &mut EIt,
+) {
     let srcbox = ols.get(srcline).bx;
-    if srcbox.l + srcbox.r <= chop_coord * 2 && (srcbox.r as f32) < chop_coord as f32 + pitch_error {
+    if srcbox.l + srcbox.r <= chop_coord * 2 && (srcbox.r as f32) < chop_coord as f32 + pitch_error
+    {
         left_it.add_after_then_move(&mut ols.links, srcline);
-    } else if srcbox.l + srcbox.r > chop_coord * 2 && srcbox.l as f32 > chop_coord as f32 - pitch_error {
+    } else if srcbox.l + srcbox.r > chop_coord * 2
+        && srcbox.l as f32 > chop_coord as f32 - pitch_error
+    {
         right_it.add_before_stay_put(&mut ols.links, srcline);
     } else {
         let mut left_frags = Frags::new();
@@ -204,7 +254,15 @@ fn fixed_split_coutline(ols: &mut Outlines, srcline: u32, chop_coord: i32, pitch
 }
 
 /// `fixed_chop_coutline`
-fn fixed_chop_coutline(ols: &mut Outlines, srcline: u32, chop_coord: i32, pitch_error: f32, frags: &mut Frags, left_frags: ListId, right_frags: ListId) -> bool {
+fn fixed_chop_coutline(
+    ols: &mut Outlines,
+    srcline: u32,
+    chop_coord: i32,
+    pitch_error: f32,
+    frags: &mut Frags,
+    left_frags: ListId,
+    right_frags: ListId,
+) -> bool {
     let ol = ols.get(srcline).clone();
     let length = ol.steps.len() as i32;
     let mut pos = ol.start;
@@ -249,7 +307,9 @@ fn fixed_chop_coutline(ols: &mut Outlines, srcline: u32, chop_coord: i32, pitch_
             }
         }
         if !first_frag {
-            save_chop_cfragment(head_index, head_pos, tail_index, tail_pos, &ol.steps, frags, left_frags);
+            save_chop_cfragment(
+                head_index, head_pos, tail_index, tail_pos, &ol.steps, frags, left_frags,
+            );
         } else {
             first_index = tail_index;
             first_pos = tail_pos;
@@ -267,7 +327,15 @@ fn fixed_chop_coutline(ols: &mut Outlines, srcline: u32, chop_coord: i32, pitch_
                     break;
                 }
             }
-            save_chop_cfragment(head_index, head_pos, tail_index, tail_pos, &ol.steps, frags, right_frags);
+            save_chop_cfragment(
+                head_index,
+                head_pos,
+                tail_index,
+                tail_pos,
+                &ol.steps,
+                frags,
+                right_frags,
+            );
             while ol.step(tail_index as usize).x == 0 {
                 adv(&mut tail_index, &mut tail_pos);
             }
@@ -278,12 +346,28 @@ fn fixed_chop_coutline(ols: &mut Outlines, srcline: u32, chop_coord: i32, pitch_
             break;
         }
     }
-    save_chop_cfragment(head_index, head_pos, first_index, first_pos, &ol.steps, frags, left_frags);
+    save_chop_cfragment(
+        head_index,
+        head_pos,
+        first_index,
+        first_pos,
+        &ol.steps,
+        frags,
+        left_frags,
+    );
     true
 }
 
 /// `save_chop_cfragment`
-fn save_chop_cfragment(head_index: i32, head_pos: ICoord, tail_index: i32, tail_pos: ICoord, steps: &[u8], frags: &mut Frags, list: ListId) {
+fn save_chop_cfragment(
+    head_index: i32,
+    head_pos: ICoord,
+    tail_index: i32,
+    tail_pos: ICoord,
+    steps: &[u8],
+    frags: &mut Frags,
+    list: ListId,
+) {
     let len = steps.len() as i32;
     let mut stepcount = tail_index - head_index;
     if stepcount < 0 {
@@ -303,8 +387,20 @@ fn save_chop_cfragment(head_index: i32, head_pos: ICoord, tail_index: i32, tail_
         fs.push(steps[(i % len) as usize]);
         i += 1;
     }
-    let head = frags.add(Frag { start: head_pos, end: tail_pos, ycoord: head_pos.y, steps: Some(fs), other_end: NIL });
-    let tail = frags.add(Frag { start: head_pos, end: tail_pos, ycoord: tail_pos.y, steps: None, other_end: head });
+    let head = frags.add(Frag {
+        start: head_pos,
+        end: tail_pos,
+        ycoord: head_pos.y,
+        steps: Some(fs),
+        other_end: NIL,
+    });
+    let tail = frags.add(Frag {
+        start: head_pos,
+        end: tail_pos,
+        ycoord: tail_pos.y,
+        steps: None,
+        other_end: head,
+    });
     frags.f[head as usize].other_end = tail;
     add_frag_to_list(frags, head, list);
     add_frag_to_list(frags, tail, list);
@@ -318,7 +414,9 @@ fn add_frag_to_list(frags: &mut Frags, frag: u32, list: ListId) {
         while !it.cycled_list(&frags.l) {
             let d = &frags.f[it.data() as usize];
             let fr = &frags.f[frag as usize];
-            if d.ycoord > fr.ycoord || (d.ycoord == fr.ycoord && frags.f[fr.other_end as usize].ycoord < fr.ycoord) {
+            if d.ycoord > fr.ycoord
+                || (d.ycoord == fr.ycoord && frags.f[fr.other_end as usize].ycoord < fr.ycoord)
+            {
                 it.add_before_then_move(&mut frags.l, frag);
                 return;
             }
@@ -329,7 +427,14 @@ fn add_frag_to_list(frags: &mut Frags, frag: u32, list: ListId) {
 }
 
 /// `close_chopped_cfragments`
-fn close_chopped_cfragments(ols: &mut Outlines, frags: &mut Frags, list: ListId, children: ListId, pitch_error: f32, dest_it: &mut EIt) {
+fn close_chopped_cfragments(
+    ols: &mut Outlines,
+    frags: &mut Frags,
+    list: ListId,
+    children: ListId,
+    pitch_error: f32,
+    dest_it: &mut EIt,
+) {
     let mut frag_it = EIt::new(&frags.l, list);
     let mut child_it = EIt::new(&ols.links, children);
     while !frag_it.empty(&frags.l) {
@@ -337,8 +442,14 @@ fn close_chopped_cfragments(ols: &mut Outlines, frags: &mut Frags, list: ListId,
         let bottom = frag_it.extract(&mut frags.l);
         frag_it.forward(&frags.l);
         let top0 = frag_it.data();
-        let (bs, ts) = (frags.f[bottom as usize].steps.is_some(), frags.f[top0 as usize].steps.is_some());
-        if bs == ts && frags.f[frag_it.data_relative(&frags.l, 1) as usize].ycoord == frags.f[top0 as usize].ycoord {
+        let (bs, ts) = (
+            frags.f[bottom as usize].steps.is_some(),
+            frags.f[top0 as usize].steps.is_some(),
+        );
+        if bs == ts
+            && frags.f[frag_it.data_relative(&frags.l, 1) as usize].ycoord
+                == frags.f[top0 as usize].ycoord
+        {
             frag_it.forward(&frags.l);
         }
         let top = frag_it.extract(&mut frags.l);
@@ -368,9 +479,18 @@ fn close_chopped_cfragments(ols: &mut Outlines, frags: &mut Frags, list: ListId,
 }
 
 /// `join_chopped_fragments`
-fn join_chopped_fragments(ols: &mut Outlines, frags: &mut Frags, bottom: u32, top: u32) -> Option<u32> {
+fn join_chopped_fragments(
+    ols: &mut Outlines,
+    frags: &mut Frags,
+    bottom: u32,
+    top: u32,
+) -> Option<u32> {
     if frags.f[bottom as usize].other_end == top {
-        let fr = if frags.f[bottom as usize].steps.is_none() { frags.f[top as usize].clone() } else { frags.f[bottom as usize].clone() };
+        let fr = if frags.f[bottom as usize].steps.is_none() {
+            frags.f[top as usize].clone()
+        } else {
+            frags.f[bottom as usize].clone()
+        };
         return frag_close(ols, &fr);
     }
     if frags.f[bottom as usize].steps.is_none() {
@@ -380,7 +500,10 @@ fn join_chopped_fragments(ols: &mut Outlines, frags: &mut Frags, bottom: u32, to
         let t2 = frags.f[top as usize].other_end;
         join_segments(frags, t2, bottom);
     }
-    let (toe, boe) = (frags.f[top as usize].other_end, frags.f[bottom as usize].other_end);
+    let (toe, boe) = (
+        frags.f[top as usize].other_end,
+        frags.f[bottom as usize].other_end,
+    );
     frags.f[toe as usize].other_end = boe;
     frags.f[boe as usize].other_end = toe;
     None
@@ -445,7 +568,15 @@ pub fn fixed_pitch_words(h: &mut Heap, row: u32) -> u32 {
     let mut prev_chop_coord = cells[0].x;
     let mut word = NIL;
     while rep_left < cells[0].x {
-        word = add_repeated_word(h, &mut rep_words, &mut rep_left, &mut prev_chop_coord, &mut blanks, fixed_pitch, &mut word_it);
+        word = add_repeated_word(
+            h,
+            &mut rep_words,
+            &mut rep_left,
+            &mut prev_chop_coord,
+            &mut blanks,
+            fixed_pitch,
+            &mut word_it,
+        );
     }
     // cell_it.mark_cycle_pt(); skipped if the first cell is not greater than prev_chop_coord
     let mut ci = 0usize;
@@ -476,7 +607,11 @@ pub fn fixed_pitch_words(h: &mut Heap, row: u32) -> u32 {
             cblob_it.add_after_then_move(&mut h.cbl, nb);
         } else {
             let new_blanks: u8 = if rep_left < chop_coord {
-                if rep_left > prev_chop_coord { (((rep_left - prev_chop_coord) as f32 / fixed_pitch) as f64 + 0.5).floor() as u8 } else { 0 }
+                if rep_left > prev_chop_coord {
+                    (((rep_left - prev_chop_coord) as f32 / fixed_pitch) as f64 + 0.5).floor() as u8
+                } else {
+                    0
+                }
             } else if chop_coord > prev_chop_coord {
                 (((chop_coord - prev_chop_coord) as f32 / fixed_pitch) as f64 + 0.5).floor() as u8
             } else {
@@ -499,7 +634,15 @@ pub fn fixed_pitch_words(h: &mut Heap, row: u32) -> u32 {
                 blanks = blanks.wrapping_add(new_blanks);
             }
             while rep_left < chop_coord {
-                word = add_repeated_word(h, &mut rep_words, &mut rep_left, &mut prev_chop_coord, &mut blanks, fixed_pitch, &mut word_it);
+                word = add_repeated_word(
+                    h,
+                    &mut rep_words,
+                    &mut rep_left,
+                    &mut prev_chop_coord,
+                    &mut blanks,
+                    fixed_pitch,
+                    &mut word_it,
+                );
             }
         }
         if prev_chop_coord < chop_coord {
@@ -516,11 +659,22 @@ pub fn fixed_pitch_words(h: &mut Heap, row: u32) -> u32 {
         }
     }
     while !rep_words.is_empty() {
-        add_repeated_word(h, &mut rep_words, &mut rep_left, &mut prev_chop_coord, &mut blanks, fixed_pitch, &mut word_it);
+        add_repeated_word(
+            h,
+            &mut rep_words,
+            &mut rep_left,
+            &mut prev_chop_coord,
+            &mut blanks,
+            fixed_pitch,
+            &mut word_it,
+        );
     }
     let last = word_it.data();
     h.ocr.werds[last as usize].set_flag(W_EOL, true);
-    let (kern, space) = (h.rows[row as usize].kern_size as i16 as i32, h.rows[row as usize].space_size as i16 as i32);
+    let (kern, space) = (
+        h.rows[row as usize].kern_size as i16 as i32,
+        h.rows[row as usize].space_size as i16 as i32,
+    );
     let real_row = h.new_ocr_row_from(row, kern, space);
     let wl = h.ocr.rows[real_row as usize].words;
     let mut wit = EIt::new(&h.ocr.werdl, wl);
@@ -543,9 +697,18 @@ pub fn new_cblob_from_outlines(h: &mut Heap, list: ListId) -> u32 {
 }
 
 /// `add_repeated_word`
-fn add_repeated_word(h: &mut Heap, rep: &mut Vec<u32>, rep_left: &mut i32, prev_chop_coord: &mut i32, blanks: &mut u8, pitch: f32, word_it: &mut EIt) -> u32 {
+fn add_repeated_word(
+    h: &mut Heap,
+    rep: &mut Vec<u32>,
+    rep_left: &mut i32,
+    prev_chop_coord: &mut i32,
+    blanks: &mut u8,
+    pitch: f32,
+    word_it: &mut EIt,
+) -> u32 {
     if *rep_left > *prev_chop_coord {
-        let nb = ((((*rep_left - *prev_chop_coord) as f32 / pitch) as f64 + 0.5).floor() as u8) as i16 as i32;
+        let nb = ((((*rep_left - *prev_chop_coord) as f32 / pitch) as f64 + 0.5).floor() as u8)
+            as i16 as i32;
         *blanks = (*blanks as i32 + nb) as u8;
     }
     let word = rep.pop().expect("repeated word");

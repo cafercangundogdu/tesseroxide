@@ -20,7 +20,7 @@
 use std::arch::aarch64::*;
 use std::arch::asm;
 
-use crate::act::{mul_add_at, Site};
+use crate::act::{Site, mul_add_at};
 
 /// acc += W(4 rows x 4 k, 16 bytes) · x[4*L .. 4*L+4]   (4-element dot product per row)
 #[inline(always)]
@@ -45,7 +45,13 @@ unsafe fn smmla(mut acc: int32x4_t, a: int8x16_t, b: int8x16_t) -> int32x4_t {
 }
 
 /// "panel" layout. `at(r, c)` = W[r][c] (r < m, c < k).
-pub fn pack_panel(m: usize, mp: usize, k: usize, kq: usize, at: impl Fn(usize, usize) -> i8) -> Vec<i8> {
+pub fn pack_panel(
+    m: usize,
+    mp: usize,
+    k: usize,
+    kq: usize,
+    at: impl Fn(usize, usize) -> i8,
+) -> Vec<i8> {
     let ng = kq / 4;
     let mut w = vec![0i8; mp * kq];
     for r in 0..m {
@@ -58,7 +64,13 @@ pub fn pack_panel(m: usize, mp: usize, k: usize, kq: usize, at: impl Fn(usize, u
 }
 
 /// "mmla" layout.
-pub fn pack_mmla(m: usize, mp: usize, k: usize, kq: usize, at: impl Fn(usize, usize) -> i8) -> Vec<i8> {
+pub fn pack_mmla(
+    m: usize,
+    mp: usize,
+    k: usize,
+    kq: usize,
+    at: impl Fn(usize, usize) -> i8,
+) -> Vec<i8> {
     let kb = kq / 8;
     let mut w = vec![0i8; mp * kq];
     for r in 0..m {
@@ -75,7 +87,11 @@ pub fn pack_mmla(m: usize, mp: usize, k: usize, kq: usize, at: impl Fn(usize, us
 
 #[inline(always)]
 unsafe fn tile_dot<const P: usize, const N: usize>(
-    w: *const i8, pstride: usize, x: &[*const i8; N], ng: usize, out: &[*mut i32; N],
+    w: *const i8,
+    pstride: usize,
+    x: &[*const i8; N],
+    ng: usize,
+    out: &[*mut i32; N],
 ) {
     unsafe {
         let mut acc = [[[vdupq_n_s32(0); 4]; P]; N];
@@ -113,7 +129,14 @@ unsafe fn tile_dot<const P: usize, const N: usize>(
 
 /// out[j*mp + r] = sum_c W[r][c] x_j[c]. `xcol(j)` is the start of column j (kq readable bytes, pads are 0).
 #[target_feature(enable = "neon,dotprod")]
-pub unsafe fn gemm_dot(w: &[i8], mp: usize, kq: usize, xcol: impl Fn(usize) -> *const i8, n: usize, out: &mut [i32]) {
+pub unsafe fn gemm_dot(
+    w: &[i8],
+    mp: usize,
+    kq: usize,
+    xcol: impl Fn(usize) -> *const i8,
+    n: usize,
+    out: &mut [i32],
+) {
     unsafe {
         let ng = kq / 4;
         let pstride = ng * 64;
@@ -144,12 +167,23 @@ pub unsafe fn gemm_dot(w: &[i8], mp: usize, kq: usize, xcol: impl Fn(usize) -> *
             if p + 2 <= np {
                 let mut j = 0;
                 while j + 3 <= n {
-                    tile_dot::<2, 3>(pw, pstride, &[xcol(j), xcol(j + 1), xcol(j + 2)], ng,
-                        &[o.add(j * mp), o.add((j + 1) * mp), o.add((j + 2) * mp)]);
+                    tile_dot::<2, 3>(
+                        pw,
+                        pstride,
+                        &[xcol(j), xcol(j + 1), xcol(j + 2)],
+                        ng,
+                        &[o.add(j * mp), o.add((j + 1) * mp), o.add((j + 2) * mp)],
+                    );
                     j += 3;
                 }
                 match n - j {
-                    2 => tile_dot::<2, 2>(pw, pstride, &[xcol(j), xcol(j + 1)], ng, &[o.add(j * mp), o.add((j + 1) * mp)]),
+                    2 => tile_dot::<2, 2>(
+                        pw,
+                        pstride,
+                        &[xcol(j), xcol(j + 1)],
+                        ng,
+                        &[o.add(j * mp), o.add((j + 1) * mp)],
+                    ),
                     1 => tile_dot::<2, 1>(pw, pstride, &[xcol(j)], ng, &[o.add(j * mp)]),
                     _ => {}
                 }
@@ -157,8 +191,18 @@ pub unsafe fn gemm_dot(w: &[i8], mp: usize, kq: usize, xcol: impl Fn(usize) -> *
             } else {
                 let mut j = 0;
                 while j + 4 <= n {
-                    tile_dot::<1, 4>(pw, pstride, &[xcol(j), xcol(j + 1), xcol(j + 2), xcol(j + 3)], ng,
-                        &[o.add(j * mp), o.add((j + 1) * mp), o.add((j + 2) * mp), o.add((j + 3) * mp)]);
+                    tile_dot::<1, 4>(
+                        pw,
+                        pstride,
+                        &[xcol(j), xcol(j + 1), xcol(j + 2), xcol(j + 3)],
+                        ng,
+                        &[
+                            o.add(j * mp),
+                            o.add((j + 1) * mp),
+                            o.add((j + 2) * mp),
+                            o.add((j + 3) * mp),
+                        ],
+                    );
                     j += 4;
                 }
                 while j < n {
@@ -177,14 +221,21 @@ pub unsafe fn gemm_dot(w: &[i8], mp: usize, kq: usize, xcol: impl Fn(usize) -> *
 
 #[inline(always)]
 unsafe fn tile_neon<const P: usize, const N: usize>(
-    w: *const i8, pstride: usize, x: &[*const i8; N], ng: usize, out: &[*mut i32; N],
+    w: *const i8,
+    pstride: usize,
+    x: &[*const i8; N],
+    ng: usize,
+    out: &[*mut i32; N],
 ) {
     unsafe {
         // [j][p][q][0: rows 0-1, 1: rows 2-3]
         let mut acc = [[[[vdupq_n_s32(0); 2]; 4]; P]; N];
         for g in 0..ng {
-            let xb: [int8x16_t; N] =
-                std::array::from_fn(|j| vreinterpretq_s8_s32(vdupq_n_s32((x[j].add(g * 4) as *const i32).read_unaligned())));
+            let xb: [int8x16_t; N] = std::array::from_fn(|j| {
+                vreinterpretq_s8_s32(vdupq_n_s32(
+                    (x[j].add(g * 4) as *const i32).read_unaligned(),
+                ))
+            });
             for p in 0..P {
                 let wb = w.add(p * pstride + g * 64);
                 for q in 0..4 {
@@ -201,7 +252,10 @@ unsafe fn tile_neon<const P: usize, const N: usize>(
         for j in 0..N {
             for p in 0..P {
                 for q in 0..4 {
-                    vst1q_s32(out[j].add(p * 16 + q * 4), vpaddq_s32(acc[j][p][q][0], acc[j][p][q][1]));
+                    vst1q_s32(
+                        out[j].add(p * 16 + q * 4),
+                        vpaddq_s32(acc[j][p][q][0], acc[j][p][q][1]),
+                    );
                 }
             }
         }
@@ -209,7 +263,14 @@ unsafe fn tile_neon<const P: usize, const N: usize>(
 }
 
 #[target_feature(enable = "neon")]
-pub unsafe fn gemm_neon(w: &[i8], mp: usize, kq: usize, xcol: impl Fn(usize) -> *const i8, n: usize, out: &mut [i32]) {
+pub unsafe fn gemm_neon(
+    w: &[i8],
+    mp: usize,
+    kq: usize,
+    xcol: impl Fn(usize) -> *const i8,
+    n: usize,
+    out: &mut [i32],
+) {
     unsafe {
         let ng = kq / 4;
         let pstride = ng * 64;
@@ -228,7 +289,13 @@ pub unsafe fn gemm_neon(w: &[i8], mp: usize, kq: usize, xcol: impl Fn(usize) -> 
             } else {
                 let mut j = 0;
                 while j + 2 <= n {
-                    tile_neon::<1, 2>(pw, pstride, &[xcol(j), xcol(j + 1)], ng, &[o.add(j * mp), o.add((j + 1) * mp)]);
+                    tile_neon::<1, 2>(
+                        pw,
+                        pstride,
+                        &[xcol(j), xcol(j + 1)],
+                        ng,
+                        &[o.add(j * mp), o.add((j + 1) * mp)],
+                    );
                     j += 2;
                 }
                 if j < n {
@@ -245,7 +312,13 @@ pub unsafe fn gemm_neon(w: &[i8], mp: usize, kq: usize, xcol: impl Fn(usize) -> 
 // (for odd n the last column is zero). P panels x C column pairs, 8PC accumulators.
 
 /// Packs x into the mmla layout; `xcol(j)` is the start of column j (k bytes).
-pub fn pack_x_mmla(buf: &mut Vec<u8>, k: usize, kq: usize, n: usize, xcol: impl Fn(usize) -> *const i8) {
+pub fn pack_x_mmla(
+    buf: &mut Vec<u8>,
+    k: usize,
+    kq: usize,
+    n: usize,
+    xcol: impl Fn(usize) -> *const i8,
+) {
     let kb = kq / 8;
     let ncp = n.div_ceil(2);
     buf.clear();
@@ -259,7 +332,8 @@ pub fn pack_x_mmla(buf: &mut Vec<u8>, k: usize, kq: usize, n: usize, xcol: impl 
         unsafe {
             let src = xcol(j) as *const u8;
             for b in 0..full {
-                (bp.add(d0 + b * 16) as *mut u64).write_unaligned((src.add(b * 8) as *const u64).read_unaligned());
+                (bp.add(d0 + b * 16) as *mut u64)
+                    .write_unaligned((src.add(b * 8) as *const u64).read_unaligned());
             }
             if rem > 0 {
                 std::ptr::copy_nonoverlapping(src.add(full * 8), bp.add(d0 + full * 16), rem);
@@ -270,7 +344,13 @@ pub fn pack_x_mmla(buf: &mut Vec<u8>, k: usize, kq: usize, n: usize, xcol: impl 
 
 #[inline(always)]
 unsafe fn tile_mmla<const P: usize, const C: usize>(
-    w: *const i8, pstride: usize, x: &[*const i8; C], kb: usize, out: &[*mut i32; C], two: &[bool; C], mp: usize,
+    w: *const i8,
+    pstride: usize,
+    x: &[*const i8; C],
+    kb: usize,
+    out: &[*mut i32; C],
+    two: &[bool; C],
+    mp: usize,
 ) {
     unsafe {
         let mut acc = [[[vdupq_n_s32(0); 8]; P]; C];
@@ -317,11 +397,27 @@ pub unsafe fn gemm_mmla(w: &[i8], mp: usize, kq: usize, xm: &[u8], n: usize, out
         if ncp == 1 {
             let mut p = 0;
             while p + 2 <= np {
-                tile_mmla::<2, 1>(wp.add(p * pstride), pstride, &[xc(0)], kb, &[op.add(p * 16)], &[two(0)], mp);
+                tile_mmla::<2, 1>(
+                    wp.add(p * pstride),
+                    pstride,
+                    &[xc(0)],
+                    kb,
+                    &[op.add(p * 16)],
+                    &[two(0)],
+                    mp,
+                );
                 p += 2;
             }
             if p < np {
-                tile_mmla::<1, 1>(wp.add(p * pstride), pstride, &[xc(0)], kb, &[op.add(p * 16)], &[two(0)], mp);
+                tile_mmla::<1, 1>(
+                    wp.add(p * pstride),
+                    pstride,
+                    &[xc(0)],
+                    kb,
+                    &[op.add(p * 16)],
+                    &[two(0)],
+                    mp,
+                );
             }
             return;
         }
@@ -331,7 +427,15 @@ pub unsafe fn gemm_mmla(w: &[i8], mp: usize, kq: usize, xm: &[u8], n: usize, out
             let o = op.add(p * 16);
             let mut c = 0;
             while c + 2 <= ncp {
-                tile_mmla::<1, 2>(pw, pstride, &[xc(c), xc(c + 1)], kb, &[oc(o, c), oc(o, c + 1)], &[two(c), two(c + 1)], mp);
+                tile_mmla::<1, 2>(
+                    pw,
+                    pstride,
+                    &[xc(c), xc(c + 1)],
+                    kb,
+                    &[oc(o, c), oc(o, c + 1)],
+                    &[two(c), two(c + 1)],
+                    mp,
+                );
                 c += 2;
             }
             if c < ncp {
@@ -352,14 +456,19 @@ pub unsafe fn gemm_mmla(w: &[i8], mp: usize, kq: usize, xm: &[u8], n: usize, out
 
 #[inline(always)]
 unsafe fn tile_f32<const R: usize, const N: usize>(
-    w: *const f32, kp: usize, k: usize, x: &[*const f32; N], out: &[*mut f32; N],
+    w: *const f32,
+    kp: usize,
+    k: usize,
+    x: &[*const f32; N],
+    out: &[*mut f32; N],
 ) {
     unsafe {
         let k8 = k / 8 * 8;
         let mut acc = [[[vdupq_n_f32(0.0); 2]; R]; N];
         let mut c = 0;
         while c < k8 {
-            let xv: [[float32x4_t; 2]; N] = std::array::from_fn(|j| [vld1q_f32(x[j].add(c)), vld1q_f32(x[j].add(c + 4))]);
+            let xv: [[float32x4_t; 2]; N] =
+                std::array::from_fn(|j| [vld1q_f32(x[j].add(c)), vld1q_f32(x[j].add(c + 4))]);
             for r in 0..R {
                 let w0 = vld1q_f32(w.add(r * kp + c));
                 let w1 = vld1q_f32(w.add(r * kp + c + 4));
@@ -405,7 +514,15 @@ unsafe fn tile_f32<const R: usize, const N: usize>(
 
 /// out[j*m + r] = DotProductNEON(W[r][0..k], x[j*kp ..][0..k])
 #[target_feature(enable = "neon")]
-pub unsafe fn gemm_f32_neon(w: &[f32], m: usize, k: usize, kp: usize, x: &[f32], n: usize, out: &mut [f32]) {
+pub unsafe fn gemm_f32_neon(
+    w: &[f32],
+    m: usize,
+    k: usize,
+    kp: usize,
+    x: &[f32],
+    n: usize,
+    out: &mut [f32],
+) {
     unsafe {
         let wp = w.as_ptr();
         let xp = x.as_ptr();

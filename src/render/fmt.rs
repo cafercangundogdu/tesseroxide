@@ -6,23 +6,43 @@
 /// C++ single expression `a * b + c`, with the rounding of the Tesseract build on this architecture
 /// (on aarch64 and x86-64-v3 `fmadd` via fp-contract; see [`crate::act::fma_contract`]).
 #[inline]
-pub fn fma32(a: f32, b: f32, c: f32) -> f32 { if crate::act::fma_contract() { a.mul_add(b, c) } else { a * b + c } }
+pub fn fma32(a: f32, b: f32, c: f32) -> f32 {
+    if crate::act::fma_contract() {
+        a.mul_add(b, c)
+    } else {
+        a * b + c
+    }
+}
 
 /// Double version of [`fma32`].
 #[inline]
-pub fn fma64(a: f64, b: f64, c: f64) -> f64 { if crate::act::fma_contract() { a.mul_add(b, c) } else { a * b + c } }
+pub fn fma64(a: f64, b: f64, c: f64) -> f64 {
+    if crate::act::fma_contract() {
+        a.mul_add(b, c)
+    } else {
+        a * b + c
+    }
+}
 
 /// `printf("%.{prec}g", x)` (and `ostream.precision(prec) << x`).
 pub fn g(x: f64, prec: usize) -> String {
     let prec = prec.max(1);
     if x.is_nan() {
-        return if x.is_sign_negative() { "-nan".into() } else { "nan".into() };
+        return if x.is_sign_negative() {
+            "-nan".into()
+        } else {
+            "nan".into()
+        };
     }
     if x.is_infinite() {
         return if x < 0.0 { "-inf".into() } else { "inf".into() };
     }
     if x == 0.0 {
-        return if x.is_sign_negative() { "-0".into() } else { "0".into() };
+        return if x.is_sign_negative() {
+            "-0".into()
+        } else {
+            "0".into()
+        };
     }
     let e = format!("{:.*e}", prec - 1, x);
     let (mant, exp) = e.split_once('e').unwrap();
@@ -45,7 +65,9 @@ fn strip_zeros(s: &str) -> &str {
 }
 
 /// `std::to_string(float/double)` = `%f`.
-pub fn f6(x: f64) -> String { format!("{x:.6}") }
+pub fn f6(x: f64) -> String {
+    format!("{x:.6}")
+}
 
 #[cfg(test)]
 mod tests {

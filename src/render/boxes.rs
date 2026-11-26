@@ -9,8 +9,8 @@
 //! `GetWordStrBoxText` (wordstrboxrenderer.cpp). All traverse strictly left to right (`LTRResultIterator`);
 //! the y axis is flipped bottom-up with the full image height (`image_height_` = [`Page::height`]).
 use super::{Doc, PageInput, Renderer};
-use crate::result::iter::{Level, ResultIter};
 use crate::result::Page;
+use crate::result::iter::{Level, ResultIter};
 use std::fmt::Write as _;
 use std::io::Write;
 
@@ -24,8 +24,20 @@ pub fn box_text(page: &Page, page_number: i32) -> String {
     let mut it = ResultIter::new_ltr(page);
     loop {
         if let Some(b) = it.bounding_box(Level::Symbol) {
-            let t: String = it.utf8_text(Level::Symbol).unwrap_or_default().chars().map(|c| if c == ' ' { REJECT } else { c }).collect();
-            let _ = writeln!(s, "{t} {} {} {} {} {page_number}", b.left, h - b.bottom, b.right, h - b.top);
+            let t: String = it
+                .utf8_text(Level::Symbol)
+                .unwrap_or_default()
+                .chars()
+                .map(|c| if c == ' ' { REJECT } else { c })
+                .collect();
+            let _ = writeln!(
+                s,
+                "{t} {} {} {} {} {page_number}",
+                b.left,
+                h - b.bottom,
+                b.right,
+                h - b.top
+            );
         }
         if !it.next(Level::Symbol) {
             break;
@@ -34,8 +46,21 @@ pub fn box_text(page: &Page, page_number: i32) -> String {
     s
 }
 
-fn add_box_to_lstm(right: i32, bottom: i32, top: i32, image_height: i32, page_num: i32, s: &mut String) {
-    let _ = write!(s, " {} {} {} {page_num}", image_height - bottom, right + 5, image_height - top);
+fn add_box_to_lstm(
+    right: i32,
+    bottom: i32,
+    top: i32,
+    image_height: i32,
+    page_num: i32,
+    s: &mut String,
+) {
+    let _ = write!(
+        s,
+        " {} {} {} {page_num}",
+        image_height - bottom,
+        right + 5,
+        image_height - top
+    );
 }
 
 /// `GetLSTMBoxText(page_number)`: one line per symbol with the line box, word gap space,
@@ -101,14 +126,26 @@ pub fn wordstr_box_text(page: &Page, page_number: i32) -> String {
         }
         if it.is_at_beginning_of(Level::TextLine) {
             if !first_line {
-                let _ = write!(s, "\n\t {} {} {} {} {page_number}\n", right + 1, ih - bottom, right + 5, ih - top);
+                let _ = write!(
+                    s,
+                    "\n\t {} {} {} {} {page_number}\n",
+                    right + 1,
+                    ih - bottom,
+                    right + 5,
+                    ih - top
+                );
             } else {
                 first_line = false;
             }
             if let Some(b) = it.bounding_box(Level::TextLine) {
                 (left, top, right, bottom) = (b.left, b.top, b.right, b.bottom);
             }
-            let _ = write!(s, "WordStr {left} {} {right} {} {page_number} #", ih - bottom, ih - top);
+            let _ = write!(
+                s,
+                "WordStr {left} {} {right} {} {page_number} #",
+                ih - bottom,
+                ih - top
+            );
         }
         loop {
             s.push_str(&it.utf8_text(Level::Word).unwrap_or_default());
@@ -120,7 +157,14 @@ pub fn wordstr_box_text(page: &Page, page_number: i32) -> String {
         }
     }
     if left != 0 && top != 0 && right != 0 && bottom != 0 {
-        let _ = write!(s, "\n\t {} {} {} {} {page_number}\n", right + 1, ih - bottom, right + 5, ih - top);
+        let _ = write!(
+            s,
+            "\n\t {} {} {} {} {page_number}\n",
+            right + 1,
+            ih - bottom,
+            right + 5,
+            ih - top
+        );
     }
     s
 }

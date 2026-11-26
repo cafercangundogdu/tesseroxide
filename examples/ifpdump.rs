@@ -49,9 +49,33 @@ fn read_pbm(path: &str) -> Bitmap {
     b
 }
 
-const RT: [RegionType; 8] = [RegionType::Noise, RegionType::HLine, RegionType::VLine, RegionType::RectImage, RegionType::PolyImage, RegionType::Unknown, RegionType::VertText, RegionType::Text];
-const FT: [FlowType; 7] = [FlowType::None, FlowType::NonText, FlowType::Neighbours, FlowType::Chain, FlowType::StrongChain, FlowType::TextOnImage, FlowType::Leader];
-const TT: [TabType; 6] = [TabType::None, TabType::Deleted, TabType::MaybeRagged, TabType::MaybeAligned, TabType::Confirmed, TabType::VLine];
+const RT: [RegionType; 8] = [
+    RegionType::Noise,
+    RegionType::HLine,
+    RegionType::VLine,
+    RegionType::RectImage,
+    RegionType::PolyImage,
+    RegionType::Unknown,
+    RegionType::VertText,
+    RegionType::Text,
+];
+const FT: [FlowType; 7] = [
+    FlowType::None,
+    FlowType::NonText,
+    FlowType::Neighbours,
+    FlowType::Chain,
+    FlowType::StrongChain,
+    FlowType::TextOnImage,
+    FlowType::Leader,
+];
+const TT: [TabType; 6] = [
+    TabType::None,
+    TabType::Deleted,
+    TabType::MaybeRagged,
+    TabType::MaybeAligned,
+    TabType::Confirmed,
+    TabType::VLine,
+];
 const PT: [PolyType; 15] = [
     PolyType::Unknown,
     PolyType::FlowingText,
@@ -72,7 +96,10 @@ const PT: [PolyType; 15] = [
 
 /// the n integers that follow the key on a "key value..." line
 fn after(t: &[&str], key: &str, n: usize) -> Vec<i32> {
-    let i = t.iter().position(|&x| x == key).unwrap_or_else(|| panic!("key not found: {}", key));
+    let i = t
+        .iter()
+        .position(|&x| x == key)
+        .unwrap_or_else(|| panic!("key not found: {}", key));
     (0..n).map(|k| t[i + 1 + k].parse().unwrap()).collect()
 }
 
@@ -93,10 +120,16 @@ fn load(path: &str, w: i32, hh: i32) -> State {
     let t0: Vec<&str> = lines[0].split_whitespace().collect();
     let rot = FCoord::new(t0[1].parse().unwrap(), t0[2].parse().unwrap());
     let rerot = FCoord::new(t0[4].parse().unwrap(), t0[5].parse().unwrap());
-    let g: Vec<i32> = lines[1].split_whitespace().skip(1).map(|x| x.parse().unwrap()).collect();
+    let g: Vec<i32> = lines[1]
+        .split_whitespace()
+        .skip(1)
+        .map(|x| x.parse().unwrap())
+        .collect();
     let mut grid = PartGrid::new(g[0], ICoord::new(g[1], g[2]), ICoord::new(g[3], g[4]));
     let np: usize = lines[2].split_whitespace().nth(1).unwrap().parse().unwrap();
-    let pids: Vec<u32> = (0..np).map(|_| ps.new_part(RegionType::Unknown, ICoord::new(0, 1))).collect();
+    let pids: Vec<u32> = (0..np)
+        .map(|_| ps.new_part(RegionType::Unknown, ICoord::new(0, 1)))
+        .collect();
     let pid = |i: i32| if i < 0 { NIL } else { pids[i as usize] };
     let mut blobs: HashMap<i32, u32> = HashMap::new();
     let mut cur = NIL;
@@ -165,7 +198,11 @@ fn load(path: &str, w: i32, hh: i32) -> State {
                 ps.cl.push_back(l, id);
             }
             "U" | "L" => {
-                let l = if t[0] == "U" { ps[cur].upper_partners } else { ps[cur].lower_partners };
+                let l = if t[0] == "U" {
+                    ps[cur].upper_partners
+                } else {
+                    ps[cur].lower_partners
+                };
                 for x in &t[1..] {
                     let q = pid(x.parse().unwrap());
                     ps.cl.push_back(l, q);
@@ -188,7 +225,14 @@ fn load(path: &str, w: i32, hh: i32) -> State {
             _ => {}
         }
     }
-    State { h, ps, grid, big, rot, rerot }
+    State {
+        h,
+        ps,
+        grid,
+        big,
+        rot,
+        rerot,
+    }
 }
 
 fn dump(out: &mut impl Write, st: &State) {
@@ -216,7 +260,12 @@ fn dump(out: &mut impl Write, st: &State) {
     }
     let pid = |p: u32| -> i32 { *pidx.get(&p).unwrap_or(&-2) };
     let b = &grid.g.base;
-    writeln!(out, "grid {} {} {} {} {}", b.gridsize, b.bleft.x, b.bleft.y, b.tright.x, b.tright.y).unwrap();
+    writeln!(
+        out,
+        "grid {} {} {} {} {}",
+        b.gridsize, b.bleft.x, b.bleft.y, b.tright.x, b.tright.y
+    )
+    .unwrap();
     writeln!(out, "parts {} grid {}", order.len(), ngrid).unwrap();
     let mut bidx: HashMap<u32, i32> = HashMap::new();
     for &p in &order {

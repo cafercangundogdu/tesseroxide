@@ -6,14 +6,22 @@ use std::process::ExitCode;
 use std::time::Instant;
 use tesseroxide::{Engine, LineOutput, Options, Pix};
 
-fn env<T: std::str::FromStr>(k: &str, d: T) -> T { std::env::var(k).ok().and_then(|s| s.parse().ok()).unwrap_or(d) }
+fn env<T: std::str::FromStr>(k: &str, d: T) -> T {
+    std::env::var(k)
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(d)
+}
 
 fn main() -> ExitCode {
     // TESSEROXIDE_QOS=user-initiated|utility|... (macOS; main thread only: std::thread does not inherit it)
     tesseroxide::platform::apply_env_qos();
     let a: Vec<String> = std::env::args().collect();
     if a.len() < 3 {
-        eprintln!("usage: {} <traineddata> <image.png>...", a.first().map_or("ocr", |s| s.as_str()));
+        eprintln!(
+            "usage: {} <traineddata> <image.png>...",
+            a.first().map_or("ocr", |s| s.as_str())
+        );
         return ExitCode::from(2);
     }
     let t = Instant::now();
@@ -57,7 +65,11 @@ fn main() -> ExitCode {
                 line += &format!("\t{:?}", r.parts.iter().map(|p| p.crop).collect::<Vec<_>>());
             }
             if show_conf {
-                let c: Vec<String> = r.words.iter().map(|w| format!("{} {:.6}", w.text, w.confidence())).collect();
+                let c: Vec<String> = r
+                    .words
+                    .iter()
+                    .map(|w| format!("{} {:.6}", w.text, w.confidence()))
+                    .collect();
                 line += &format!("\t{}", c.join(" "));
             }
             println!("{line}");
@@ -80,8 +92,17 @@ fn main() -> ExitCode {
             print(p, r);
         }
         let n = imgs.len().max(1) as f64;
-        eprintln!("batch: {} lines, {threads} thread, best {best:.1} ms -> {:.0} lines/s ({:.2} ms/line)", imgs.len(), n / best * 1e3, best / n);
-        return if failed { ExitCode::FAILURE } else { ExitCode::SUCCESS };
+        eprintln!(
+            "batch: {} lines, {threads} thread, best {best:.1} ms -> {:.0} lines/s ({:.2} ms/line)",
+            imgs.len(),
+            n / best * 1e3,
+            best / n
+        );
+        return if failed {
+            ExitCode::FAILURE
+        } else {
+            ExitCode::SUCCESS
+        };
     }
     let mut s = e.session();
     let mut times = vec![];
@@ -120,5 +141,9 @@ fn main() -> ExitCode {
             td / n
         );
     }
-    if failed { ExitCode::FAILURE } else { ExitCode::SUCCESS }
+    if failed {
+        ExitCode::FAILURE
+    } else {
+        ExitCode::SUCCESS
+    }
 }

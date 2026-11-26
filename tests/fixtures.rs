@@ -13,7 +13,9 @@ use common::*;
 use std::path::PathBuf;
 
 fn data_dir() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests").join("data")
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("tests")
+        .join("data")
 }
 
 fn cases() -> Vec<(String, String, String)> {
@@ -22,14 +24,20 @@ fn cases() -> Vec<(String, String, String)> {
         .filter(|l| !l.starts_with('#') && !l.trim().is_empty())
         .map(|l| {
             let mut it = l.splitn(3, '\t');
-            (it.next().unwrap().into(), it.next().unwrap().into(), it.next().unwrap_or("").into())
+            (
+                it.next().unwrap().into(),
+                it.next().unwrap().into(),
+                it.next().unwrap_or("").into(),
+            )
         })
         .collect()
 }
 
 fn run_lang(lang: &str) {
     let Some(model) = system_tessdata(lang) else {
-        eprintln!("[skipped] fixture/{lang}: no {lang}.traineddata on the system (set TESSDATA_PREFIX)");
+        eprintln!(
+            "[skipped] fixture/{lang}: no {lang}.traineddata on the system (set TESSDATA_PREFIX)"
+        );
         return;
     };
     let e = load_engine(&model);
@@ -47,7 +55,11 @@ fn run_lang(lang: &str) {
         }
     }
     assert!(n > 0, "no {lang} rows in expected.tsv");
-    finish(&format!("fixture/{lang} PSM13 text equality ({})", model.display()), n, &fails);
+    finish(
+        &format!("fixture/{lang} PSM13 text equality ({})", model.display()),
+        n,
+        &fails,
+    );
 }
 
 #[test]

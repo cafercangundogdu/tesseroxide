@@ -37,17 +37,20 @@ mod simd;
 use simd::Divisors;
 
 const NATURAL: [usize; 64] = [
-    0, 1, 8, 16, 9, 2, 3, 10, 17, 24, 32, 25, 18, 11, 4, 5, 12, 19, 26, 33, 40, 48, 41, 34, 27, 20, 13, 6, 7, 14, 21, 28, 35, 42, 49, 56, 57,
-    50, 43, 36, 29, 22, 15, 23, 30, 37, 44, 51, 58, 59, 52, 45, 38, 31, 39, 46, 53, 60, 61, 54, 47, 55, 62, 63,
+    0, 1, 8, 16, 9, 2, 3, 10, 17, 24, 32, 25, 18, 11, 4, 5, 12, 19, 26, 33, 40, 48, 41, 34, 27, 20,
+    13, 6, 7, 14, 21, 28, 35, 42, 49, 56, 57, 50, 43, 36, 29, 22, 15, 23, 30, 37, 44, 51, 58, 59,
+    52, 45, 38, 31, 39, 46, 53, 60, 61, 54, 47, 55, 62, 63,
 ];
 
 const STD_LUM_Q: [u32; 64] = [
-    16, 11, 10, 16, 24, 40, 51, 61, 12, 12, 14, 19, 26, 58, 60, 55, 14, 13, 16, 24, 40, 57, 69, 56, 14, 17, 22, 29, 51, 87, 80, 62, 18, 22,
-    37, 56, 68, 109, 103, 77, 24, 35, 55, 64, 81, 104, 113, 92, 49, 64, 78, 87, 103, 121, 120, 101, 72, 92, 95, 98, 112, 100, 103, 99,
+    16, 11, 10, 16, 24, 40, 51, 61, 12, 12, 14, 19, 26, 58, 60, 55, 14, 13, 16, 24, 40, 57, 69, 56,
+    14, 17, 22, 29, 51, 87, 80, 62, 18, 22, 37, 56, 68, 109, 103, 77, 24, 35, 55, 64, 81, 104, 113,
+    92, 49, 64, 78, 87, 103, 121, 120, 101, 72, 92, 95, 98, 112, 100, 103, 99,
 ];
 const STD_CHR_Q: [u32; 64] = [
-    17, 18, 24, 47, 99, 99, 99, 99, 18, 21, 26, 66, 99, 99, 99, 99, 24, 26, 56, 99, 99, 99, 99, 99, 47, 66, 99, 99, 99, 99, 99, 99, 99, 99,
-    99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99,
+    17, 18, 24, 47, 99, 99, 99, 99, 18, 21, 26, 66, 99, 99, 99, 99, 24, 26, 56, 99, 99, 99, 99, 99,
+    47, 66, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99,
+    99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99,
 ];
 
 const BITS_DC_LUM: [u8; 17] = [0, 0, 1, 5, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0];
@@ -55,25 +58,31 @@ const VAL_DC: [u8; 12] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
 const BITS_DC_CHR: [u8; 17] = [0, 0, 3, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0];
 const BITS_AC_LUM: [u8; 17] = [0, 0, 2, 1, 3, 3, 2, 4, 3, 5, 5, 4, 4, 0, 0, 1, 0x7d];
 const VAL_AC_LUM: [u8; 162] = [
-    0x01, 0x02, 0x03, 0x00, 0x04, 0x11, 0x05, 0x12, 0x21, 0x31, 0x41, 0x06, 0x13, 0x51, 0x61, 0x07, 0x22, 0x71, 0x14, 0x32, 0x81, 0x91, 0xa1,
-    0x08, 0x23, 0x42, 0xb1, 0xc1, 0x15, 0x52, 0xd1, 0xf0, 0x24, 0x33, 0x62, 0x72, 0x82, 0x09, 0x0a, 0x16, 0x17, 0x18, 0x19, 0x1a, 0x25, 0x26,
-    0x27, 0x28, 0x29, 0x2a, 0x34, 0x35, 0x36, 0x37, 0x38, 0x39, 0x3a, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48, 0x49, 0x4a, 0x53, 0x54, 0x55, 0x56,
-    0x57, 0x58, 0x59, 0x5a, 0x63, 0x64, 0x65, 0x66, 0x67, 0x68, 0x69, 0x6a, 0x73, 0x74, 0x75, 0x76, 0x77, 0x78, 0x79, 0x7a, 0x83, 0x84, 0x85,
-    0x86, 0x87, 0x88, 0x89, 0x8a, 0x92, 0x93, 0x94, 0x95, 0x96, 0x97, 0x98, 0x99, 0x9a, 0xa2, 0xa3, 0xa4, 0xa5, 0xa6, 0xa7, 0xa8, 0xa9, 0xaa,
-    0xb2, 0xb3, 0xb4, 0xb5, 0xb6, 0xb7, 0xb8, 0xb9, 0xba, 0xc2, 0xc3, 0xc4, 0xc5, 0xc6, 0xc7, 0xc8, 0xc9, 0xca, 0xd2, 0xd3, 0xd4, 0xd5, 0xd6,
-    0xd7, 0xd8, 0xd9, 0xda, 0xe1, 0xe2, 0xe3, 0xe4, 0xe5, 0xe6, 0xe7, 0xe8, 0xe9, 0xea, 0xf1, 0xf2, 0xf3, 0xf4, 0xf5, 0xf6, 0xf7, 0xf8, 0xf9,
-    0xfa,
+    0x01, 0x02, 0x03, 0x00, 0x04, 0x11, 0x05, 0x12, 0x21, 0x31, 0x41, 0x06, 0x13, 0x51, 0x61, 0x07,
+    0x22, 0x71, 0x14, 0x32, 0x81, 0x91, 0xa1, 0x08, 0x23, 0x42, 0xb1, 0xc1, 0x15, 0x52, 0xd1, 0xf0,
+    0x24, 0x33, 0x62, 0x72, 0x82, 0x09, 0x0a, 0x16, 0x17, 0x18, 0x19, 0x1a, 0x25, 0x26, 0x27, 0x28,
+    0x29, 0x2a, 0x34, 0x35, 0x36, 0x37, 0x38, 0x39, 0x3a, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48, 0x49,
+    0x4a, 0x53, 0x54, 0x55, 0x56, 0x57, 0x58, 0x59, 0x5a, 0x63, 0x64, 0x65, 0x66, 0x67, 0x68, 0x69,
+    0x6a, 0x73, 0x74, 0x75, 0x76, 0x77, 0x78, 0x79, 0x7a, 0x83, 0x84, 0x85, 0x86, 0x87, 0x88, 0x89,
+    0x8a, 0x92, 0x93, 0x94, 0x95, 0x96, 0x97, 0x98, 0x99, 0x9a, 0xa2, 0xa3, 0xa4, 0xa5, 0xa6, 0xa7,
+    0xa8, 0xa9, 0xaa, 0xb2, 0xb3, 0xb4, 0xb5, 0xb6, 0xb7, 0xb8, 0xb9, 0xba, 0xc2, 0xc3, 0xc4, 0xc5,
+    0xc6, 0xc7, 0xc8, 0xc9, 0xca, 0xd2, 0xd3, 0xd4, 0xd5, 0xd6, 0xd7, 0xd8, 0xd9, 0xda, 0xe1, 0xe2,
+    0xe3, 0xe4, 0xe5, 0xe6, 0xe7, 0xe8, 0xe9, 0xea, 0xf1, 0xf2, 0xf3, 0xf4, 0xf5, 0xf6, 0xf7, 0xf8,
+    0xf9, 0xfa,
 ];
 const BITS_AC_CHR: [u8; 17] = [0, 0, 2, 1, 2, 4, 4, 3, 4, 7, 5, 4, 4, 0, 1, 2, 0x77];
 const VAL_AC_CHR: [u8; 162] = [
-    0x00, 0x01, 0x02, 0x03, 0x11, 0x04, 0x05, 0x21, 0x31, 0x06, 0x12, 0x41, 0x51, 0x07, 0x61, 0x71, 0x13, 0x22, 0x32, 0x81, 0x08, 0x14, 0x42,
-    0x91, 0xa1, 0xb1, 0xc1, 0x09, 0x23, 0x33, 0x52, 0xf0, 0x15, 0x62, 0x72, 0xd1, 0x0a, 0x16, 0x24, 0x34, 0xe1, 0x25, 0xf1, 0x17, 0x18, 0x19,
-    0x1a, 0x26, 0x27, 0x28, 0x29, 0x2a, 0x35, 0x36, 0x37, 0x38, 0x39, 0x3a, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48, 0x49, 0x4a, 0x53, 0x54, 0x55,
-    0x56, 0x57, 0x58, 0x59, 0x5a, 0x63, 0x64, 0x65, 0x66, 0x67, 0x68, 0x69, 0x6a, 0x73, 0x74, 0x75, 0x76, 0x77, 0x78, 0x79, 0x7a, 0x82, 0x83,
-    0x84, 0x85, 0x86, 0x87, 0x88, 0x89, 0x8a, 0x92, 0x93, 0x94, 0x95, 0x96, 0x97, 0x98, 0x99, 0x9a, 0xa2, 0xa3, 0xa4, 0xa5, 0xa6, 0xa7, 0xa8,
-    0xa9, 0xaa, 0xb2, 0xb3, 0xb4, 0xb5, 0xb6, 0xb7, 0xb8, 0xb9, 0xba, 0xc2, 0xc3, 0xc4, 0xc5, 0xc6, 0xc7, 0xc8, 0xc9, 0xca, 0xd2, 0xd3, 0xd4,
-    0xd5, 0xd6, 0xd7, 0xd8, 0xd9, 0xda, 0xe2, 0xe3, 0xe4, 0xe5, 0xe6, 0xe7, 0xe8, 0xe9, 0xea, 0xf2, 0xf3, 0xf4, 0xf5, 0xf6, 0xf7, 0xf8, 0xf9,
-    0xfa,
+    0x00, 0x01, 0x02, 0x03, 0x11, 0x04, 0x05, 0x21, 0x31, 0x06, 0x12, 0x41, 0x51, 0x07, 0x61, 0x71,
+    0x13, 0x22, 0x32, 0x81, 0x08, 0x14, 0x42, 0x91, 0xa1, 0xb1, 0xc1, 0x09, 0x23, 0x33, 0x52, 0xf0,
+    0x15, 0x62, 0x72, 0xd1, 0x0a, 0x16, 0x24, 0x34, 0xe1, 0x25, 0xf1, 0x17, 0x18, 0x19, 0x1a, 0x26,
+    0x27, 0x28, 0x29, 0x2a, 0x35, 0x36, 0x37, 0x38, 0x39, 0x3a, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48,
+    0x49, 0x4a, 0x53, 0x54, 0x55, 0x56, 0x57, 0x58, 0x59, 0x5a, 0x63, 0x64, 0x65, 0x66, 0x67, 0x68,
+    0x69, 0x6a, 0x73, 0x74, 0x75, 0x76, 0x77, 0x78, 0x79, 0x7a, 0x82, 0x83, 0x84, 0x85, 0x86, 0x87,
+    0x88, 0x89, 0x8a, 0x92, 0x93, 0x94, 0x95, 0x96, 0x97, 0x98, 0x99, 0x9a, 0xa2, 0xa3, 0xa4, 0xa5,
+    0xa6, 0xa7, 0xa8, 0xa9, 0xaa, 0xb2, 0xb3, 0xb4, 0xb5, 0xb6, 0xb7, 0xb8, 0xb9, 0xba, 0xc2, 0xc3,
+    0xc4, 0xc5, 0xc6, 0xc7, 0xc8, 0xc9, 0xca, 0xd2, 0xd3, 0xd4, 0xd5, 0xd6, 0xd7, 0xd8, 0xd9, 0xda,
+    0xe2, 0xe3, 0xe4, 0xe5, 0xe6, 0xe7, 0xe8, 0xe9, 0xea, 0xf2, 0xf3, 0xf4, 0xf5, 0xf6, 0xf7, 0xf8,
+    0xf9, 0xfa,
 ];
 
 /// jpeg_add_quant_table (force_baseline)
@@ -242,7 +251,10 @@ fn make_huff(bits: &[u8; 17], vals: &[u8]) -> Huff {
         code <<= 1;
         si += 1;
     }
-    let mut h = Huff { code: [0; 256], size: [0; 256] };
+    let mut h = Huff {
+        code: [0; 256],
+        size: [0; 256],
+    };
     for (i, &v) in vals.iter().enumerate() {
         h.code[v as usize] = codes[i];
         h.size[v as usize] = sizes[i];
@@ -277,7 +289,11 @@ impl BitOut {
         }
         let room = 64 - self.n;
         let rest = size - room;
-        let word = if room == 0 { self.acc } else { (self.acc << room) | (code >> rest) };
+        let word = if room == 0 {
+            self.acc
+        } else {
+            (self.acc << room) | (code >> rest)
+        };
         self.emit64(word);
         self.acc = code & ((1u64 << rest) - 1);
         self.n = rest;
@@ -314,7 +330,9 @@ impl BitOut {
     }
 }
 
-fn nbits(v: i32) -> u32 { 32 - (v as u32).leading_zeros() }
+fn nbits(v: i32) -> u32 {
+    32 - (v as u32).leading_zeros()
+}
 
 /// Coefficients in zigzag order + bit mask of the nonzero ones (bit `i` = `zz[i] != 0`)
 #[inline(always)]
@@ -329,7 +347,10 @@ fn zigzag_mask(coef: &[i16; 64]) -> ([i16; 64], u64) {
         // SAFETY: SSE2 is part of the x86-64 baseline
         let mask = unsafe { simd::sse2::nonzero_mask(&zz) };
         #[cfg(not(target_arch = "x86_64"))]
-        let mask = zz.iter().enumerate().fold(0u64, |m, (i, &v)| m | ((v != 0) as u64) << i);
+        let mask = zz
+            .iter()
+            .enumerate()
+            .fold(0u64, |m, (i, &v)| m | ((v != 0) as u64) << i);
         (zz, mask)
     }
 }
@@ -345,7 +366,10 @@ fn encode_block(bo: &mut BitOut, coef: &[i16; 64], last_dc: &mut i32, dc: &Huff,
     }
     let nb = nbits(temp);
     // code and magnitude bits in one put (<= 16 + 11 bits)
-    bo.put((dc.code[nb as usize] << nb) | (temp2 as u32 & ((1u32 << nb) - 1)), dc.size[nb as usize] as u32 + nb);
+    bo.put(
+        (dc.code[nb as usize] << nb) | (temp2 as u32 & ((1u32 << nb) - 1)),
+        dc.size[nb as usize] as u32 + nb,
+    );
     // zigzag order + nonzero AC bit mask (the libjpeg-turbo SIMD encoder path): only the nonzero
     // coefficients are visited; the run length is the index difference. Output is identical to the coefficient-by-coefficient loop.
     let (zz, mask) = zigzag_mask(coef);
@@ -368,14 +392,19 @@ fn encode_block(bo: &mut BitOut, coef: &[i16; 64], last_dc: &mut i32, dc: &Huff,
         }
         let nb = nbits(t);
         let sym = (r << 4) + nb as usize;
-        bo.put((ac.code[sym] << nb) | (t2 as u32 & ((1u32 << nb) - 1)), ac.size[sym] as u32 + nb);
+        bo.put(
+            (ac.code[sym] << nb) | (t2 as u32 & ((1u32 << nb) - 1)),
+            ac.size[sym] as u32 + nb,
+        );
     }
     if last < 63 {
         bo.put(ac.code[0], ac.size[0] as u32);
     }
 }
 
-fn be16(o: &mut Vec<u8>, v: usize) { o.extend_from_slice(&[(v >> 8) as u8, v as u8]); }
+fn be16(o: &mut Vec<u8>, v: usize) {
+    o.extend_from_slice(&[(v >> 8) as u8, v as u8]);
+}
 
 /// `rgb_ycc_convert` of one row (i32 instead of JLONG: the largest intermediate sum
 /// 65536·255 + (128 << 16) + 32767 < 2^25 does not overflow; the result is identical)
@@ -388,8 +417,17 @@ fn rgb_ycc_row(px: &[u32], y: &mut [u8], cb: &mut [u8], cr: &mut [u8]) {
     let (rr, rg, rb) = (fix(0.5), -fix(0.41869), -fix(0.08131));
     let half = 1i32 << 15;
     let off = (128i32 << SB) + half - 1;
-    for (((&v, yo), cbo), cro) in px.iter().zip(y.iter_mut()).zip(cb.iter_mut()).zip(cr.iter_mut()) {
-        let (r, g, b) = ((v >> 24) as i32 & 255, (v >> 16) as i32 & 255, (v >> 8) as i32 & 255);
+    for (((&v, yo), cbo), cro) in px
+        .iter()
+        .zip(y.iter_mut())
+        .zip(cb.iter_mut())
+        .zip(cr.iter_mut())
+    {
+        let (r, g, b) = (
+            (v >> 24) as i32 & 255,
+            (v >> 16) as i32 & 255,
+            (v >> 8) as i32 & 255,
+        );
         *yo = ((yr * r + yg * g + yb * b + half) >> SB) as u8;
         *cbo = ((br * r + bg * g + bb * b + off) >> SB) as u8;
         *cro = ((rr * r + rg * g + rb * b + off) >> SB) as u8;
@@ -413,7 +451,11 @@ fn h2v2_row(r0: &[u8], r1: &[u8], d: &mut [u8]) {
     let w = r0.len();
     let pw = d.len();
     let inner = (w / 2).min(pw);
-    for (ox, (o, (a, b))) in d[..inner].iter_mut().zip(r0.chunks_exact(2).zip(r1.chunks_exact(2))).enumerate() {
+    for (ox, (o, (a, b))) in d[..inner]
+        .iter_mut()
+        .zip(r0.chunks_exact(2).zip(r1.chunks_exact(2)))
+        .enumerate()
+    {
         let s = a[0] as u16 + a[1] as u16 + b[0] as u16 + b[1] as u16;
         *o = ((s + 1 + (ox & 1) as u16) >> 2) as u8;
     }
@@ -443,7 +485,16 @@ impl Prep {
         #[cfg(target_arch = "x86_64")]
         if is_x86_feature_detected!("avx2") {
             #[target_feature(enable = "avx2")]
-            unsafe fn fill_avx2(s: &mut Prep, p: &Image, color: bool, my: usize, comps: &[Comp], bufs: &mut [Vec<u8>]) { s.fill_impl(p, color, my, comps, bufs) }
+            unsafe fn fill_avx2(
+                s: &mut Prep,
+                p: &Image,
+                color: bool,
+                my: usize,
+                comps: &[Comp],
+                bufs: &mut [Vec<u8>],
+            ) {
+                s.fill_impl(p, color, my, comps, bufs)
+            }
             // SAFETY: AVX2 verified at runtime
             return unsafe { fill_avx2(self, p, color, my, comps, bufs) };
         }
@@ -451,7 +502,14 @@ impl Prep {
     }
 
     #[inline(always)]
-    fn fill_impl(&mut self, p: &Image, color: bool, my: usize, comps: &[Comp], bufs: &mut [Vec<u8>]) {
+    fn fill_impl(
+        &mut self,
+        p: &Image,
+        color: bool,
+        my: usize,
+        comps: &[Comp],
+        bufs: &mut [Vec<u8>],
+    ) {
         let (w, h) = (p.w, p.h);
         if !color {
             let pw = comps[0].pw;
@@ -472,11 +530,22 @@ impl Prep {
         for j in 0..8 {
             for k in 0..2 {
                 let y = my * 16 + 2 * j + k;
-                rgb_ycc_row(src(y), &mut self.yrow[k], &mut self.cbrow[k], &mut self.crrow[k]);
-                put_row(&mut yb[0][(2 * j + k) * pwy..(2 * j + k + 1) * pwy], &self.yrow[k]);
+                rgb_ycc_row(
+                    src(y),
+                    &mut self.yrow[k],
+                    &mut self.cbrow[k],
+                    &mut self.crrow[k],
+                );
+                put_row(
+                    &mut yb[0][(2 * j + k) * pwy..(2 * j + k + 1) * pwy],
+                    &self.yrow[k],
+                );
             }
             let oc = my * 8 + j;
-            let (dcb, dcr) = (&mut cbb[0][j * pwc..(j + 1) * pwc], &mut crb[0][j * pwc..(j + 1) * pwc]);
+            let (dcb, dcr) = (
+                &mut cbb[0][j * pwc..(j + 1) * pwc],
+                &mut crb[0][j * pwc..(j + 1) * pwc],
+            );
             if oc < produced {
                 h2v2_row(&self.cbrow[0], &self.cbrow[1], dcb);
                 h2v2_row(&self.crrow[0], &self.crrow[1], dcr);
@@ -505,7 +574,10 @@ pub fn encode_pix(p: &Image, quality: i32) -> (Vec<u8>, u32) {
     let (max_h, max_v) = if color { (2, 2) } else { (1, 1) };
     let total_imcu_rows = h.div_ceil(max_v * 8);
     let mcus_per_row = w.div_ceil(max_h * 8);
-    let qt = [quant_table(&STD_LUM_Q, quality), quant_table(&STD_CHR_Q, quality)];
+    let qt = [
+        quant_table(&STD_LUM_Q, quality),
+        quant_table(&STD_CHR_Q, quality),
+    ];
     let mut comps = Vec::new();
     for c in 0..ncomp {
         let (hs, vs) = if c == 0 && color { (2, 2) } else { (1, 1) };
@@ -517,10 +589,28 @@ pub fn encode_pix(p: &Image, quality: i32) -> (Vec<u8>, u32) {
             divisors[i] = reciprocal((qt[tq][i] as u32) << 3);
         }
         let dv = Divisors::new(&divisors);
-        comps.push(Comp { id: c as u8 + 1, h: hs, v: vs, tq, wib, hib, pw: wib * 8, divisors, dv, dc_tbl: tq, ac_tbl: tq });
+        comps.push(Comp {
+            id: c as u8 + 1,
+            h: hs,
+            v: vs,
+            tq,
+            wib,
+            hib,
+            pw: wib * 8,
+            divisors,
+            dv,
+            dc_tbl: tq,
+            ac_tbl: tq,
+        });
     }
-    let huff_dc = [make_huff(&BITS_DC_LUM, &VAL_DC), make_huff(&BITS_DC_CHR, &VAL_DC)];
-    let huff_ac = [make_huff(&BITS_AC_LUM, &VAL_AC_LUM), make_huff(&BITS_AC_CHR, &VAL_AC_CHR)];
+    let huff_dc = [
+        make_huff(&BITS_DC_LUM, &VAL_DC),
+        make_huff(&BITS_DC_CHR, &VAL_DC),
+    ];
+    let huff_ac = [
+        make_huff(&BITS_AC_LUM, &VAL_AC_LUM),
+        make_huff(&BITS_AC_CHR, &VAL_AC_CHR),
+    ];
 
     // markers
     let mut o = vec![0xff, 0xd8];
@@ -570,13 +660,26 @@ pub fn encode_pix(p: &Image, quality: i32) -> (Vec<u8>, u32) {
     o.extend_from_slice(&[0, 63, 0]);
 
     // entropy-coded data, one iMCU row at a time
-    let mut bo = BitOut { out: o, acc: 0, n: 0 };
+    let mut bo = BitOut {
+        out: o,
+        acc: 0,
+        n: 0,
+    };
     bo.out.reserve(w * h / 4);
     let mut last_dc = vec![0i32; ncomp];
     let interleaved = ncomp > 1;
-    let mcus_x = if interleaved { mcus_per_row } else { comps[0].wib };
+    let mcus_x = if interleaved {
+        mcus_per_row
+    } else {
+        comps[0].wib
+    };
     let mut bufs: Vec<Vec<u8>> = comps.iter().map(|c| vec![0u8; c.pw * c.v * 8]).collect();
-    let mut prep = Prep { yrow: [vec![0; w], vec![0; w]], cbrow: [vec![0; w], vec![0; w]], crrow: [vec![0; w], vec![0; w]], last_c: [Vec::new(), Vec::new()] };
+    let mut prep = Prep {
+        yrow: [vec![0; w], vec![0; w]],
+        cbrow: [vec![0; w], vec![0; w]],
+        crrow: [vec![0; w], vec![0; w]],
+        last_c: [Vec::new(), Vec::new()],
+    };
     let mut ws = [0i16; 64];
     let mut blk = [0i16; 64];
     for my in 0..total_imcu_rows {
@@ -596,7 +699,9 @@ pub fn encode_pix(p: &Image, quality: i32) -> (Vec<u8>, u32) {
                             let x0 = (mx * mw + bi) * 8;
                             for r in 0..8 {
                                 let off = (yi * 8 + r) * c.pw + x0;
-                                for (o, &v) in ws[r * 8..r * 8 + 8].iter_mut().zip(&bufs[ci][off..off + 8]) {
+                                for (o, &v) in
+                                    ws[r * 8..r * 8 + 8].iter_mut().zip(&bufs[ci][off..off + 8])
+                                {
                                     *o = v as i16 - 128;
                                 }
                             }
@@ -606,7 +711,13 @@ pub fn encode_pix(p: &Image, quality: i32) -> (Vec<u8>, u32) {
                             blk[0] = if real_row { prev_dc } else { row_last_dc };
                         }
                         prev_dc = blk[0];
-                        encode_block(&mut bo, &blk, &mut last_dc[ci], &huff_dc[c.dc_tbl], &huff_ac[c.ac_tbl]);
+                        encode_block(
+                            &mut bo,
+                            &blk,
+                            &mut last_dc[ci],
+                            &huff_dc[c.dc_tbl],
+                            &huff_ac[c.ac_tbl],
+                        );
                     }
                     row_last_dc = prev_dc;
                 }
@@ -635,21 +746,50 @@ mod tests {
             st ^= st << 17;
             st
         };
-        let basis = |u: usize, v: usize, i: usize| ((((2 * (i % 8) + 1) * u) as f64 * std::f64::consts::PI / 16.0).cos() * (((2 * (i / 8) + 1) * v) as f64 * std::f64::consts::PI / 16.0).cos()) >= 0.0;
+        let basis = |u: usize, v: usize, i: usize| {
+            ((((2 * (i % 8) + 1) * u) as f64 * std::f64::consts::PI / 16.0).cos()
+                * (((2 * (i / 8) + 1) * v) as f64 * std::f64::consts::PI / 16.0).cos())
+                >= 0.0
+        };
         for quality in [1, 5, 25, 50, 75, 90, 100] {
             for chroma in [false, true] {
                 let qt = quant_table(if chroma { &STD_CHR_Q } else { &STD_LUM_Q }, quality);
-                let divisors: [(u32, u32, u32); 64] = std::array::from_fn(|i| reciprocal((qt[i] as u32) << 3));
+                let divisors: [(u32, u32, u32); 64] =
+                    std::array::from_fn(|i| reciprocal((qt[i] as u32) << 3));
                 let dv = Divisors::new(&divisors);
                 for it in 0..20_000 {
                     let (u, v, neg) = ((it / 6) % 8, (it / 48) % 8, (it / 384) % 2 == 1);
                     let ws: [i16; 64] = std::array::from_fn(|i| match it % 6 {
                         0 => (rnd() % 256) as i16 - 128,
                         1 => ((rnd() % 256) as i16 - 128) / 16 * 16,
-                        2 => if rnd() & 1 == 0 { -128 } else { 127 },
-                        3 => if (i / 8 + i % 8) % 2 == 0 { -128 } else { 127 },
-                        4 => if basis(u, v, i) != neg { 127 } else { -128 },
-                        _ => if basis(u, v, i) != neg { 127 - (rnd() % 8) as i16 } else { -128 + (rnd() % 8) as i16 },
+                        2 => {
+                            if rnd() & 1 == 0 {
+                                -128
+                            } else {
+                                127
+                            }
+                        }
+                        3 => {
+                            if (i / 8 + i % 8) % 2 == 0 {
+                                -128
+                            } else {
+                                127
+                            }
+                        }
+                        4 => {
+                            if basis(u, v, i) != neg {
+                                127
+                            } else {
+                                -128
+                            }
+                        }
+                        _ => {
+                            if basis(u, v, i) != neg {
+                                127 - (rnd() % 8) as i16
+                            } else {
+                                -128 + (rnd() % 8) as i16
+                            }
+                        }
                     });
                     let mut b = [0i16; 64];
                     fdct_quant_c(&ws, &divisors, &mut b);
@@ -677,14 +817,28 @@ mod tests {
     #[test]
     #[ignore]
     fn jpegenc_speed() {
-        let Ok(f) = std::env::var("TESSEROXIDE_BENCH_IMG") else { return };
-        let img = crate::io::read_images(&f).unwrap().remove(0).tesseract_input();
+        let Ok(f) = std::env::var("TESSEROXIDE_BENCH_IMG") else {
+            return;
+        };
+        let img = crate::io::read_images(&f)
+            .unwrap()
+            .remove(0)
+            .tesseract_input();
         let mut sum = 0u64;
         for _ in 0..5 {
             let t = std::time::Instant::now();
             let (d, _) = encode_pix(&img, 75);
-            sum = d.iter().fold(sum, |a, &b| a.wrapping_mul(31).wrapping_add(b as u64));
-            eprintln!("{}x{} d={}: {:.2} ms ({} bytes)", img.w, img.h, img.depth, t.elapsed().as_secs_f64() * 1e3, d.len());
+            sum = d
+                .iter()
+                .fold(sum, |a, &b| a.wrapping_mul(31).wrapping_add(b as u64));
+            eprintln!(
+                "{}x{} d={}: {:.2} ms ({} bytes)",
+                img.w,
+                img.h,
+                img.depth,
+                t.elapsed().as_secs_f64() * 1e3,
+                d.len()
+            );
         }
         eprintln!("checksum {sum:016x}");
     }

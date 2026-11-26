@@ -24,7 +24,11 @@ impl Decoder {
                 max_len = max_len.max(code.len());
             }
         }
-        Decoder { map, max_len, null: m.null_char as usize }
+        Decoder {
+            map,
+            max_len,
+            null: m.null_char as usize,
+        }
     }
 
     pub fn greedy(&self, m: &Model, probs: &[f32], nclass: usize) -> String {

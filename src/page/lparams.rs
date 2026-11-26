@@ -84,12 +84,19 @@ impl Messages {
         }
     }
     /// Takes the accumulated messages (in order).
-    pub fn take(&self) -> Vec<String> { self.0.lock().map(|mut v| std::mem::take(&mut *v)).unwrap_or_default() }
+    pub fn take(&self) -> Vec<String> {
+        self.0
+            .lock()
+            .map(|mut v| std::mem::take(&mut *v))
+            .unwrap_or_default()
+    }
 }
 
 /// Does not affect parameter comparison.
 impl PartialEq for Messages {
-    fn eq(&self, _: &Self) -> bool { true }
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
 }
 
 impl LayoutParams {
@@ -164,7 +171,8 @@ impl LayoutParams {
             textord_no_rejects: p.bool("textord_no_rejects"),
             textord_tabfind_vertical_text_ratio: p.double("textord_tabfind_vertical_text_ratio"),
             textord_tabfind_aligned_gap_fraction: p.double("textord_tabfind_aligned_gap_fraction"),
-            textord_tabvector_vertical_gap_fraction: p.double("textord_tabvector_vertical_gap_fraction"),
+            textord_tabvector_vertical_gap_fraction: p
+                .double("textord_tabvector_vertical_gap_fraction"),
             textord_tabvector_vertical_box_ratio: p.double("textord_tabvector_vertical_box_ratio"),
             osd: None,
             messages: None,
@@ -172,18 +180,29 @@ impl LayoutParams {
     }
 
     /// Main language's parameters + sub-languages' split strategies (largest)
-    pub fn from_langs<'a>(main: &Params, subs: impl IntoIterator<Item = &'a Params>) -> LayoutParams {
+    pub fn from_langs<'a>(
+        main: &Params,
+        subs: impl IntoIterator<Item = &'a Params>,
+    ) -> LayoutParams {
         let mut lp = LayoutParams::from_params(main);
         for p in subs {
-            lp.pageseg_devanagari_split_strategy = lp.pageseg_devanagari_split_strategy.max(p.int("pageseg_devanagari_split_strategy"));
-            lp.ocr_devanagari_split_strategy = lp.ocr_devanagari_split_strategy.max(p.int("ocr_devanagari_split_strategy"));
+            lp.pageseg_devanagari_split_strategy = lp
+                .pageseg_devanagari_split_strategy
+                .max(p.int("pageseg_devanagari_split_strategy"));
+            lp.ocr_devanagari_split_strategy = lp
+                .ocr_devanagari_split_strategy
+                .max(p.int("ocr_devanagari_split_strategy"));
         }
         lp
     }
 
     /// `SegmentPage`: `splitting = pageseg_devanagari_split_strategy != NO_SPLIT` (the main language's value)
-    pub fn splitting(&self) -> bool { self.main_pageseg_devanagari_split_strategy != 0 }
+    pub fn splitting(&self) -> bool {
+        self.main_pageseg_devanagari_split_strategy != 0
+    }
 
     /// `TextordPage(use_box_bottoms = splitting || cjk_mode)`
-    pub fn use_box_bottoms(&self) -> bool { self.splitting() || self.textord_use_cjk_fp_model }
+    pub fn use_box_bottoms(&self) -> bool {
+        self.splitting() || self.textord_use_cjk_fp_model
+    }
 }

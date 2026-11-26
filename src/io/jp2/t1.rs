@@ -90,14 +90,19 @@ fn reset_ctxs(ctxs: &mut [u8; 32]) {
 
 impl<'a> Mqc<'a> {
     #[inline(always)]
-    fn byte(&self, i: usize) -> u32 { self.buf.get(i).copied().unwrap_or(0xff) as u32 }
-
+    fn byte(&self, i: usize) -> u32 {
+        self.buf.get(i).copied().unwrap_or(0xff) as u32
+    }
 
     /// `opj_mqc_init_dec`
     fn init_dec(&mut self, buf: &'a [u8], len: usize) {
         self.buf = buf;
         self.bp = 0;
-        self.c = if len == 0 { 0xff << 16 } else { self.byte(0) << 16 };
+        self.c = if len == 0 {
+            0xff << 16
+        } else {
+            self.byte(0) << 16
+        };
         self.bytein();
         self.c <<= 7;
         self.ct = self.ct.wrapping_sub(7);
@@ -249,7 +254,11 @@ fn sc_index(fx: u32, pfx: u32, nfx: u32, ci: u32) -> usize {
 
 #[inline(always)]
 fn ctxno_mag(f: u32) -> usize {
-    let tmp = if f & SIGMA_NEIGHBOURS != 0 { CTXNO_MAG + 1 } else { CTXNO_MAG };
+    let tmp = if f & SIGMA_NEIGHBOURS != 0 {
+        CTXNO_MAG + 1
+    } else {
+        CTXNO_MAG
+    };
     if f & MU_0 != 0 { CTXNO_MAG + 2 } else { tmp }
 }
 
@@ -289,7 +298,9 @@ impl<const N: usize> Pass<'_, N> {
     /// Block width / height: the constant `N` for the common square blocks (OpenJPEG's 64x64 specialisations),
     /// else the runtime size
     #[inline(always)]
-    fn wh(&self) -> (usize, usize) { if N != 0 { (N, N) } else { (self.w, self.h) } }
+    fn wh(&self) -> (usize, usize) {
+        if N != 0 { (N, N) } else { (self.w, self.h) }
+    }
 
     #[inline(always)]
     fn update_flags(&mut self, fi: usize, ci: u32, s: u32, vsc: bool) {
@@ -314,9 +325,20 @@ impl<const N: usize> Pass<'_, N> {
 
     #[inline(always)]
     #[allow(clippy::too_many_arguments)]
-    fn sig_step_mqc(&mut self, mqc: &mut Mqc, zc: &[u8; 512], fi: usize, di: usize, oph: i32, ci: u32, vsc: bool) {
+    fn sig_step_mqc(
+        &mut self,
+        mqc: &mut Mqc,
+        zc: &[u8; 512],
+        fi: usize,
+        di: usize,
+        oph: i32,
+        ci: u32,
+        vsc: bool,
+    ) {
         let flags = self.flags[fi];
-        if flags & ((SIGMA_THIS | PI_THIS) << (ci * 3)) == 0 && flags & (SIGMA_NEIGHBOURS << (ci * 3)) != 0 {
+        if flags & ((SIGMA_THIS | PI_THIS) << (ci * 3)) == 0
+            && flags & (SIGMA_NEIGHBOURS << (ci * 3)) != 0
+        {
             let ctxt1 = zc[((flags >> (ci * 3)) & SIGMA_NEIGHBOURS) as usize] as usize;
             if mqc.decode(self.ctxs, ctxt1) != 0 {
                 let lu = sc_index(flags, self.flags[fi - 1], self.flags[fi + 1], ci);
@@ -331,7 +353,9 @@ impl<const N: usize> Pass<'_, N> {
     #[inline(always)]
     fn sig_step_raw(&mut self, mqc: &mut Mqc, fi: usize, di: usize, oph: i32, vsc: bool, ci: u32) {
         let flags = self.flags[fi];
-        if flags & ((SIGMA_THIS | PI_THIS) << (ci * 3)) == 0 && flags & (SIGMA_NEIGHBOURS << (ci * 3)) != 0 {
+        if flags & ((SIGMA_THIS | PI_THIS) << (ci * 3)) == 0
+            && flags & (SIGMA_NEIGHBOURS << (ci * 3)) != 0
+        {
             if mqc.raw_decode() != 0 {
                 let v = mqc.raw_decode();
                 self.data[di] = if v != 0 { -oph } else { oph };
@@ -341,7 +365,13 @@ impl<const N: usize> Pass<'_, N> {
         }
     }
 
-    fn sigpass<const RAW: bool>(&mut self, mqc0: &mut Mqc, zc: &[u8; 512], bpno: i32, cblksty: u32) {
+    fn sigpass<const RAW: bool>(
+        &mut self,
+        mqc0: &mut Mqc,
+        zc: &[u8; 512],
+        bpno: i32,
+        cblksty: u32,
+    ) {
         let raw = RAW;
         let mut m = *mqc0;
         let mqc = &mut m;
@@ -393,9 +423,17 @@ impl<const N: usize> Pass<'_, N> {
     fn ref_step(&mut self, mqc: &mut Mqc, fi: usize, di: usize, poshalf: i32, ci: u32, raw: bool) {
         let flags = self.flags[fi];
         if flags & ((SIGMA_THIS | PI_THIS) << (ci * 3)) == SIGMA_THIS << (ci * 3) {
-            let v = if raw { mqc.raw_decode() } else { mqc.decode(self.ctxs, ctxno_mag(flags >> (ci * 3))) };
+            let v = if raw {
+                mqc.raw_decode()
+            } else {
+                mqc.decode(self.ctxs, ctxno_mag(flags >> (ci * 3)))
+            };
             let d = self.data[di];
-            self.data[di] = if (v ^ (d < 0) as u32) != 0 { d.wrapping_add(poshalf) } else { d.wrapping_sub(poshalf) };
+            self.data[di] = if (v ^ (d < 0) as u32) != 0 {
+                d.wrapping_add(poshalf)
+            } else {
+                d.wrapping_sub(poshalf)
+            };
             self.flags[fi] |= MU_THIS << (ci * 3);
         }
     }
@@ -436,7 +474,15 @@ impl<const N: usize> Pass<'_, N> {
     }
 
     #[inline(always)]
-    fn run(&mut self, passtype: u32, raw: bool, m: &mut Mqc, zc: &[u8; 512], bpno: i32, cblksty: u32) {
+    fn run(
+        &mut self,
+        passtype: u32,
+        raw: bool,
+        m: &mut Mqc,
+        zc: &[u8; 512],
+        bpno: i32,
+        cblksty: u32,
+    ) {
         match (passtype, raw) {
             (0, false) => self.sigpass::<false>(m, zc, bpno, cblksty),
             (0, true) => self.sigpass::<true>(m, zc, bpno, cblksty),
@@ -449,7 +495,18 @@ impl<const N: usize> Pass<'_, N> {
     /// `opj_t1_dec_clnpass_step_macro`
     #[inline(always)]
     #[allow(clippy::too_many_arguments)]
-    fn cln_step(&mut self, mqc: &mut Mqc, zc: &[u8; 512], check: bool, partial: bool, fi: usize, di: usize, oph: i32, ci: u32, vsc: bool) {
+    fn cln_step(
+        &mut self,
+        mqc: &mut Mqc,
+        zc: &[u8; 512],
+        check: bool,
+        partial: bool,
+        fi: usize,
+        di: usize,
+        oph: i32,
+        ci: u32,
+        vsc: bool,
+    ) {
         let flags = self.flags[fi];
         if !check || flags & ((SIGMA_THIS | PI_THIS) << (ci * 3)) == 0 {
             if !partial {
@@ -486,7 +543,17 @@ impl<const N: usize> Pass<'_, N> {
                         let runlen = (r0 << 1) | v;
                         let mut partial = true;
                         for ci in runlen..4 {
-                            self.cln_step(mqc, zc, false, partial, fi, di + ci as usize * w, oph, ci, vsc && ci == 0);
+                            self.cln_step(
+                                mqc,
+                                zc,
+                                false,
+                                partial,
+                                fi,
+                                di + ci as usize * w,
+                                oph,
+                                ci,
+                                vsc && ci == 0,
+                            );
                             partial = false;
                         }
                         self.flags[fi] &= !PI_ALL;
@@ -551,9 +618,17 @@ impl T1 {
 
     /// `opj_t1_decode_cblk`: `self.data` holds the result at block size (w*h). Error: `bpno_plus_one >= 31`.
     /// If there is no segment or the block is corrupt the caller passes `segs` empty (OpenJPEG returns early, data zero).
-    pub fn decode_cblk(&mut self, inp: &CblkInput, orient: u32, roishift: u32, cblksty: u32) -> bool {
+    pub fn decode_cblk(
+        &mut self,
+        inp: &CblkInput,
+        orient: u32,
+        roishift: u32,
+        cblksty: u32,
+    ) -> bool {
         self.allocate(inp.w, inp.h);
-        let zc: &[u8; 512] = LUT_CTXNO_ZC[((orient as usize) & 3) << 9..][..512].try_into().expect("512 entries");
+        let zc: &[u8; 512] = LUT_CTXNO_ZC[((orient as usize) & 3) << 9..][..512]
+            .try_into()
+            .expect("512 entries");
         let mut bpno_plus_one = roishift.wrapping_add(inp.numbps) as i32;
         if bpno_plus_one >= 31 {
             return false;
@@ -561,13 +636,21 @@ impl T1 {
         let mut passtype = 2u32;
         // artificial 0xFF 0xFF per segment (OpenJPEG writes it temporarily and restores it)
         let mut buf = std::mem::take(&mut self.cblkbuf);
-        let mut mqc = Mqc { buf: &[], bp: 0, c: 0, a: 0, ct: 0 };
+        let mut mqc = Mqc {
+            buf: &[],
+            bp: 0,
+            c: 0,
+            a: 0,
+            ct: 0,
+        };
         let mut ctxs = [0u8; 32];
         reset_ctxs(&mut ctxs);
         let mut idx = 0usize;
         for &(len, npasses) in inp.segs {
             let len = len as usize;
-            let raw = bpno_plus_one <= (inp.numbps as i32).wrapping_sub(4) && passtype < 2 && cblksty & CBLKSTY_LAZY != 0;
+            let raw = bpno_plus_one <= (inp.numbps as i32).wrapping_sub(4)
+                && passtype < 2
+                && cblksty & CBLKSTY_LAZY != 0;
             buf.clear();
             let end = (idx + len).min(inp.data.len());
             buf.extend_from_slice(&inp.data[idx.min(end)..end]);
@@ -575,7 +658,13 @@ impl T1 {
             buf.extend_from_slice(&[0xff, 0xff]);
             // OpenJPEG: the bytes behind the segment (the next segment's) are masked by the artificial marker;
             // the read never goes past end+1.
-            let mut m = Mqc { buf: &buf, bp: 0, c: mqc.c, a: mqc.a, ct: mqc.ct };
+            let mut m = Mqc {
+                buf: &buf,
+                bp: 0,
+                c: mqc.c,
+                a: mqc.a,
+                ct: mqc.ct,
+            };
             if raw {
                 m.raw_init_dec(&buf);
             } else {
@@ -586,10 +675,22 @@ impl T1 {
             let square64 = self.w == 64 && self.h == 64;
             while passno < npasses && bpno_plus_one >= 1 {
                 if square64 {
-                    let mut pass = Pass::<64> { ctxs: &mut ctxs, flags: &mut self.flags, data: &mut self.data, w: 64, h: 64 };
+                    let mut pass = Pass::<64> {
+                        ctxs: &mut ctxs,
+                        flags: &mut self.flags,
+                        data: &mut self.data,
+                        w: 64,
+                        h: 64,
+                    };
                     pass.run(passtype, raw, &mut m, zc, bpno_plus_one, cblksty);
                 } else {
-                    let mut pass = Pass::<0> { ctxs: &mut ctxs, flags: &mut self.flags, data: &mut self.data, w: self.w, h: self.h };
+                    let mut pass = Pass::<0> {
+                        ctxs: &mut ctxs,
+                        flags: &mut self.flags,
+                        data: &mut self.data,
+                        w: self.w,
+                        h: self.h,
+                    };
                     pass.run(passtype, raw, &mut m, zc, bpno_plus_one, cblksty);
                 }
                 if cblksty & CBLKSTY_RESET != 0 && !raw {

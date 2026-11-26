@@ -5,7 +5,8 @@
 use libfuzzer_sys::fuzz_target;
 
 fuzz_target!(|data: &[u8]| {
-    let jp2 = data.starts_with(&[0, 0, 0, 0x0c, 0x6a, 0x50, 0x20, 0x20]) || data.starts_with(&[0xff, 0x4f, 0xff, 0x51]);
+    let jp2 = data.starts_with(&[0, 0, 0, 0x0c, 0x6a, 0x50, 0x20, 0x20])
+        || data.starts_with(&[0xff, 0x4f, 0xff, 0x51]);
     let owned;
     let d = if jp2 {
         data
@@ -17,7 +18,10 @@ fuzz_target!(|data: &[u8]| {
     };
     if let Ok(pages) = tesseroxide::io::decode(d) {
         for p in &pages {
-            assert_eq!(p.pixel_bytes(), tesseroxide::io::bytes_per_line(p.w, p.depth) * p.h);
+            assert_eq!(
+                p.pixel_bytes(),
+                tesseroxide::io::bytes_per_line(p.w, p.depth) * p.h
+            );
         }
     }
 });

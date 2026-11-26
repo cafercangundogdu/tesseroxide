@@ -1,8 +1,8 @@
 //! tsvconf <traineddata> <img>...  : writes "file<TAB>word conf word conf ..." per line
 //! (in Tesseract TSV `conf` column format, %f). No crop (for PSM 13 comparison), invert 0.7.
 use std::process::ExitCode;
-use tesseroxide::engine::{Engine, Options};
 use tesseroxide::Pix;
+use tesseroxide::engine::{Engine, Options};
 
 fn main() -> ExitCode {
     let a: Vec<String> = std::env::args().collect();
@@ -17,7 +17,12 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let opt = Options { invert_threshold: 0.7, use_dict: true, tight_crop: false, ..Options::default() };
+    let opt = Options {
+        invert_threshold: 0.7,
+        use_dict: true,
+        tight_crop: false,
+        ..Options::default()
+    };
     let mut s = e.session();
     let mut failed = false;
     for p in &a[2..] {
@@ -35,5 +40,9 @@ fn main() -> ExitCode {
         }
         println!("{p}\t{}", out.trim_end());
     }
-    if failed { ExitCode::FAILURE } else { ExitCode::SUCCESS }
+    if failed {
+        ExitCode::FAILURE
+    } else {
+        ExitCode::SUCCESS
+    }
 }

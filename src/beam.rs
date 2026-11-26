@@ -46,11 +46,17 @@ fn beam_index(is_dawg: bool, cont: usize, length: usize) -> usize {
     ((is_dawg as usize) * NC_COUNT + cont) * NUM_LENGTHS + length
 }
 #[inline]
-fn length_of(i: usize) -> usize { i % NUM_LENGTHS }
+fn length_of(i: usize) -> usize {
+    i % NUM_LENGTHS
+}
 #[inline]
-fn cont_of(i: usize) -> usize { (i / NUM_LENGTHS) % NC_COUNT }
+fn cont_of(i: usize) -> usize {
+    (i / NUM_LENGTHS) % NC_COUNT
+}
 #[inline]
-fn is_dawg_of(i: usize) -> bool { i / (NUM_LENGTHS * NC_COUNT) > 0 }
+fn is_dawg_of(i: usize) -> bool {
+    i / (NUM_LENGTHS * NC_COUNT) > 0
+}
 
 /// NetworkIO::ProbToCertainty
 #[inline]
@@ -71,18 +77,30 @@ pub struct FxHasher(u64);
 impl Hasher for FxHasher {
     #[inline]
     fn write(&mut self, bytes: &[u8]) {
-        for &b in bytes { self.write_u64(b as u64); }
+        for &b in bytes {
+            self.write_u64(b as u64);
+        }
     }
     #[inline]
-    fn write_u32(&mut self, i: u32) { self.write_u64(i as u64); }
+    fn write_u32(&mut self, i: u32) {
+        self.write_u64(i as u64);
+    }
     #[inline]
-    fn write_i32(&mut self, i: i32) { self.write_u64(i as u32 as u64); }
+    fn write_i32(&mut self, i: i32) {
+        self.write_u64(i as u32 as u64);
+    }
     #[inline]
-    fn write_usize(&mut self, i: usize) { self.write_u64(i as u64); }
+    fn write_usize(&mut self, i: usize) {
+        self.write_u64(i as u64);
+    }
     #[inline]
-    fn write_u64(&mut self, i: u64) { self.0 = (self.0.rotate_left(5) ^ i).wrapping_mul(0x51_7c_c1_b7_27_22_0a_95); }
+    fn write_u64(&mut self, i: u64) {
+        self.0 = (self.0.rotate_left(5) ^ i).wrapping_mul(0x51_7c_c1_b7_27_22_0a_95);
+    }
     #[inline]
-    fn finish(&self) -> u64 { self.0 }
+    fn finish(&self) -> u64 {
+        self.0
+    }
 }
 type FxMap<K, V> = HashMap<K, V, BuildHasherDefault<FxHasher>>;
 
@@ -93,22 +111,39 @@ pub struct Code {
     c: [i32; MAX_CODE_LEN],
 }
 impl Code {
-    fn new() -> Self { Code { len: 0, c: [0; MAX_CODE_LEN] } }
-    fn set(&mut self, i: usize, v: i32) {
-        if i >= MAX_CODE_LEN { return; }
-        self.c[i] = v;
-        if self.len as usize <= i { self.len = i as u32 + 1; }
+    fn new() -> Self {
+        Code {
+            len: 0,
+            c: [0; MAX_CODE_LEN],
+        }
     }
-    fn truncated(&self, len: usize) -> Self { let mut x = *self; x.len = len as u32; x }
+    fn set(&mut self, i: usize, v: i32) {
+        if i >= MAX_CODE_LEN {
+            return;
+        }
+        self.c[i] = v;
+        if self.len as usize <= i {
+            self.len = i as u32 + 1;
+        }
+    }
+    fn truncated(&self, len: usize) -> Self {
+        let mut x = *self;
+        x.len = len as u32;
+        x
+    }
 }
 impl PartialEq for Code {
-    fn eq(&self, o: &Self) -> bool { self.len == o.len && self.c[..self.len as usize] == o.c[..o.len as usize] }
+    fn eq(&self, o: &Self) -> bool {
+        self.len == o.len && self.c[..self.len as usize] == o.c[..o.len as usize]
+    }
 }
 impl Eq for Code {}
 impl std::hash::Hash for Code {
     fn hash<H: Hasher>(&self, h: &mut H) {
         h.write_u32(self.len);
-        for &c in &self.c[..self.len as usize] { h.write_i32(c); }
+        for &c in &self.c[..self.len as usize] {
+            h.write_i32(c);
+        }
     }
 }
 
@@ -141,26 +176,42 @@ impl Recoder {
     /// UnicharCompress::ComputeCodeRange + SetupDecoder
     pub fn new(encoder: &[Vec<i32>]) -> Self {
         let mut code_range = -1;
-        for e in encoder { for &c in e { code_range = code_range.max(c); } }
+        for e in encoder {
+            for &c in e {
+                code_range = code_range.max(c);
+            }
+        }
         code_range += 1;
-        let (mut decoder, mut final_codes, mut next_codes) = (FxMap::default(), FxMap::<Code, Vec<i32>>::default(), FxMap::<Code, Vec<i32>>::default());
+        let (mut decoder, mut final_codes, mut next_codes) = (
+            FxMap::default(),
+            FxMap::<Code, Vec<i32>>::default(),
+            FxMap::<Code, Vec<i32>>::default(),
+        );
         for (u, e) in encoder.iter().enumerate() {
             let mut code = Code::new();
-            for (i, &v) in e.iter().enumerate() { code.set(i, v); }
+            for (i, &v) in e.iter().enumerate() {
+                code.set(i, v);
+            }
             decoder.insert(code, u as i32);
             let mut len = e.len();
-            if len == 0 { continue; }
+            if len == 0 {
+                continue;
+            }
             len -= 1;
             let prefix = code.truncated(len);
             if let Some(list) = final_codes.get_mut(&prefix) {
-                if !list.contains(&e[len]) { list.push(e[len]); }
+                if !list.contains(&e[len]) {
+                    list.push(e[len]);
+                }
             } else {
                 final_codes.insert(prefix, vec![e[len]]);
                 while len > 0 {
                     len -= 1;
                     let p = code.truncated(len);
                     if let Some(l) = next_codes.get_mut(&p) {
-                        if !l.contains(&e[len]) { l.push(e[len]); }
+                        if !l.contains(&e[len]) {
+                            l.push(e[len]);
+                        }
                         break;
                     } else {
                         next_codes.insert(p, vec![e[len]]);
@@ -170,20 +221,36 @@ impl Recoder {
         }
         let mut single = vec![INVALID; code_range.max(0) as usize];
         for (c, &u) in decoder.iter() {
-            if c.len == 1 { single[c.c[0] as usize] = u; }
+            if c.len == 1 {
+                single[c.c[0] as usize] = u;
+            }
         }
-        Recoder { code_range, single, decoder, final_codes, next_codes, enabled: None }
+        Recoder {
+            code_range,
+            single,
+            decoder,
+            final_codes,
+            next_codes,
+            enabled: None,
+        }
     }
     fn decode(&self, c: &Code) -> i32 {
-        if c.len == 1 { return self.single.get(c.c[0] as usize).copied().unwrap_or(INVALID); }
-        if c.len == 0 || c.len as usize > MAX_CODE_LEN { return INVALID; }
+        if c.len == 1 {
+            return self.single.get(c.c[0] as usize).copied().unwrap_or(INVALID);
+        }
+        if c.len == 0 || c.len as usize > MAX_CODE_LEN {
+            return INVALID;
+        }
         *self.decoder.get(c).unwrap_or(&INVALID)
     }
 }
 
 // ---------------------------------------------------------------- GenericHeap bit-exact
 #[derive(Clone, Copy)]
-struct Entry<K: Copy> { key: K, data: u32 }
+struct Entry<K: Copy> {
+    key: K,
+    data: u32,
+}
 
 /// `ComputeTopN` scan: the largest `top_n` outputs in a min-heap. Once the heap is full an element only
 /// enters if `o > heap_min` and the threshold only grows; therefore if in a block of 8 no element
@@ -192,8 +259,13 @@ struct Entry<K: Copy> { key: K, data: u32 }
 /// does exceed is processed scalar by scalar: the result is identical to the element-by-element loop.
 fn top_n_scan(heap: &mut Heap<f32>, out: &[f32], top_n: usize, excluded: Option<&[i32]>) {
     let consider = |heap: &mut Heap<f32>, i: usize, o: f32| {
-        if (heap.len() < top_n || o > heap.v[0].key) && excluded.is_none_or(|ex| !ex.contains(&(i as i32))) {
-            heap.push(Entry { key: o, data: i as u32 });
+        if (heap.len() < top_n || o > heap.v[0].key)
+            && excluded.is_none_or(|ex| !ex.contains(&(i as i32)))
+        {
+            heap.push(Entry {
+                key: o,
+                data: i as u32,
+            });
             if heap.len() > top_n {
                 heap.pop();
             }
@@ -217,16 +289,31 @@ fn top_n_scan(heap: &mut Heap<f32>, out: &[f32], top_n: usize, excluded: Option<
     }
 }
 
-struct Heap<K: Copy + PartialOrd> { v: Vec<Entry<K>> }
+struct Heap<K: Copy + PartialOrd> {
+    v: Vec<Entry<K>>,
+}
 impl<K: Copy + PartialOrd> Heap<K> {
-    fn new() -> Self { Heap { v: Vec::new() } }
-    fn len(&self) -> usize { self.v.len() }
-    fn clear(&mut self) { self.v.clear() }
-    fn parent(i: usize) -> isize { i.div_ceil(2) as isize - 1 }
+    fn new() -> Self {
+        Heap { v: Vec::new() }
+    }
+    fn len(&self) -> usize {
+        self.v.len()
+    }
+    fn clear(&mut self) {
+        self.v.clear()
+    }
+    fn parent(i: usize) -> isize {
+        i.div_ceil(2) as isize - 1
+    }
     fn sift_up(&mut self, mut hole: usize, p: Entry<K>) -> usize {
         while hole > 0 {
             let parent = Self::parent(hole) as usize;
-            if p.key < self.v[parent].key { self.v[hole] = self.v[parent]; hole = parent; } else { break; }
+            if p.key < self.v[parent].key {
+                self.v[hole] = self.v[parent];
+                hole = parent;
+            } else {
+                break;
+            }
         }
         hole
     }
@@ -234,9 +321,18 @@ impl<K: Copy + PartialOrd> Heap<K> {
         let n = self.v.len();
         loop {
             let mut child = hole * 2 + 1;
-            if child >= n { break; }
-            if child + 1 < n && self.v[child + 1].key < self.v[child].key { child += 1; }
-            if self.v[child].key < p.key { self.v[hole] = self.v[child]; hole = child; } else { break; }
+            if child >= n {
+                break;
+            }
+            if child + 1 < n && self.v[child + 1].key < self.v[child].key {
+                child += 1;
+            }
+            if self.v[child].key < p.key {
+                self.v[hole] = self.v[child];
+                hole = child;
+            } else {
+                break;
+            }
         }
         hole
     }
@@ -247,7 +343,9 @@ impl<K: Copy + PartialOrd> Heap<K> {
         self.v[h] = e;
     }
     fn pop(&mut self) -> Option<Entry<K>> {
-        if self.v.is_empty() { return None; }
+        if self.v.is_empty() {
+            return None;
+        }
         let top = self.v[0];
         let new_size = self.v.len() - 1;
         if new_size > 0 {
@@ -303,8 +401,16 @@ struct Step {
     best_initial: [u32; NC_COUNT],
 }
 impl Step {
-    fn new() -> Self { Step { beams: (0..NUM_BEAMS).map(|_| Heap::new()).collect(), best_initial: [NONE; NC_COUNT] } }
-    fn clear(&mut self) { self.beams.iter_mut().for_each(|b| b.clear()); self.best_initial = [NONE; NC_COUNT]; }
+    fn new() -> Self {
+        Step {
+            beams: (0..NUM_BEAMS).map(|_| Heap::new()).collect(),
+            best_initial: [NONE; NC_COUNT],
+        }
+    }
+    fn clear(&mut self) {
+        self.beams.iter_mut().for_each(|b| b.clear());
+        self.best_initial = [NONE; NC_COUNT];
+    }
 }
 
 pub struct BeamSearch<'m> {
@@ -415,19 +521,29 @@ impl Word {
     /// the smallest of the character certainties (FLT_MAX for an empty word)
     pub fn certainty(&self) -> f32 {
         let mut c = f32::MAX;
-        for &x in &self.certs { if x < c { c = x; } }
+        for &x in &self.certs {
+            if x < c {
+                c = x;
+            }
+        }
         c
     }
     /// WERD_CHOICE::rating(): float sum of the character ratings
     pub fn rating(&self) -> f32 {
         let mut r = 0.0f32;
-        for &x in &self.ratings { r += x; }
+        for &x in &self.ratings {
+            r += x;
+        }
         r
     }
     /// best_choice certainty after Tesseract::SearchWords: min(space_certainty, certainty) * 7
     pub fn scaled_certainty(&self) -> f32 {
         let c = self.certainty();
-        let m = if c < self.space_certainty { c } else { self.space_certainty };
+        let m = if c < self.space_certainty {
+            c
+        } else {
+            self.space_certainty
+        };
         m * CERTAINTY_SCALE
     }
     /// Tesseract TSV/hOCR word confidence (0..100): LTRResultIterator::Confidence(RIL_WORD)
@@ -436,13 +552,30 @@ impl Word {
         let c = self.scaled_certainty();
         // on aarch64 compilers fuse `100 + 5 * c` into a single-rounding fmadd
         let v = crate::act::mul_add_at(crate::act::Site::WordConfidence, 100.0, 5.0, c);
-        if v < 0.0 { 0.0 } else if v > 100.0 { 100.0 } else { v }
+        if v < 0.0 {
+            0.0
+        } else if v > 100.0 {
+            100.0
+        } else {
+            v
+        }
     }
     /// hOCR lstm_choice_mode=2 `x_confs`: ClipToRange(100 - lstm_rating_coefficient * rating, 0, 100)
     /// (Tesseract default coefficient 5.0; the expression is double, fused with fmsub on arm64)
     pub fn ctc_choice_confidence(rating: f32, lstm_rating_coefficient: f64) -> f32 {
-        let c = crate::act::mul_add_at_f64(crate::act::Site::ChoiceConfidence, 100.0, -lstm_rating_coefficient, rating as f64) as f32;
-        if c < 0.0 { 0.0 } else if c > 100.0 { 100.0 } else { c }
+        let c = crate::act::mul_add_at_f64(
+            crate::act::Site::ChoiceConfidence,
+            100.0,
+            -lstm_rating_coefficient,
+            rating as f64,
+        ) as f32;
+        if c < 0.0 {
+            0.0
+        } else if c > 100.0 {
+            100.0
+        } else {
+            c
+        }
     }
     /// hOCR lstm_choice_mode=1 `x_confs`: int(probability * 100)
     pub fn timestep_confidence(prob: f32) -> i32 {
@@ -458,12 +591,22 @@ impl<'m> BeamSearch<'m> {
 
     /// Construction with a dictionary outside the model (e.g. a `Dict` with a user dictionary loaded).
     pub fn new_with(m: &'m Model, recoder: &'m Recoder, dict: Option<&'m Dict>) -> Self {
-        let root_final: Vec<i32> = recoder.final_codes.get(&Code::new()).cloned().unwrap_or_default();
-        let root_next: Vec<i32> = recoder.next_codes.get(&Code::new()).cloned().unwrap_or_default();
+        let root_final: Vec<i32> = recoder
+            .final_codes
+            .get(&Code::new())
+            .cloned()
+            .unwrap_or_default();
+        let root_next: Vec<i32> = recoder
+            .next_codes
+            .get(&Code::new())
+            .cloned()
+            .unwrap_or_default();
         let pos_table = |v: &[i32]| {
             let mut t = vec![u32::MAX; recoder.code_range.max(0) as usize];
             for (i, &c) in v.iter().enumerate() {
-                if (c as usize) < t.len() && t[c as usize] == u32::MAX { t[c as usize] = i as u32; }
+                if (c as usize) < t.len() && t[c as usize] == u32::MAX {
+                    t[c as usize] = i as u32;
+                }
             }
             t
         };
@@ -562,9 +705,17 @@ impl<'m> BeamSearch<'m> {
         let mut choices: Vec<(i32, f32)> = vec![];
         for (i, &o) in out.iter().enumerate() {
             if o >= 0.01f32 {
-                let id = if i + 2 >= n { -1 } else if i > 0 { (i + 2) as i32 } else { i as i32 };
+                let id = if i + 2 >= n {
+                    -1
+                } else if i > 0 {
+                    (i + 2) as i32
+                } else {
+                    i as i32
+                };
                 let mut pos = 0;
-                while choices.len() > pos && choices[pos].1 > o { pos += 1; }
+                while choices.len() > pos && choices[pos].1 > o {
+                    pos += 1;
+                }
                 choices.insert(pos, (id, o));
             }
         }
@@ -573,11 +724,15 @@ impl<'m> BeamSearch<'m> {
 
     /// UNICHARSET::id_to_unichar_ext (including the dictionary unicharset extended with patterns)
     fn unichar_ext(&self, id: i32) -> String {
-        if id < 0 { return String::new(); }
+        if id < 0 {
+            return String::new();
+        }
         if (id as usize) < self.us.s.len() {
             return crate::unichar::ext_repr(&self.us.s[id as usize]).to_string();
         }
-        self.dict.map(|d| d.unicharset.id_to_unichar_ext(id).to_string()).unwrap_or_default()
+        self.dict
+            .map(|d| d.unicharset.id_to_unichar_ext(id).to_string())
+            .unwrap_or_default()
     }
 
     /// Prepares the per-step caches. The root (length 0) final/next lists are filtered by flag; the
@@ -602,33 +757,63 @@ impl<'m> BeamSearch<'m> {
         let mut nxt: [(u32, i32); 16] = [(0, 0); 16];
         let (mut nf, mut nn) = (0, 0);
         for &c in &self.flagged {
-            let pf = self.root_final_pos.get(c as usize).copied().unwrap_or(u32::MAX);
-            if pf != u32::MAX && !fin[..nf].iter().any(|x| x.0 == pf) && nf < 16 { fin[nf] = (pf, c as i32); nf += 1; }
-            let pn = self.root_next_pos.get(c as usize).copied().unwrap_or(u32::MAX);
-            if pn != u32::MAX && !nxt[..nn].iter().any(|x| x.0 == pn) && nn < 16 { nxt[nn] = (pn, c as i32); nn += 1; }
+            let pf = self
+                .root_final_pos
+                .get(c as usize)
+                .copied()
+                .unwrap_or(u32::MAX);
+            if pf != u32::MAX && !fin[..nf].iter().any(|x| x.0 == pf) && nf < 16 {
+                fin[nf] = (pf, c as i32);
+                nf += 1;
+            }
+            let pn = self
+                .root_next_pos
+                .get(c as usize)
+                .copied()
+                .unwrap_or(u32::MAX);
+            if pn != u32::MAX && !nxt[..nn].iter().any(|x| x.0 == pn) && nn < 16 {
+                nxt[nn] = (pn, c as i32);
+                nn += 1;
+            }
         }
         fin[..nf].sort_unstable_by_key(|x| x.0);
         nxt[..nn].sort_unstable_by_key(|x| x.0);
-        for &(_, c) in &fin[..nf] { self.root_final_by_flag[self.top_n_flags[c as usize] as usize].push(c); }
-        for &(_, c) in &nxt[..nn] { self.root_next_by_flag[self.top_n_flags[c as usize] as usize].push(c); }
+        for &(_, c) in &fin[..nf] {
+            self.root_final_by_flag[self.top_n_flags[c as usize] as usize].push(c);
+        }
+        for &(_, c) in &nxt[..nn] {
+            self.root_next_by_flag[self.top_n_flags[c as usize] as usize].push(c);
+        }
     }
 
     /// Builds the TN_ALSO_RAN root lists (if needed).
     #[inline]
     fn ensure_also_ran(&mut self) {
-        if self.also_ran_valid { return; }
+        if self.also_ran_valid {
+            return;
+        }
         let a = TN_ALSO_RAN as usize;
         self.root_final_by_flag[a].clear();
         self.root_next_by_flag[a].clear();
-        for &c in &self.root_final { if self.top_n_flags[c as usize] == TN_ALSO_RAN { self.root_final_by_flag[a].push(c); } }
-        for &c in &self.root_next { if self.top_n_flags[c as usize] == TN_ALSO_RAN { self.root_next_by_flag[a].push(c); } }
+        for &c in &self.root_final {
+            if self.top_n_flags[c as usize] == TN_ALSO_RAN {
+                self.root_final_by_flag[a].push(c);
+            }
+        }
+        for &c in &self.root_next {
+            if self.top_n_flags[c as usize] == TN_ALSO_RAN {
+                self.root_next_by_flag[a].push(c);
+            }
+        }
         self.also_ran_valid = true;
     }
 
     #[inline]
     fn c1(&mut self, out: &[f32], code: i32) -> f32 {
         let i = code as usize;
-        if self.cert1_stamp[i] == self.stamp { return self.cert1[i]; }
+        if self.cert1_stamp[i] == self.stamp {
+            return self.cert1[i];
+        }
         let v = cert_off(out[i], self.cert_offset);
         self.cert1[i] = v;
         self.cert1_stamp[i] = self.stamp;
@@ -637,7 +822,9 @@ impl<'m> BeamSearch<'m> {
     #[inline]
     fn cn(&mut self, out: &[f32], code: i32) -> f32 {
         let i = code as usize;
-        if self.cert_n_stamp[i] == self.stamp { return self.cert_n[i]; }
+        if self.cert_n_stamp[i] == self.stamp {
+            return self.cert_n[i];
+        }
         let v = cert_off(out[i] + out[self.null_char as usize], self.cert_offset);
         self.cert_n[i] = v;
         self.cert_n_stamp[i] = self.stamp;
@@ -650,7 +837,9 @@ impl<'m> BeamSearch<'m> {
             self.top_n_flags.clear();
             self.top_n_flags.resize(out.len(), TN_ALSO_RAN);
         } else {
-            for &c in &self.flagged { self.top_n_flags[c as usize] = TN_ALSO_RAN; }
+            for &c in &self.flagged {
+                self.top_n_flags[c as usize] = TN_ALSO_RAN;
+            }
         }
         self.flagged.clear();
         self.top_code = -1;
@@ -663,7 +852,11 @@ impl<'m> BeamSearch<'m> {
                 self.top_n_flags[e.data as usize] = TN_TOPN;
             } else {
                 self.top_n_flags[e.data as usize] = TN_TOP2;
-                if self.top_heap.len() == 0 { self.top_code = e.data as i32; } else { self.second_code = e.data as i32; }
+                if self.top_heap.len() == 0 {
+                    self.top_code = e.data as i32;
+                } else {
+                    self.second_code = e.data as i32;
+                }
             }
         }
         self.top_n_flags[self.null_char as usize] = TN_TOP2;
@@ -688,7 +881,13 @@ impl<'m> BeamSearch<'m> {
             while tn < TN_COUNT && total == 0 {
                 for index in 0..NUM_BEAMS {
                     prevs.clear();
-                    prevs.extend(self.steps[t - 1].beams[index].v.iter().rev().map(|e| e.data));
+                    prevs.extend(
+                        self.steps[t - 1].beams[index]
+                            .v
+                            .iter()
+                            .rev()
+                            .map(|e| e.data),
+                    );
                     for i in 0..prevs.len() {
                         self.continue_context(prevs[i], index, out, tn, t);
                     }
@@ -719,107 +918,263 @@ impl<'m> BeamSearch<'m> {
         let null = self.null_char;
         let mut p = length as isize - 1;
         while p >= 0 && previous != NONE {
-            while self.arena[previous as usize].duplicate || self.arena[previous as usize].code == null {
+            while self.arena[previous as usize].duplicate
+                || self.arena[previous as usize].code == null
+            {
                 previous = self.arena[previous as usize].prev;
-                if previous == NONE { break; }
+                if previous == NONE {
+                    break;
+                }
             }
-            if previous == NONE { return; }
+            if previous == NONE {
+                return;
+            }
             let pc = self.arena[previous as usize].code;
             prefix.set(p as usize, pc);
             full.set(p as usize, pc);
             previous = self.arena[previous as usize].prev;
             p -= 1;
         }
-        let (dict_ratio, cert_offset, worst) = (self.dict_ratio as f32, self.cert_offset, self.worst_dict_cert as f32);
+        let (dict_ratio, cert_offset, worst) = (
+            self.dict_ratio as f32,
+            self.cert_offset,
+            self.worst_dict_cert as f32,
+        );
         if prev != NONE && !self.simple_text {
-            let (pcode, puid) = { let n = &self.arena[prev as usize]; (n.code, n.unichar_id) };
+            let (pcode, puid) = {
+                let n = &self.arena[prev as usize];
+                (n.code, n.unichar_id)
+            };
             if self.top_n_flags[pcode as usize] == flag {
                 if prev_cont != NC_NO_DUP {
                     let cert = self.c1(out, pcode);
-                    self.push_dup_or_nodawg(length, true, pcode, puid, cert, worst, dict_ratio, use_dawgs, NC_ANYTHING, prev, t);
+                    self.push_dup_or_nodawg(
+                        length,
+                        true,
+                        pcode,
+                        puid,
+                        cert,
+                        worst,
+                        dict_ratio,
+                        use_dawgs,
+                        NC_ANYTHING,
+                        prev,
+                        t,
+                    );
                 }
                 if prev_cont == NC_ANYTHING && flag == TN_TOP2 && pcode != null {
                     let cert = self.cn(out, pcode);
-                    self.push_dup_or_nodawg(length, true, pcode, puid, cert, worst, dict_ratio, use_dawgs, NC_NO_DUP, prev, t);
+                    self.push_dup_or_nodawg(
+                        length, true, pcode, puid, cert, worst, dict_ratio, use_dawgs, NC_NO_DUP,
+                        prev, t,
+                    );
                 }
             }
-            if prev_cont == NC_ONLY_DUP { return; }
+            if prev_cont == NC_ONLY_DUP {
+                return;
+            }
             if pcode != null && length > 0 && self.top_n_flags[null as usize] == flag {
                 let cert = self.c1(out, null);
-                self.push_dup_or_nodawg(length, false, null, INVALID, cert, worst, dict_ratio, use_dawgs, NC_ANYTHING, prev, t);
+                self.push_dup_or_nodawg(
+                    length,
+                    false,
+                    null,
+                    INVALID,
+                    cert,
+                    worst,
+                    dict_ratio,
+                    use_dawgs,
+                    NC_ANYTHING,
+                    prev,
+                    t,
+                );
             }
         }
-        let prev_code = if prev != NONE { self.arena[prev as usize].code } else { -1 };
-        if prefix.len == 0 && flag == TN_ALSO_RAN { self.ensure_also_ran(); }
+        let prev_code = if prev != NONE {
+            self.arena[prev as usize].code
+        } else {
+            -1
+        };
+        if prefix.len == 0 && flag == TN_ALSO_RAN {
+            self.ensure_also_ran();
+        }
         // For the root prefix (length 0) the list pre-filtered by flag; otherwise the recoder table.
         let finals: std::borrow::Cow<[i32]> = if prefix.len == 0 {
             std::borrow::Cow::Owned(std::mem::take(&mut self.root_final_by_flag[flag as usize]))
         } else {
-            match self.recoder.final_codes.get(&prefix) { Some(v) => std::borrow::Cow::Borrowed(v.as_slice()), None => std::borrow::Cow::Borrowed(&[][..]) }
+            match self.recoder.final_codes.get(&prefix) {
+                Some(v) => std::borrow::Cow::Borrowed(v.as_slice()),
+                None => std::borrow::Cow::Borrowed(&[][..]),
+            }
         };
         for &code in finals.iter() {
-            if self.top_n_flags[code as usize] != flag { continue; }
-            if prev != NONE && prev_code == code && !self.simple_text { continue; }
+            if self.top_n_flags[code as usize] != flag {
+                continue;
+            }
+            if prev != NONE && prev_code == code && !self.simple_text {
+                continue;
+            }
             let mut cert = self.c1(out, code);
-            if cert < MIN_CERTAINTY && code != null { continue; }
+            if cert < MIN_CERTAINTY && code != null {
+                continue;
+            }
             full.set(length, code);
             let mut uid = self.recoder.decode(&full);
-            if length == 0 && code == null { uid = INVALID; }
+            if length == 0 && code == null {
+                uid = INVALID;
+            }
             if uid != INVALID && !self.recoder.is_enabled(uid) {
                 continue; // disabled by tessedit_char_whitelist / blacklist
             }
-            self.continue_unichar(code, uid, cert, worst, dict_ratio, use_dawgs, NC_ANYTHING, prev, t);
+            self.continue_unichar(
+                code,
+                uid,
+                cert,
+                worst,
+                dict_ratio,
+                use_dawgs,
+                NC_ANYTHING,
+                prev,
+                t,
+            );
             if flag == TN_TOP2 && code != null {
-                if prev != NONE && prev_cont == NC_ANYTHING && prev_code != null
-                    && ((prev_code == self.top_code && code == self.second_code) || (code == self.top_code && prev_code == self.second_code)) {
+                if prev != NONE
+                    && prev_cont == NC_ANYTHING
+                    && prev_code != null
+                    && ((prev_code == self.top_code && code == self.second_code)
+                        || (code == self.top_code && prev_code == self.second_code))
+                {
                     let mut prob = out[code as usize] + out[null as usize];
                     prob += out[prev_code as usize];
                     cert = cert_off(prob, cert_offset);
                 } else {
                     cert = self.cn(out, code);
                 }
-                self.continue_unichar(code, uid, cert, worst, dict_ratio, use_dawgs, NC_ONLY_DUP, prev, t);
+                self.continue_unichar(
+                    code,
+                    uid,
+                    cert,
+                    worst,
+                    dict_ratio,
+                    use_dawgs,
+                    NC_ONLY_DUP,
+                    prev,
+                    t,
+                );
             }
         }
-        if let std::borrow::Cow::Owned(v) = finals { self.root_final_by_flag[flag as usize] = v; }
+        if let std::borrow::Cow::Owned(v) = finals {
+            self.root_final_by_flag[flag as usize] = v;
+        }
         let nexts: std::borrow::Cow<[i32]> = if prefix.len == 0 {
             std::borrow::Cow::Owned(std::mem::take(&mut self.root_next_by_flag[flag as usize]))
         } else {
-            match self.recoder.next_codes.get(&prefix) { Some(v) => std::borrow::Cow::Borrowed(v.as_slice()), None => std::borrow::Cow::Borrowed(&[][..]) }
+            match self.recoder.next_codes.get(&prefix) {
+                Some(v) => std::borrow::Cow::Borrowed(v.as_slice()),
+                None => std::borrow::Cow::Borrowed(&[][..]),
+            }
         };
         for &code in nexts.iter() {
-            if self.top_n_flags[code as usize] != flag { continue; }
-            if prev != NONE && prev_code == code && !self.simple_text { continue; }
+            if self.top_n_flags[code as usize] != flag {
+                continue;
+            }
+            if prev != NONE && prev_code == code && !self.simple_text {
+                continue;
+            }
             let cert = self.c1(out, code);
-            self.push_dup_or_nodawg(length + 1, false, code, INVALID, cert, worst, dict_ratio, use_dawgs, NC_ANYTHING, prev, t);
+            self.push_dup_or_nodawg(
+                length + 1,
+                false,
+                code,
+                INVALID,
+                cert,
+                worst,
+                dict_ratio,
+                use_dawgs,
+                NC_ANYTHING,
+                prev,
+                t,
+            );
             if flag == TN_TOP2 && code != null {
-                let cert = if prev != NONE && prev_cont == NC_ANYTHING && prev_code != null
-                    && ((prev_code == self.top_code && code == self.second_code) || (code == self.top_code && prev_code == self.second_code)) {
+                let cert = if prev != NONE
+                    && prev_cont == NC_ANYTHING
+                    && prev_code != null
+                    && ((prev_code == self.top_code && code == self.second_code)
+                        || (code == self.top_code && prev_code == self.second_code))
+                {
                     let mut prob = out[code as usize] + out[null as usize];
                     prob += out[prev_code as usize];
                     cert_off(prob, cert_offset)
                 } else {
                     self.cn(out, code)
                 };
-                self.push_dup_or_nodawg(length + 1, false, code, INVALID, cert, worst, dict_ratio, use_dawgs, NC_ONLY_DUP, prev, t);
+                self.push_dup_or_nodawg(
+                    length + 1,
+                    false,
+                    code,
+                    INVALID,
+                    cert,
+                    worst,
+                    dict_ratio,
+                    use_dawgs,
+                    NC_ONLY_DUP,
+                    prev,
+                    t,
+                );
             }
         }
-        if let std::borrow::Cow::Owned(v) = nexts { self.root_next_by_flag[flag as usize] = v; }
+        if let std::borrow::Cow::Owned(v) = nexts {
+            self.root_next_by_flag[flag as usize] = v;
+        }
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn continue_unichar(&mut self, code: i32, uid: i32, cert: f32, worst: f32, dict_ratio: f32, use_dawgs: bool, cont: usize, prev: u32, t: usize) {
+    fn continue_unichar(
+        &mut self,
+        code: i32,
+        uid: i32,
+        cert: f32,
+        worst: f32,
+        dict_ratio: f32,
+        use_dawgs: bool,
+        cont: usize,
+        prev: u32,
+        t: usize,
+    ) {
         if use_dawgs {
             if cert > worst {
                 self.continue_dawg(code, uid, cert, cont, prev, t);
             }
         } else {
-            self.push_if_better(BEAM_WIDTHS[0], code, uid, TOP_CHOICE_PERM, false, false, false, false, cert * dict_ratio, prev, None, t, beam_index(false, cont, 0));
-            if self.dict.is_some() && ((uid == UNICHAR_SPACE && cert > worst) || !self.us.is_space_delimited(uid)) {
+            self.push_if_better(
+                BEAM_WIDTHS[0],
+                code,
+                uid,
+                TOP_CHOICE_PERM,
+                false,
+                false,
+                false,
+                false,
+                cert * dict_ratio,
+                prev,
+                None,
+                t,
+                beam_index(false, cont, 0),
+            );
+            if self.dict.is_some()
+                && ((uid == UNICHAR_SPACE && cert > worst) || !self.us.is_space_delimited(uid))
+            {
                 let mut dawg_cert = cert;
                 let perm;
-                if uid == UNICHAR_SPACE { perm = NO_PERM; } else { perm = TOP_CHOICE_PERM; dawg_cert *= dict_ratio; }
-                self.push_initial_dawg_if_better(code, uid, perm, false, false, dawg_cert, cont, prev, t);
+                if uid == UNICHAR_SPACE {
+                    perm = NO_PERM;
+                } else {
+                    perm = TOP_CHOICE_PERM;
+                    dawg_cert *= dict_ratio;
+                }
+                self.push_initial_dawg_if_better(
+                    code, uid, perm, false, false, dawg_cert, cont, prev, t,
+                );
             }
         }
     }
@@ -828,34 +1183,76 @@ impl<'m> BeamSearch<'m> {
         let dawg_i = beam_index(true, cont, 0);
         let nodawg_i = beam_index(false, cont, 0);
         if uid == INVALID {
-            self.push_if_better(BEAM_WIDTHS[0], code, uid, NO_PERM, false, false, false, false, cert, prev, None, t, dawg_i);
+            self.push_if_better(
+                BEAM_WIDTHS[0],
+                code,
+                uid,
+                NO_PERM,
+                false,
+                false,
+                false,
+                false,
+                cert,
+                prev,
+                None,
+                t,
+                dawg_i,
+            );
             return;
         }
         let mut score = cert;
-        if prev != NONE { score += self.arena[prev as usize].score; }
+        if prev != NONE {
+            score += self.arena[prev as usize].score;
+        }
         {
             let dh = &self.steps[t].beams[dawg_i];
             let nh = &self.steps[t].beams[nodawg_i];
-            if dh.len() >= BEAM_WIDTHS[0] && score <= self.arena[dh.v[0].data as usize].score
-                && nh.len() >= BEAM_WIDTHS[0] && score <= self.arena[nh.v[0].data as usize].score {
+            if dh.len() >= BEAM_WIDTHS[0]
+                && score <= self.arena[dh.v[0].data as usize].score
+                && nh.len() >= BEAM_WIDTHS[0]
+                && score <= self.arena[nh.v[0].data as usize].score
+            {
                 return;
             }
         }
         let mut uni_prev = prev;
-        while uni_prev != NONE && (self.arena[uni_prev as usize].unichar_id == INVALID || self.arena[uni_prev as usize].duplicate) {
+        while uni_prev != NONE
+            && (self.arena[uni_prev as usize].unichar_id == INVALID
+                || self.arena[uni_prev as usize].duplicate)
+        {
             uni_prev = self.arena[uni_prev as usize].prev;
         }
         let dict = self.dict.unwrap();
         if uid == UNICHAR_SPACE {
             if uni_prev != NONE && self.arena[uni_prev as usize].end_of_word {
                 let perm = self.arena[uni_prev as usize].permuter;
-                self.push_initial_dawg_if_better(code, uid, perm, false, false, cert, cont, prev, t);
-                self.push_if_better(BEAM_WIDTHS[0], code, uid, perm, false, false, false, false, cert, prev, None, t, nodawg_i);
+                self.push_initial_dawg_if_better(
+                    code, uid, perm, false, false, cert, cont, prev, t,
+                );
+                self.push_if_better(
+                    BEAM_WIDTHS[0],
+                    code,
+                    uid,
+                    perm,
+                    false,
+                    false,
+                    false,
+                    false,
+                    cert,
+                    prev,
+                    None,
+                    t,
+                    nodawg_i,
+                );
             }
             return;
         } else if uni_prev != NONE {
             let up = &self.arena[uni_prev as usize];
-            if up.start_of_dawg && up.unichar_id != UNICHAR_SPACE && self.us.is_space_delimited(up.unichar_id) && self.us.is_space_delimited(uid) {
+            if up.start_of_dawg
+                && up.unichar_id != UNICHAR_SPACE
+                && self.us.is_space_delimited(up.unichar_id)
+                && self.us.is_space_delimited(uid)
+            {
                 return;
             }
         }
@@ -865,68 +1262,210 @@ impl<'m> BeamSearch<'m> {
             0..self.default_dawgs.len()
         } else {
             let up = &self.arena[uni_prev as usize];
-            if up.dawgs_start == NONE { return; }
+            if up.dawgs_start == NONE {
+                return;
+            }
             word_start = up.start_of_dawg;
             up.dawgs_start as usize..(up.dawgs_start + up.dawgs_len) as usize
         };
         let (perm, valid_end, upd) = dict.letter_is_okay_pool(&mut self.pool, active, self.us, uid);
         if perm != NO_PERM {
             let range = Some((upd.start as u32, (upd.end - upd.start) as u32));
-            let created = self.push_if_better(BEAM_WIDTHS[0], code, uid, perm, false, word_start, valid_end, false, cert, prev, range, t, dawg_i);
+            let created = self.push_if_better(
+                BEAM_WIDTHS[0],
+                code,
+                uid,
+                perm,
+                false,
+                word_start,
+                valid_end,
+                false,
+                cert,
+                prev,
+                range,
+                t,
+                dawg_i,
+            );
             if !created && upd.end == self.pool.len() {
                 // no node was created (in Tesseract updated_dawgs is deleted): roll the pool back
                 self.pool.truncate(upd.start);
             }
             if valid_end && !self.space_delimited {
-                self.push_initial_dawg_if_better(code, uid, perm, word_start, true, cert, cont, prev, t);
-                self.push_if_better(BEAM_WIDTHS[0], code, uid, perm, false, word_start, true, false, cert, prev, None, t, nodawg_i);
+                self.push_initial_dawg_if_better(
+                    code, uid, perm, word_start, true, cert, cont, prev, t,
+                );
+                self.push_if_better(
+                    BEAM_WIDTHS[0],
+                    code,
+                    uid,
+                    perm,
+                    false,
+                    word_start,
+                    true,
+                    false,
+                    cert,
+                    prev,
+                    None,
+                    t,
+                    nodawg_i,
+                );
             }
         }
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn push_initial_dawg_if_better(&mut self, code: i32, uid: i32, perm: u8, start: bool, end: bool, cert: f32, cont: usize, prev: u32, t: usize) {
+    fn push_initial_dawg_if_better(
+        &mut self,
+        code: i32,
+        uid: i32,
+        perm: u8,
+        start: bool,
+        end: bool,
+        cert: f32,
+        cont: usize,
+        prev: u32,
+        t: usize,
+    ) {
         let mut score = cert;
-        if prev != NONE { score += self.arena[prev as usize].score; }
+        if prev != NONE {
+            score += self.arena[prev as usize].score;
+        }
         let bi = self.steps[t].best_initial[cont];
         if bi == NONE || score > self.arena[bi as usize].score {
             let hash = self.code_hash(code, false, prev);
-            self.arena.push(Node { code, unichar_id: uid, permuter: perm, start_of_dawg: true, start_of_word: start, end_of_word: end, duplicate: false, certainty: cert, score, prev, dawgs_start: 0, dawgs_len: self.default_dawgs.len() as u32, code_hash: hash });
+            self.arena.push(Node {
+                code,
+                unichar_id: uid,
+                permuter: perm,
+                start_of_dawg: true,
+                start_of_word: start,
+                end_of_word: end,
+                duplicate: false,
+                certainty: cert,
+                score,
+                prev,
+                dawgs_start: 0,
+                dawgs_len: self.default_dawgs.len() as u32,
+                code_hash: hash,
+            });
             self.steps[t].best_initial[cont] = (self.arena.len() - 1) as u32;
         }
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn push_dup_or_nodawg(&mut self, length: usize, dup: bool, code: i32, uid: i32, mut cert: f32, worst: f32, dict_ratio: f32, use_dawgs: bool, cont: usize, prev: u32, t: usize) {
+    fn push_dup_or_nodawg(
+        &mut self,
+        length: usize,
+        dup: bool,
+        code: i32,
+        uid: i32,
+        mut cert: f32,
+        worst: f32,
+        dict_ratio: f32,
+        use_dawgs: bool,
+        cont: usize,
+        prev: u32,
+        t: usize,
+    ) {
         let index = beam_index(use_dawgs, cont, length);
-        let pperm = if prev != NONE { Some(self.arena[prev as usize].permuter) } else { None };
+        let pperm = if prev != NONE {
+            Some(self.arena[prev as usize].permuter)
+        } else {
+            None
+        };
         if use_dawgs {
             if cert > worst {
-                self.push_if_better(BEAM_WIDTHS[length], code, uid, pperm.unwrap_or(NO_PERM), false, false, false, dup, cert, prev, None, t, index);
+                self.push_if_better(
+                    BEAM_WIDTHS[length],
+                    code,
+                    uid,
+                    pperm.unwrap_or(NO_PERM),
+                    false,
+                    false,
+                    false,
+                    dup,
+                    cert,
+                    prev,
+                    None,
+                    t,
+                    index,
+                );
             }
         } else {
             cert *= dict_ratio;
             if cert >= MIN_CERTAINTY || code == self.null_char {
-                self.push_if_better(BEAM_WIDTHS[length], code, uid, pperm.unwrap_or(TOP_CHOICE_PERM), false, false, false, dup, cert, prev, None, t, index);
+                self.push_if_better(
+                    BEAM_WIDTHS[length],
+                    code,
+                    uid,
+                    pperm.unwrap_or(TOP_CHOICE_PERM),
+                    false,
+                    false,
+                    false,
+                    dup,
+                    cert,
+                    prev,
+                    None,
+                    t,
+                    index,
+                );
             }
         }
     }
 
     /// Returns: whether a new node was created
     #[allow(clippy::too_many_arguments)]
-    fn push_if_better(&mut self, max_size: usize, code: i32, uid: i32, perm: u8, dawg_start: bool, word_start: bool, end: bool, dup: bool, cert: f32, prev: u32, dawgs: DawgRange, t: usize, hi: usize) -> bool {
+    fn push_if_better(
+        &mut self,
+        max_size: usize,
+        code: i32,
+        uid: i32,
+        perm: u8,
+        dawg_start: bool,
+        word_start: bool,
+        end: bool,
+        dup: bool,
+        cert: f32,
+        prev: u32,
+        dawgs: DawgRange,
+        t: usize,
+        hi: usize,
+    ) -> bool {
         let mut score = cert;
-        if prev != NONE { score += self.arena[prev as usize].score; }
+        if prev != NONE {
+            score += self.arena[prev as usize].score;
+        }
         let heap = &self.steps[t].beams[hi];
         if heap.len() < max_size || score > self.arena[heap.v[0].data as usize].score {
             let hash = self.code_hash(code, dup, prev);
             let (dawgs_start, dawgs_len) = dawgs.unwrap_or((NONE, 0));
-            self.arena.push(Node { code, unichar_id: uid, permuter: perm, start_of_dawg: dawg_start, start_of_word: word_start, end_of_word: end, duplicate: dup, certainty: cert, score, prev, dawgs_start, dawgs_len, code_hash: hash });
+            self.arena.push(Node {
+                code,
+                unichar_id: uid,
+                permuter: perm,
+                start_of_dawg: dawg_start,
+                start_of_word: word_start,
+                end_of_word: end,
+                duplicate: dup,
+                certainty: cert,
+                score,
+                prev,
+                dawgs_start,
+                dawgs_len,
+                code_hash: hash,
+            });
             let ni = (self.arena.len() - 1) as u32;
-            if self.update_if_matched(ni, t, hi) { return true; }
+            if self.update_if_matched(ni, t, hi) {
+                return true;
+            }
             let heap = &mut self.steps[t].beams[hi];
-            heap.push(Entry { key: score as f64, data: ni });
-            if heap.len() > max_size { heap.pop(); }
+            heap.push(Entry {
+                key: score as f64,
+                data: ni,
+            });
+            if heap.len() > max_size {
+                heap.pop();
+            }
             return true;
         }
         false
@@ -936,19 +1475,30 @@ impl<'m> BeamSearch<'m> {
         let score = self.arena[ni as usize].score;
         let heap = &self.steps[t].beams[hi];
         if heap.len() < max_size || score > self.arena[heap.v[0].data as usize].score {
-            if self.update_if_matched(ni, t, hi) { return; }
+            if self.update_if_matched(ni, t, hi) {
+                return;
+            }
             let heap = &mut self.steps[t].beams[hi];
-            heap.push(Entry { key: score as f64, data: ni });
-            if heap.len() > max_size { heap.pop(); }
+            heap.push(Entry {
+                key: score as f64,
+                data: ni,
+            });
+            if heap.len() > max_size {
+                heap.pop();
+            }
         }
     }
 
     fn update_if_matched(&mut self, ni: u32, t: usize, hi: usize) -> bool {
-        let (code, hash, perm, sod, score) = { let n = &self.arena[ni as usize]; (n.code, n.code_hash, n.permuter, n.start_of_dawg, n.score) };
+        let (code, hash, perm, sod, score) = {
+            let n = &self.arena[ni as usize];
+            (n.code, n.code_hash, n.permuter, n.start_of_dawg, n.score)
+        };
         let heap = &mut self.steps[t].beams[hi];
         for i in 0..heap.v.len() {
             let n = &self.arena[heap.v[i].data as usize];
-            if n.code == code && n.code_hash == hash && n.permuter == perm && n.start_of_dawg == sod {
+            if n.code == code && n.code_hash == hash && n.permuter == perm && n.start_of_dawg == sod
+            {
                 if score > n.score {
                     heap.v[i].data = ni;
                     heap.v[i].key = score as f64;
@@ -961,7 +1511,11 @@ impl<'m> BeamSearch<'m> {
     }
 
     fn code_hash(&self, code: i32, dup: bool, prev: u32) -> u64 {
-        let mut hash = if prev == NONE { 0 } else { self.arena[prev as usize].code_hash };
+        let mut hash = if prev == NONE {
+            0
+        } else {
+            self.arena[prev as usize].code_hash
+        };
         if !dup && code != self.null_char {
             let nc = self.recoder.code_range as u64;
             let carry = ((hash >> 32).wrapping_mul(nc)) >> 32;
@@ -976,7 +1530,9 @@ impl<'m> BeamSearch<'m> {
     /// RecodeBeamSearch::DecodeSecondaryBeams: re-decode per character bucket with the excluded codes.
     fn decode_secondary_beams(&mut self, probs: &[f32], nclass: usize) {
         self.sec_valid = false;
-        if self.character_boundaries.len() < 2 { return; }
+        if self.character_boundaries.len() < 2 {
+            return;
+        }
         let width = probs.len() / nclass;
         // DecodeSecondaryStep = DecodeStep (on secondary_beam_, with beam_size_ unchanged)
         std::mem::swap(&mut self.steps, &mut self.sec_steps);
@@ -984,7 +1540,9 @@ impl<'m> BeamSearch<'m> {
         let excluded = std::mem::take(&mut self.excluded);
         let mut bucket = 0usize;
         for t in 0..width {
-            while bucket + 1 < self.character_boundaries.len() && t as i32 >= self.character_boundaries[bucket + 1] {
+            while bucket + 1 < self.character_boundaries.len()
+                && t as i32 >= self.character_boundaries[bucket + 1]
+            {
                 bucket += 1;
             }
             let row = &probs[t * nclass..(t + 1) * nclass];
@@ -1001,13 +1559,20 @@ impl<'m> BeamSearch<'m> {
 
     /// RecodeBeamSearch::extractSymbolChoices
     fn extract_symbol_choices(&mut self) {
-        if self.character_boundaries.len() < 2 { return; }
+        if self.character_boundaries.len() < 2 {
+            return;
+        }
         let use_sec = self.sec_valid;
         self.character_boundaries[0] = 0;
         let null = self.null_char;
         for j in 1..self.character_boundaries.len() {
-            let backpath = (self.character_boundaries[j] - self.character_boundaries[j - 1]) as usize;
-            let steps = if use_sec { &self.sec_steps } else { &self.steps };
+            let backpath =
+                (self.character_boundaries[j] - self.character_boundaries[j - 1]) as usize;
+            let steps = if use_sec {
+                &self.sec_steps
+            } else {
+                &self.steps
+            };
             // beams_->heap(): beam number 0 (no dictionary, NC_ANYTHING, length 0), in heap vector order
             let heap = &steps[(self.character_boundaries[j] - 1) as usize].beams[0].v;
             let mut best: Vec<u32> = vec![];
@@ -1016,35 +1581,53 @@ impl<'m> BeamSearch<'m> {
                 let mut valid = false;
                 while node != NONE && back < backpath {
                     let n = &self.arena[node as usize];
-                    if n.code != null && n.unichar_id != INVALID { valid = true; break; }
+                    if n.code != null && n.unichar_id != INVALID {
+                        valid = true;
+                        break;
+                    }
                     node = n.prev;
                     back += 1;
                 }
-                if valid { best.push(e.data); }
+                if valid {
+                    best.push(e.data);
+                }
             }
             let mut p = PathIds::default();
             let mut path_nodes: Vec<u32> = vec![];
             if !best.is_empty() {
                 let arena = &self.arena;
-                cxx_small_sort(&mut best, |a, b| arena[*a as usize].score > arena[*b as usize].score);
+                cxx_small_sort(&mut best, |a, b| {
+                    arena[*a as usize].score > arena[*b as usize].score
+                });
                 // ExtractPath(best[0], &best_nodes, backpath)
                 let mut n = best[0];
-                while n != NONE && path_nodes.len() < backpath { path_nodes.push(n); n = self.arena[n as usize].prev; }
+                while n != NONE && path_nodes.len() < backpath {
+                    path_nodes.push(n);
+                    n = self.arena[n as usize].prev;
+                }
                 path_nodes.reverse();
                 self.path_as_unichar_ids(&path_nodes, &mut p, None);
             }
             if !p.unichar_ids.is_empty() {
                 let mut best_pos = 0;
                 for i in 1..p.unichar_ids.len() {
-                    if p.ratings[i] < p.ratings[best_pos] { best_pos = i; }
+                    if p.ratings[i] < p.ratings[best_pos] {
+                        best_pos = i;
+                    }
                 }
                 let mut ex: Vec<i32> = vec![];
                 for &bn in &path_nodes {
                     let c = self.arena[bn as usize].code;
-                    if c != null && !ex.contains(&c) { ex.push(c); }
+                    if c != null && !ex.contains(&c) {
+                        ex.push(c);
+                    }
                 }
                 if j - 1 < self.excluded.len() {
-                    for c in ex { if !self.excluded[j - 1].contains(&c) { self.excluded[j - 1].push(c); } }
+                    for c in ex {
+                        if !self.excluded[j - 1].contains(&c) {
+                            self.excluded[j - 1].push(c);
+                        }
+                    }
                 } else {
                     self.excluded.push(ex);
                 }
@@ -1055,8 +1638,12 @@ impl<'m> BeamSearch<'m> {
                     self.ctc_choices.push(vec![ch]);
                 }
             } else {
-                if j > self.excluded.len() { self.excluded.push(vec![]); }
-                if j > self.ctc_choices.len() { self.ctc_choices.push(vec![]); }
+                if j > self.excluded.len() {
+                    self.excluded.push(vec![]);
+                }
+                if j > self.ctc_choices.len() {
+                    self.ctc_choices.push(vec![]);
+                }
             }
         }
         self.sec_valid = false;
@@ -1067,17 +1654,25 @@ impl<'m> BeamSearch<'m> {
         let last = &self.steps[self.beam_size - 1];
         let (mut best, mut second) = (NONE, NONE);
         for c in 0..NC_COUNT {
-            if c == NC_ONLY_DUP { continue; }
+            if c == NC_ONLY_DUP {
+                continue;
+            }
             for is_dawg in [false, true] {
                 let bi = beam_index(is_dawg, c, 0);
                 for e in &last.beams[bi].v {
                     let node = e.data;
                     if is_dawg {
                         let mut dn = node;
-                        while dn != NONE && (self.arena[dn as usize].unichar_id == INVALID || self.arena[dn as usize].duplicate) {
+                        while dn != NONE
+                            && (self.arena[dn as usize].unichar_id == INVALID
+                                || self.arena[dn as usize].duplicate)
+                        {
                             dn = self.arena[dn as usize].prev;
                         }
-                        if dn == NONE || (!self.arena[dn as usize].end_of_word && self.arena[dn as usize].unichar_id != UNICHAR_SPACE) {
+                        if dn == NONE
+                            || (!self.arena[dn as usize].end_of_word
+                                && self.arena[dn as usize].unichar_id != UNICHAR_SPACE)
+                        {
                             continue;
                         }
                     }
@@ -1095,14 +1690,22 @@ impl<'m> BeamSearch<'m> {
     }
     fn path(&self, mut n: u32) -> Vec<u32> {
         let mut v = vec![];
-        while n != NONE { v.push(n); n = self.arena[n as usize].prev; }
+        while n != NONE {
+            v.push(n);
+            n = self.arena[n as usize].prev;
+        }
         v.reverse();
         v
     }
 
     /// ExtractPathAsUnicharIds (+ optional calculateCharBoundaries)
     fn path_as_unichar_ids(&self, best: &[u32], r: &mut PathIds, bounds: Option<&mut Vec<i32>>) {
-        let (ids, certs, ratings, xs) = (&mut r.unichar_ids, &mut r.certs, &mut r.ratings, &mut r.xcoords);
+        let (ids, certs, ratings, xs) = (
+            &mut r.unichar_ids,
+            &mut r.certs,
+            &mut r.ratings,
+            &mut r.xcoords,
+        );
         let width = best.len();
         let node = |i: usize| &self.arena[best[i] as usize];
         let (mut starts, mut ends): (Vec<i32>, Vec<i32>) = (vec![], vec![]);
@@ -1113,15 +1716,20 @@ impl<'m> BeamSearch<'m> {
             while t < width && node(t).unichar_id == INVALID {
                 let c = node(t).certainty as f64;
                 t += 1;
-                if c < certainty { certainty = c; }
+                if c < certainty {
+                    certainty = c;
+                }
                 rating -= c;
             }
             starts.push(t as i32);
             if t < width {
                 let uid = node(t).unichar_id;
                 if uid == UNICHAR_SPACE && !certs.is_empty() && node(t).permuter != NO_PERM {
-                    if certainty < *certs.last().unwrap() as f64 { *certs.last_mut().unwrap() = certainty as f32; }
-                    *ratings.last_mut().unwrap() = (*ratings.last().unwrap() as f64 + rating) as f32;
+                    if certainty < *certs.last().unwrap() as f64 {
+                        *certs.last_mut().unwrap() = certainty as f32;
+                    }
+                    *ratings.last_mut().unwrap() =
+                        (*ratings.last().unwrap() as f64 + rating) as f32;
                     certainty = 0.0;
                     rating = 0.0;
                 }
@@ -1130,15 +1738,21 @@ impl<'m> BeamSearch<'m> {
                 loop {
                     let c = node(t).certainty as f64;
                     t += 1;
-                    if c < certainty || (uid == UNICHAR_SPACE && node(t - 1).permuter == NO_PERM) { certainty = c; }
+                    if c < certainty || (uid == UNICHAR_SPACE && node(t - 1).permuter == NO_PERM) {
+                        certainty = c;
+                    }
                     rating -= c;
-                    if !(t < width && node(t).duplicate) { break; }
+                    if !(t < width && node(t).duplicate) {
+                        break;
+                    }
                 }
                 ends.push(t as i32);
                 certs.push(certainty as f32);
                 ratings.push(rating as f32);
             } else if !certs.is_empty() {
-                if certainty < *certs.last().unwrap() as f64 { *certs.last_mut().unwrap() = certainty as f32; }
+                if certainty < *certs.last().unwrap() as f64 {
+                    *certs.last_mut().unwrap() = certainty as f32;
+                }
                 *ratings.last_mut().unwrap() = (*ratings.last().unwrap() as f64 + rating) as f32;
             }
         }
@@ -1161,21 +1775,29 @@ impl<'m> BeamSearch<'m> {
     /// (+ alternatives per word if lstm_choice_mode is on)
     pub fn result(&self) -> LineResult {
         let mut r = LineResult::default();
-        if self.beam_size == 0 { return r; }
+        if self.beam_size == 0 {
+            return r;
+        }
         let (best, second) = self.best_paths();
         // labels
         let width = best.len();
         let mut t = 0;
         while t < width {
             let label = self.arena[best[t] as usize].code;
-            if label != self.null_char { r.labels.push(label); r.label_x.push(t as i32); }
+            if label != self.null_char {
+                r.labels.push(label);
+                r.label_x.push(t as i32);
+            }
             t += 1;
-            while t < width && !self.simple_text && self.arena[best[t] as usize].code == label { t += 1; }
+            while t < width && !self.simple_text && self.arena[best[t] as usize].code == label {
+                t += 1;
+            }
         }
         r.label_x.push(width as i32);
         let mut p = PathIds::default();
         self.path_as_unichar_ids(&best, &mut p, Some(&mut r.character_boundaries));
-        (r.unichar_ids, r.certs, r.ratings, r.xcoords) = (p.unichar_ids, p.certs, p.ratings, p.xcoords);
+        (r.unichar_ids, r.certs, r.ratings, r.xcoords) =
+            (p.unichar_ids, p.certs, p.ratings, p.xcoords);
         self.path_as_unichar_ids(&second, &mut r.second, None);
         // words
         let n = r.unichar_ids.len();
@@ -1186,16 +1808,31 @@ impl<'m> BeamSearch<'m> {
         while word_start < n {
             word_end = word_start + 1;
             while word_end < n {
-                if ids[word_end] == UNICHAR_SPACE { break; }
+                if ids[word_end] == UNICHAR_SPACE {
+                    break;
+                }
                 let bn = &self.arena[best[xs[word_end] as usize] as usize];
-                if bn.start_of_word { break; }
-                if bn.permuter == TOP_CHOICE_PERM && (!self.us.is_space_delimited(ids[word_end]) || !self.us.is_space_delimited(ids[word_end - 1])) { break; }
+                if bn.start_of_word {
+                    break;
+                }
+                if bn.permuter == TOP_CHOICE_PERM
+                    && (!self.us.is_space_delimited(ids[word_end])
+                        || !self.us.is_space_delimited(ids[word_end - 1]))
+                {
+                    break;
+                }
                 word_end += 1;
             }
-            let space_cert = if word_end < n && ids[word_end] == UNICHAR_SPACE { certs[word_end] } else { 0.0 };
+            let space_cert = if word_end < n && ids[word_end] == UNICHAR_SPACE {
+                certs[word_end]
+            } else {
+                0.0
+            };
             let leading_space = word_start > 0 && ids[word_start - 1] == UNICHAR_SPACE;
             let mut text = String::new();
-            for i in word_start..word_end { text.push_str(&self.us.s[ids[i] as usize]); }
+            for i in word_start..word_end {
+                text.push_str(&self.us.s[ids[i] as usize]);
+            }
             let perm = self.arena[best[xs[word_end - 1] as usize] as usize].permuter;
             r.words.push(Word {
                 text,
@@ -1204,7 +1841,11 @@ impl<'m> BeamSearch<'m> {
                 ratings: r.ratings[word_start..word_end].to_vec(),
                 permuter: perm,
                 // std::min(space_cert, prev_space_cert)
-                space_certainty: if prev_space_cert < space_cert { prev_space_cert } else { space_cert },
+                space_certainty: if prev_space_cert < space_cert {
+                    prev_space_cert
+                } else {
+                    space_cert
+                },
                 leading_space,
                 start_x: xs[word_start],
                 end_x: xs[word_end],
@@ -1213,7 +1854,9 @@ impl<'m> BeamSearch<'m> {
                 timesteps: vec![],
             });
             prev_space_cert = space_cert;
-            if word_end < n && ids[word_end] == UNICHAR_SPACE { word_end += 1; }
+            if word_end < n && ids[word_end] == UNICHAR_SPACE {
+                word_end += 1;
+            }
             word_start = word_end;
         }
         if self.choice_mode != 0 {
@@ -1225,12 +1868,18 @@ impl<'m> BeamSearch<'m> {
     /// LSTMRecognizer::RecognizeLine's lstm_choice_mode branch: segmentTimestepsByCharacters + distribution to words
     fn assign_choices(&self, words: &mut [Word]) {
         let cb = &self.character_boundaries;
-        let conv = |v: &[(i32, f32)]| -> Choices { v.iter().map(|&(id, p)| (self.unichar_ext(id), p)).collect() };
+        let conv = |v: &[(i32, f32)]| -> Choices {
+            v.iter().map(|&(id, p)| (self.unichar_ext(id), p)).collect()
+        };
         let mut segmented: Vec<Vec<Choices>> = vec![];
         for i in 1..cb.len() {
             let mut seg = vec![];
             for j in cb[i - 1]..cb[i] {
-                seg.push(self.timesteps.get(j as usize).map_or_else(Vec::new, |v| conv(v)));
+                seg.push(
+                    self.timesteps
+                        .get(j as usize)
+                        .map_or_else(Vec::new, |v| conv(v)),
+                );
             }
             segmented.push(seg);
         }
@@ -1239,8 +1888,12 @@ impl<'m> BeamSearch<'m> {
             // WERD_RES::end = word_end - word_start + leading_space
             let end = w.unichar_ids.len() + w.leading_space as usize;
             for _ in 0..end {
-                if char_it < self.ctc_choices.len() { w.ctc_choices.push(conv(&self.ctc_choices[char_it])); }
-                if char_it < segmented.len() { w.segmented_timesteps.push(segmented[char_it].clone()); }
+                if char_it < self.ctc_choices.len() {
+                    w.ctc_choices.push(conv(&self.ctc_choices[char_it]));
+                }
+                if char_it < segmented.len() {
+                    w.segmented_timesteps.push(segmented[char_it].clone());
+                }
                 char_it += 1;
             }
             w.timesteps = w.segmented_timesteps.iter().flatten().cloned().collect();
@@ -1277,8 +1930,13 @@ mod topn_tests {
                 top_n_scan(&mut a, &out, top_n, excluded);
                 let mut b: Heap<f32> = Heap::new();
                 for (i, &o) in out.iter().enumerate() {
-                    if (b.len() < top_n || o > b.v[0].key) && excluded.is_none_or(|ex| !ex.contains(&(i as i32))) {
-                        b.push(Entry { key: o, data: i as u32 });
+                    if (b.len() < top_n || o > b.v[0].key)
+                        && excluded.is_none_or(|ex| !ex.contains(&(i as i32)))
+                    {
+                        b.push(Entry {
+                            key: o,
+                            data: i as u32,
+                        });
                         if b.len() > top_n {
                             b.pop();
                         }
@@ -1300,7 +1958,9 @@ mod tests {
         for n in 0..=7 {
             let mut v: Vec<(f32, usize)> = (0..n).map(|i| (((i * 7919) % 5) as f32, i)).collect();
             cxx_small_sort(&mut v, |a, b| a.0 > b.0);
-            for w in v.windows(2) { assert!(w[0].0 >= w[1].0); }
+            for w in v.windows(2) {
+                assert!(w[0].0 >= w[1].0);
+            }
         }
     }
 }

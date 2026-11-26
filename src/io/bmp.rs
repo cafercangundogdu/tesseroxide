@@ -4,7 +4,7 @@
 // Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 2.
 
 //! BMP -> [`Image`] (Leptonica `pixReadMemBmp`): uncompressed only; 1/2/4/8/16/24/32 bit.
-use super::{err, Image, ImageFormat};
+use super::{Image, ImageFormat, err};
 use crate::error::Result;
 
 const FH: usize = 14;
@@ -89,7 +89,18 @@ pub(super) fn decode(d: &[u8]) -> Result<Image> {
     if ncolors > 0 {
         let base = FH + ihbytes as usize;
         // RGBA_QUAD: blue, green, red, (alpha -> 255)
-        img.cmap = Some((0..ncolors.min(256) as usize).map(|i| [d[base + 4 * i + 2], d[base + 4 * i + 1], d[base + 4 * i], 255]).collect());
+        img.cmap = Some(
+            (0..ncolors.min(256) as usize)
+                .map(|i| {
+                    [
+                        d[base + 4 * i + 2],
+                        d[base + 4 * i + 1],
+                        d[base + 4 * i],
+                        255,
+                    ]
+                })
+                .collect(),
+        );
     }
     let bpl = fdatabpl as usize;
     let fdata = &d[offset as usize..];

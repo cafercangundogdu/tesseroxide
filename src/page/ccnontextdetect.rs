@@ -10,7 +10,7 @@
 use super::bbgrid::{BBGrid, GridSearch, IntGrid};
 use super::blobbox::Heap;
 use super::elist::{EIt, ListId, NIL};
-use super::geom::{int_cast_rounded, ICoord, TBox};
+use super::geom::{ICoord, TBox, int_cast_rounded};
 use super::lept::{self, LBox};
 use super::outline::Bitmap;
 use super::pbits::PBits;
@@ -35,7 +35,13 @@ pub fn insert_blob_list(g: &mut BBGrid, h: &Heap, l: ListId) {
 }
 
 /// `ImageFind::BoundsWithinRect(pix, &x_start, &y_start, &x_end, &y_end)`
-pub fn bounds_within_rect(pix: &Bitmap, x_start: &mut i32, y_start: &mut i32, x_end: &mut i32, y_end: &mut i32) -> bool {
+pub fn bounds_within_rect(
+    pix: &Bitmap,
+    x_start: &mut i32,
+    y_start: &mut i32,
+    x_end: &mut i32,
+    y_end: &mut i32,
+) -> bool {
     let input = lept::box_create(*x_start, *y_start, *x_end - *x_start, *y_end - *y_start);
     match lept::clip_box_to_foreground(pix, input) {
         Some(b) => {
@@ -50,7 +56,13 @@ pub fn bounds_within_rect(pix: &Bitmap, x_start: &mut i32, y_start: &mut i32, x_
 }
 
 /// [`bounds_within_rect`] on a packed image.
-fn bounds_within_rect_bits(pix: &PBits, x_start: &mut i32, y_start: &mut i32, x_end: &mut i32, y_end: &mut i32) -> bool {
+fn bounds_within_rect_bits(
+    pix: &PBits,
+    x_start: &mut i32,
+    y_start: &mut i32,
+    x_end: &mut i32,
+    y_end: &mut i32,
+) -> bool {
     let input = lept::box_create(*x_start, *y_start, *x_end - *x_start, *y_end - *y_start);
     match pix.clip_box_to_foreground(input) {
         Some(b) => {
@@ -71,8 +83,20 @@ struct NonText {
 }
 
 /// `CCNonTextDetect(gridsize, bleft, tright).ComputeNonTextMask(debug, photo_map, blob_block)`
-pub fn compute_non_text_mask(h: &mut Heap, gridsize: i32, bleft: ICoord, tright: ICoord, photo_map: &mut PBits, tb: u32) -> PBits {
-    let mut nt = NonText { grid: BBGrid::new(gridsize, bleft, tright), max_noise_count: (K_MAX_SMALL_NEIGHBOURS_PER_PIX * gridsize as f64 * gridsize as f64) as i32, noise_density: IntGrid::default() };
+pub fn compute_non_text_mask(
+    h: &mut Heap,
+    gridsize: i32,
+    bleft: ICoord,
+    tright: ICoord,
+    photo_map: &mut PBits,
+    tb: u32,
+) -> PBits {
+    let mut nt = NonText {
+        grid: BBGrid::new(gridsize, bleft, tright),
+        max_noise_count: (K_MAX_SMALL_NEIGHBOURS_PER_PIX * gridsize as f64 * gridsize as f64)
+            as i32,
+        noise_density: IntGrid::default(),
+    };
     let t = &h.to_blocks[tb as usize];
     let (blobs, small, noise, large) = (t.blobs, t.small_blobs, t.noise_blobs, t.large_blobs);
     insert_blob_list(&mut nt.grid, h, small);
@@ -83,7 +107,8 @@ pub fn compute_non_text_mask(h: &mut Heap, gridsize: i32, bleft: ICoord, tright:
         let mut perimeter_area_ratio = h.cblob_perimeter(c) as f64 / 4.0;
         perimeter_area_ratio *= perimeter_area_ratio / h.bb[b as usize].area as f64;
         let bxf = |i: u32| h.bb[i as usize].bx;
-        if h.bb[b as usize].good_text_blob() == 0 || perimeter_area_ratio < K_MIN_GOOD_TEXT_PA_RATIO {
+        if h.bb[b as usize].good_text_blob() == 0 || perimeter_area_ratio < K_MIN_GOOD_TEXT_PA_RATIO
+        {
             nt.grid.insert_bbox(true, true, b, &bxf);
         } else {
             good_grid.insert_bbox(true, true, b, &bxf);
@@ -151,11 +176,20 @@ impl NonText {
                     let mut right = left + gs;
                     let mut bottom = height - y * gs;
                     let mut top = bottom - gs;
-                    if bounds_within_rect_bits(photo_map, &mut left, &mut top, &mut right, &mut bottom) {
+                    if bounds_within_rect_bits(
+                        photo_map,
+                        &mut left,
+                        &mut top,
+                        &mut right,
+                        &mut bottom,
+                    ) {
                         noise_density.set_cell(x, y, noise + photo_offset);
                     }
                 }
-                if noise > self.max_noise_count && good_counts.cell(x, y) > 0 && noise_counts.cell(x, y) * K_ORIGINAL_NOISE_MULTIPLE <= self.max_noise_count {
+                if noise > self.max_noise_count
+                    && good_counts.cell(x, y) > 0
+                    && noise_counts.cell(x, y) * K_ORIGINAL_NOISE_MULTIPLE <= self.max_noise_count
+                {
                     noise_density.set_cell(x, y, 0);
                 }
             }
@@ -164,7 +198,13 @@ impl NonText {
     }
 
     /// `MarkAndDeleteNonTextBlobs(blobs, max_blob_overlaps, win, ok_color, nontext_mask)`
-    fn mark_and_delete_non_text_blobs(&self, h: &mut Heap, blobs: ListId, max_blob_overlaps: i32, nontext_mask: &mut PBits) {
+    fn mark_and_delete_non_text_blobs(
+        &self,
+        h: &mut Heap,
+        blobs: ListId,
+        max_blob_overlaps: i32,
+        nontext_mask: &mut PBits,
+    ) {
         let gs = self.grid.gridsize();
         let imageheight = self.grid.tright().y - self.grid.bleft().x;
         let mut it = EIt::new(&h.bbl, blobs);
@@ -172,7 +212,12 @@ impl NonText {
         while !it.cycled_list(&h.bbl) {
             let blob = it.data();
             let mut bx = h.bb[blob as usize].bx;
-            if !self.noise_density.rect_mostly_over_threshold(&bx, self.max_noise_count) && (max_blob_overlaps < 0 || !self.blob_overlaps_too_much(h, blob, max_blob_overlaps)) {
+            if !self
+                .noise_density
+                .rect_mostly_over_threshold(&bx, self.max_noise_count)
+                && (max_blob_overlaps < 0
+                    || !self.blob_overlaps_too_much(h, blob, max_blob_overlaps))
+            {
                 h.bb[blob as usize].clear_neighbours();
             } else {
                 if self.noise_density.any_zero_in_rect(&bx) {
@@ -183,7 +228,12 @@ impl NonText {
                     if bx.area() < gs * gs {
                         bx = attempt_box_expansion(&bx, &self.noise_density, gs);
                     }
-                    nontext_mask.set_in_rect(&LBox::new(bx.l, imageheight - bx.t, bx.width(), bx.height()));
+                    nontext_mask.set_in_rect(&LBox::new(
+                        bx.l,
+                        imageheight - bx.t,
+                        bx.width(),
+                        bx.height(),
+                    ));
                 }
                 // delete blob->remove_cblob(); blob to the dead list
                 h.bb[blob as usize].cblob = NIL;

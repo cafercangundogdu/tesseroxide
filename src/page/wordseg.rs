@@ -14,7 +14,10 @@ use super::ocr::{W_BOL, W_DONT_CHOP, W_EOL};
 /// `make_single_word`: one word from all blobs of each line (PSM 8/9/10/13). The resulting ROWs
 /// are appended to the block's row list.
 pub fn make_single_word(h: &mut Heap, one_blob: bool, tb: u32) {
-    let (rows, block) = (h.to_blocks[tb as usize].rows, h.to_blocks[tb as usize].block);
+    let (rows, block) = (
+        h.to_blocks[tb as usize].rows,
+        h.to_blocks[tb as usize].block,
+    );
     let real_rows = h.ocr.blocks[block as usize].rows;
     let mut row_it = EIt::new(&h.ocr.rowl, real_rows);
     for row in h.rowl.ids(rows) {
@@ -39,7 +42,10 @@ pub fn make_single_word(h: &mut Heap, one_blob: bool, tb: u32) {
             }
             box_it.forward(&h.bbl);
         }
-        let (kern, space) = (h.rows[row as usize].kern_size as i16 as i32, h.rows[row as usize].space_size as i16 as i32);
+        let (kern, space) = (
+            h.rows[row as usize].kern_size as i16 as i32,
+            h.rows[row as usize].space_size as i16 as i32,
+        );
         let real_row = h.new_ocr_row_from(row, kern, space);
         let wl = h.ocr.rows[real_row as usize].words;
         let word = h.new_werd(cblobs, 0);
@@ -57,7 +63,13 @@ pub fn make_single_word(h: &mut Heap, one_blob: bool, tb: u32) {
 }
 
 /// `make_real_word`: WERD of `blobcount` blobs from position `box_it`.
-pub fn make_real_word(h: &mut Heap, box_it: &mut EIt, blobcount: i32, bol: bool, blanks: u8) -> u32 {
+pub fn make_real_word(
+    h: &mut Heap,
+    box_it: &mut EIt,
+    blobcount: i32,
+    bol: bool,
+    blanks: u8,
+) -> u32 {
     let cblobs = h.cbl.new_list();
     let mut cblob_it = EIt::new(&h.cbl, cblobs);
     for _ in 0..blobcount {
@@ -104,7 +116,10 @@ pub fn make_words(h: &mut Heap, gradient: f32, tbs: &[u32]) {
 /// `make_real_words`: BLOCK rows from TO_BLOCK rows.
 pub fn make_real_words(h: &mut Heap, tb: u32) {
     use super::blobbox::PitchType;
-    let (rows, block) = (h.to_blocks[tb as usize].rows, h.to_blocks[tb as usize].block);
+    let (rows, block) = (
+        h.to_blocks[tb as usize].rows,
+        h.to_blocks[tb as usize].block,
+    );
     let real_rows = h.ocr.blocks[block as usize].rows;
     let rl = h.rowl.ids(rows);
     if rl.is_empty() {
@@ -134,7 +149,12 @@ pub fn make_real_words(h: &mut Heap, tb: u32) {
     }
     // BLOCK::set_stats + check_pitch
     let t = &h.to_blocks[tb as usize];
-    let (prop, kern, space, pitch) = (t.fixed_pitch == 0.0, t.kern_size as i16 as i32, t.space_size as i16 as i32, t.fixed_pitch as i16 as i32);
+    let (prop, kern, space, pitch) = (
+        t.fixed_pitch == 0.0,
+        t.kern_size as i16 as i32,
+        t.space_size as i16 as i32,
+        t.fixed_pitch as i16 as i32,
+    );
     let b = &mut h.ocr.blocks[block as usize];
     b.proportional = prop;
     b.kerning = kern;
@@ -152,7 +172,10 @@ fn make_rep_words(h: &mut Heap, row: u32, tb: u32) -> u32 {
     }
     let xh = h.to_blocks[tb as usize].xheight;
     h.rows[row as usize].xheight = xh;
-    let (kern, space) = (h.to_blocks[tb as usize].kern_size as i16 as i32, h.to_blocks[tb as usize].space_size as i16 as i32);
+    let (kern, space) = (
+        h.to_blocks[tb as usize].kern_size as i16 as i32,
+        h.to_blocks[tb as usize].space_size as i16 as i32,
+    );
     let real_row = h.new_ocr_row_from(row, kern, space);
     let wl = h.ocr.rows[real_row as usize].words;
     for w in rep {
@@ -163,6 +186,8 @@ fn make_rep_words(h: &mut Heap, row: u32, tb: u32) -> u32 {
 }
 
 /// Ids of the words in a list (helper)
-pub fn row_words_ids(h: &Heap, row: u32) -> Vec<u32> { h.ocr.werdl.ids(h.ocr.rows[row as usize].words) }
+pub fn row_words_ids(h: &Heap, row: u32) -> Vec<u32> {
+    h.ocr.werdl.ids(h.ocr.rows[row as usize].words)
+}
 
 pub fn _unused(_: ListId) {}

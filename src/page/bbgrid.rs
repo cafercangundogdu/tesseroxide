@@ -46,7 +46,12 @@ impl GridBase {
         self.clip_grid_coords(gx, gy)
     }
     #[inline]
-    pub fn clip_grid_coords(&self, x: i32, y: i32) -> (i32, i32) { (x.clamp(0, self.gridwidth - 1), y.clamp(0, self.gridheight - 1)) }
+    pub fn clip_grid_coords(&self, x: i32, y: i32) -> (i32, i32) {
+        (
+            x.clamp(0, self.gridwidth - 1),
+            y.clamp(0, self.gridheight - 1),
+        )
+    }
 }
 
 /// IntGrid
@@ -60,9 +65,14 @@ impl IntGrid {
     pub fn new(gridsize: i32, bleft: ICoord, tright: ICoord) -> IntGrid {
         let base = GridBase::new(gridsize, bleft, tright);
         let n = base.gridbuckets.max(0) as usize;
-        IntGrid { base, grid: vec![0; n] }
+        IntGrid {
+            base,
+            grid: vec![0; n],
+        }
     }
-    pub fn clear(&mut self) { self.grid.iter_mut().for_each(|v| *v = 0); }
+    pub fn clear(&mut self) {
+        self.grid.iter_mut().for_each(|v| *v = 0);
+    }
     pub fn cell(&self, gx: i32, gy: i32) -> i32 {
         let (x, y) = self.base.clip_grid_coords(gx, gy);
         self.grid[(y * self.base.gridwidth + x) as usize]
@@ -88,7 +98,10 @@ impl IntGrid {
             let mut line_pos = FCoord::new(old_bleft.x as f32, (old_bleft.y + gs * oldy) as f32);
             line_pos.rotate(rotation);
             for _ in 0..old_width {
-                let (gx, gy) = self.base.grid_coords((line_pos.x as f64 + 0.5) as i32, (line_pos.y as f64 + 0.5) as i32);
+                let (gx, gy) = self.base.grid_coords(
+                    (line_pos.x as f64 + 0.5) as i32,
+                    (line_pos.y as f64 + 0.5) as i32,
+                );
                 let w = self.base.gridwidth;
                 self.grid[(gy * w + gx) as usize] = old[oldi];
                 line_pos = line_pos + x_step;
@@ -154,9 +167,19 @@ impl IntGrid {
         let cs = b.gridsize;
         for y in 0..b.gridheight {
             for x in 0..b.gridwidth {
-                if self.cell(x, y) > threshold && self.cell(x - 1, y) > 0 && self.cell(x + 1, y) > 0 && self.cell(x, y - 1) > 0 && self.cell(x, y + 1) > 0 {
+                if self.cell(x, y) > threshold
+                    && self.cell(x - 1, y) > 0
+                    && self.cell(x + 1, y) > 0
+                    && self.cell(x, y - 1) > 0
+                    && self.cell(x, y + 1) > 0
+                {
                     // pixRasterop(pix, x*cs, tright.y - (y+1)*cs, cs, cs, PIX_SET): clipped to the image
-                    pix.set_in_rect(&super::lept::LBox::new(x * cs, b.tright.y - (y + 1) * cs, cs, cs));
+                    pix.set_in_rect(&super::lept::LBox::new(
+                        x * cs,
+                        b.tright.y - (y + 1) * cs,
+                        cs,
+                        cs,
+                    ));
                 }
             }
         }
@@ -170,7 +193,12 @@ impl IntGrid {
         let cs = b.gridsize;
         for y in 0..b.gridheight {
             for x in 0..b.gridwidth {
-                if self.cell(x, y) > threshold && self.cell(x - 1, y) > 0 && self.cell(x + 1, y) > 0 && self.cell(x, y - 1) > 0 && self.cell(x, y + 1) > 0 {
+                if self.cell(x, y) > threshold
+                    && self.cell(x - 1, y) > 0
+                    && self.cell(x + 1, y) > 0
+                    && self.cell(x, y - 1) > 0
+                    && self.cell(x, y + 1) > 0
+                {
                     // pixRasterop(pix, x*cs, tright.y - (y+1)*cs, cs, cs, PIX_SET): clipped to the image
                     let (x0, y0) = (x * cs, b.tright.y - (y + 1) * cs);
                     for yy in y0.max(0)..(y0 + cs).min(h) {
@@ -244,21 +272,39 @@ pub fn sort_by_box_bottom(a: &TBox, b: &TBox) -> i32 {
 
 impl BBGrid {
     pub fn new(gridsize: i32, bleft: ICoord, tright: ICoord) -> BBGrid {
-        let mut g = BBGrid { base: GridBase::default(), cl: CLinks::new(), cells: Vec::new() };
+        let mut g = BBGrid {
+            base: GridBase::default(),
+            cl: CLinks::new(),
+            cells: Vec::new(),
+        };
         g.init(gridsize, bleft, tright);
         g
     }
     pub fn init(&mut self, gridsize: i32, bleft: ICoord, tright: ICoord) {
         self.base.init(gridsize, bleft, tright);
         self.cl = CLinks::new();
-        self.cells = (0..self.base.gridbuckets.max(0)).map(|_| self.cl.new_list()).collect();
+        self.cells = (0..self.base.gridbuckets.max(0))
+            .map(|_| self.cl.new_list())
+            .collect();
     }
-    pub fn gridsize(&self) -> i32 { self.base.gridsize }
-    pub fn gridwidth(&self) -> i32 { self.base.gridwidth }
-    pub fn gridheight(&self) -> i32 { self.base.gridheight }
-    pub fn bleft(&self) -> ICoord { self.base.bleft }
-    pub fn tright(&self) -> ICoord { self.base.tright }
-    pub fn grid_coords(&self, x: i32, y: i32) -> (i32, i32) { self.base.grid_coords(x, y) }
+    pub fn gridsize(&self) -> i32 {
+        self.base.gridsize
+    }
+    pub fn gridwidth(&self) -> i32 {
+        self.base.gridwidth
+    }
+    pub fn gridheight(&self) -> i32 {
+        self.base.gridheight
+    }
+    pub fn bleft(&self) -> ICoord {
+        self.base.bleft
+    }
+    pub fn tright(&self) -> ICoord {
+        self.base.tright
+    }
+    pub fn grid_coords(&self, x: i32, y: i32) -> (i32, i32) {
+        self.base.grid_coords(x, y)
+    }
     /// `Clear` (shallow)
     pub fn clear(&mut self) {
         for i in 0..self.cells.len() {
@@ -267,7 +313,13 @@ impl BBGrid {
         }
     }
     /// `InsertBBox`
-    pub fn insert_bbox(&mut self, h_spread: bool, v_spread: bool, id: u32, bx: &impl Fn(u32) -> TBox) {
+    pub fn insert_bbox(
+        &mut self,
+        h_spread: bool,
+        v_spread: bool,
+        id: u32,
+        bx: &impl Fn(u32) -> TBox,
+    ) {
         let b = bx(id);
         let (sx, sy) = self.base.grid_coords(b.l, b.b);
         let (mut ex, mut ey) = self.base.grid_coords(b.r, b.t);
@@ -280,17 +332,26 @@ impl BBGrid {
         for y in sy..=ey {
             for x in sx..=ex {
                 let l = self.cells[(y * self.base.gridwidth + x) as usize];
-                self.cl.add_sorted(l, |a, c| sort_by_box_left(&bx(a), &bx(c)), true, id);
+                self.cl
+                    .add_sorted(l, |a, c| sort_by_box_left(&bx(a), &bx(c)), true, id);
             }
         }
     }
     /// `InsertPixPtBBox`: `pix` is a cell bitmap (not top-down; row 0 = bottom-most cell `bottom`)
-    pub fn insert_pix_pt_bbox(&mut self, left: i32, bottom: i32, pix: &Bitmap, id: u32, bx: &impl Fn(u32) -> TBox) {
+    pub fn insert_pix_pt_bbox(
+        &mut self,
+        left: i32,
+        bottom: i32,
+        pix: &Bitmap,
+        id: u32,
+        bx: &impl Fn(u32) -> TBox,
+    ) {
         for y in 0..pix.h {
             for x in 0..pix.w {
                 if pix.get(x, y) {
                     let l = self.cells[((bottom + y) * self.base.gridwidth + x + left) as usize];
-                    self.cl.add_sorted(l, |a, c| sort_by_box_left(&bx(a), &bx(c)), true, id);
+                    self.cl
+                        .add_sorted(l, |a, c| sort_by_box_left(&bx(a), &bx(c)), true, id);
                 }
             }
         }
@@ -325,14 +386,19 @@ impl BBGrid {
         let mut ig = IntGrid::new(self.base.gridsize, self.base.bleft, self.base.tright);
         for y in 0..self.base.gridheight {
             for x in 0..self.base.gridwidth {
-                let n = self.cl.length(self.cells[(y * self.base.gridwidth + x) as usize]);
+                let n = self
+                    .cl
+                    .length(self.cells[(y * self.base.gridwidth + x) as usize]);
                 ig.set_cell(x, y, n);
             }
         }
         ig
     }
     /// Identifiers in the cell
-    pub fn cell_items(&self, gx: i32, gy: i32) -> Vec<u32> { self.cl.items(self.cells[(gy * self.base.gridwidth + gx) as usize]) }
+    pub fn cell_items(&self, gx: i32, gy: i32) -> Vec<u32> {
+        self.cl
+            .items(self.cells[(gy * self.base.gridwidth + gx) as usize])
+    }
 }
 
 /// GridSearch state machine
@@ -366,21 +432,34 @@ impl std::hash::Hasher for IdHasher {
         }
     }
     #[inline]
-    fn write_u32(&mut self, i: u32) { self.write_u64(i as u64) }
+    fn write_u32(&mut self, i: u32) {
+        self.write_u64(i as u64)
+    }
     #[inline]
-    fn write_u64(&mut self, i: u64) { self.0 = (self.0.rotate_left(5) ^ i).wrapping_mul(0x51_7c_c1_b7_27_22_0a_95); }
+    fn write_u64(&mut self, i: u64) {
+        self.0 = (self.0.rotate_left(5) ^ i).wrapping_mul(0x51_7c_c1_b7_27_22_0a_95);
+    }
     #[inline]
-    fn finish(&self) -> u64 { self.0 }
+    fn finish(&self) -> u64 {
+        self.0
+    }
 }
 /// Set of element ids with [`IdHasher`]
 pub type IdSet = std::collections::HashSet<u32, std::hash::BuildHasherDefault<IdHasher>>;
 
 impl Default for GridSearch {
-    fn default() -> Self { GridSearch::new() }
+    fn default() -> Self {
+        GridSearch::new()
+    }
 }
 
 /// C_OUTLINE::chain_step (direction 0..3)
-const CHAIN_STEP: [ICoord; 4] = [ICoord::new(-1, 0), ICoord::new(0, -1), ICoord::new(1, 0), ICoord::new(0, 1)];
+const CHAIN_STEP: [ICoord; 4] = [
+    ICoord::new(-1, 0),
+    ICoord::new(0, -1),
+    ICoord::new(1, 0),
+    ICoord::new(0, 1),
+];
 
 impl GridSearch {
     pub fn new() -> GridSearch {
@@ -402,9 +481,15 @@ impl GridSearch {
             returns: IdSet::default(),
         }
     }
-    pub fn grid_x(&self) -> i32 { self.x }
-    pub fn grid_y(&self) -> i32 { self.y }
-    pub fn set_unique_mode(&mut self, m: bool) { self.unique_mode = m; }
+    pub fn grid_x(&self) -> i32 {
+        self.x
+    }
+    pub fn grid_y(&self) -> i32 {
+        self.y
+    }
+    pub fn set_unique_mode(&mut self, m: bool) {
+        self.unique_mode = m;
+    }
 
     /// `ReturnedSeedElement`
     pub fn returned_seed_element(&self, g: &BBGrid, bx: &impl Fn(u32) -> TBox) -> bool {
@@ -426,13 +511,21 @@ impl GridSearch {
         self.y = oy;
         self.set_iterator(g);
         self.previous_return = NIL;
-        self.next_return = if self.it.empty(&g.cl.l) { NIL } else { g.cl.it_data(&self.it) };
+        self.next_return = if self.it.empty(&g.cl.l) {
+            NIL
+        } else {
+            g.cl.it_data(&self.it)
+        };
         self.returns.clear();
     }
     fn common_next(&mut self, g: &BBGrid) -> u32 {
         self.previous_return = g.cl.it_data(&self.it);
         self.it.forward(&g.cl.l);
-        self.next_return = if self.it.cycled_list(&g.cl.l) { NIL } else { g.cl.it_data(&self.it) };
+        self.next_return = if self.it.cycled_list(&g.cl.l) {
+            NIL
+        } else {
+            g.cl.it_data(&self.it)
+        };
         self.previous_return
     }
     fn common_end(&mut self) -> u32 {
@@ -441,7 +534,9 @@ impl GridSearch {
         NIL
     }
 
-    pub fn start_full_search(&mut self, g: &BBGrid) { self.common_start(g, g.base.bleft.x, g.base.tright.y); }
+    pub fn start_full_search(&mut self, g: &BBGrid) {
+        self.common_start(g, g.base.bleft.x, g.base.tright.y);
+    }
     pub fn next_full_search(&mut self, g: &BBGrid, bx: &impl Fn(u32) -> TBox) -> u32 {
         loop {
             while self.it.cycled_list(&g.cl.l) {
@@ -489,10 +584,17 @@ impl GridSearch {
                 let s1 = CHAIN_STEP[(self.rad_dir & 3) as usize];
                 let s2 = CHAIN_STEP[((self.rad_dir + 1) & 3) as usize];
                 let k = self.radius - self.rad_index;
-                let off = ICoord::new(s1.x * k + s2.x * self.rad_index, s1.y * k + s2.y * self.rad_index);
+                let off = ICoord::new(
+                    s1.x * k + s2.x * self.rad_index,
+                    s1.y * k + s2.y * self.rad_index,
+                );
                 self.x = self.x_origin + off.x;
                 self.y = self.y_origin + off.y;
-                if self.x >= 0 && self.x < g.base.gridwidth && self.y >= 0 && self.y < g.base.gridheight {
+                if self.x >= 0
+                    && self.x < g.base.gridwidth
+                    && self.y >= 0
+                    && self.y < g.base.gridheight
+                {
                     self.set_iterator(g);
                 }
             }
@@ -611,7 +713,11 @@ impl GridSearch {
                 new_previous_return = prev_data;
                 g.cl.extract(&mut self.it);
                 self.it.forward(&g.cl.l);
-                self.next_return = if self.it.cycled_list(&g.cl.l) { NIL } else { g.cl.it_data(&self.it) };
+                self.next_return = if self.it.cycled_list(&g.cl.l) {
+                    NIL
+                } else {
+                    g.cl.it_data(&self.it)
+                };
             } else {
                 prev_data = g.cl.it_data(&self.it);
                 self.it.forward(&g.cl.l);

@@ -31,18 +31,36 @@ pub mod psm {
     pub const SPARSE_TEXT_OSD: i32 = 12;
     pub const RAW_LINE: i32 = 13;
 
-    pub fn line_find_enabled(p: i32) -> bool { (AUTO_OSD..=SINGLE_BLOCK).contains(&p) }
-    pub fn col_find_enabled(p: i32) -> bool { (AUTO_OSD..=AUTO).contains(&p) }
-    pub fn block_find_enabled(p: i32) -> bool { (AUTO_OSD..=SINGLE_COLUMN).contains(&p) }
-    pub fn word_find_enabled(p: i32) -> bool { (AUTO_OSD..=SINGLE_LINE).contains(&p) || p == SPARSE_TEXT || p == SPARSE_TEXT_OSD }
-    pub fn sparse(p: i32) -> bool { p == SPARSE_TEXT || p == SPARSE_TEXT_OSD }
-    pub fn osd_enabled(p: i32) -> bool { p <= AUTO_OSD || p == SPARSE_TEXT_OSD }
-    pub fn orientation_enabled(p: i32) -> bool { p <= AUTO || p == SPARSE_TEXT_OSD }
+    pub fn line_find_enabled(p: i32) -> bool {
+        (AUTO_OSD..=SINGLE_BLOCK).contains(&p)
+    }
+    pub fn col_find_enabled(p: i32) -> bool {
+        (AUTO_OSD..=AUTO).contains(&p)
+    }
+    pub fn block_find_enabled(p: i32) -> bool {
+        (AUTO_OSD..=SINGLE_COLUMN).contains(&p)
+    }
+    pub fn word_find_enabled(p: i32) -> bool {
+        (AUTO_OSD..=SINGLE_LINE).contains(&p) || p == SPARSE_TEXT || p == SPARSE_TEXT_OSD
+    }
+    pub fn sparse(p: i32) -> bool {
+        p == SPARSE_TEXT || p == SPARSE_TEXT_OSD
+    }
+    pub fn osd_enabled(p: i32) -> bool {
+        p <= AUTO_OSD || p == SPARSE_TEXT_OSD
+    }
+    pub fn orientation_enabled(p: i32) -> bool {
+        p <= AUTO || p == SPARSE_TEXT_OSD
+    }
 }
 
 /// Line stage (TextordPage before make_words): whole-page block (modes that do not use AutoPageSeg).
 /// Returns: (heap, TO_BLOCK ids, skew).
-pub fn textord_rows_single_block(bin: &Bitmap, pageseg_mode: i32, lp: &super::lparams::LayoutParams) -> (Heap, Vec<u32>, f32) {
+pub fn textord_rows_single_block(
+    bin: &Bitmap,
+    pageseg_mode: i32,
+    lp: &super::lparams::LayoutParams,
+) -> (Heap, Vec<u32>, f32) {
     let (mut h, block, tb) = find_components_lp(bin, false, lp);
     let tbs = vec![tb];
     if pageseg_mode == psm::SINGLE_BLOCK_VERT_TEXT {
@@ -50,7 +68,10 @@ pub fn textord_rows_single_block(bin: &Bitmap, pageseg_mode: i32, lp: &super::lp
         let anticlockwise90 = FCoord::new(0.0, 1.0);
         let clockwise90 = FCoord::new(0.0, -1.0);
         let bx = h.ocr.blocks[block as usize].bx;
-        h.ocr.blocks[block as usize].poly = Some(super::colpartset::poly_block_from_box(&bx, super::ocr::PolyType::VerticalText));
+        h.ocr.blocks[block as usize].poly = Some(super::colpartset::poly_block_from_box(
+            &bx,
+            super::ocr::PolyType::VerticalText,
+        ));
         h.to_block_rotate(tb, anticlockwise90);
         h.ocr.blocks[block as usize].re_rotation = clockwise90;
         h.ocr.blocks[block as usize].classify_rotation = clockwise90;
@@ -61,7 +82,11 @@ pub fn textord_rows_single_block(bin: &Bitmap, pageseg_mode: i32, lp: &super::lp
 
 /// `TextordPage` whole page single block (modes that do not use AutoPageSeg: 5-10, 13): lines, words,
 /// cleanup. Returns: the heap and the remaining BLOCK ids (reading order).
-pub fn textord_page_single_block(bin: &Bitmap, pageseg_mode: i32, lp: &super::lparams::LayoutParams) -> (Heap, Vec<u32>) {
+pub fn textord_page_single_block(
+    bin: &Bitmap,
+    pageseg_mode: i32,
+    lp: &super::lparams::LayoutParams,
+) -> (Heap, Vec<u32>) {
     let (mut h, tbs, gradient) = textord_rows_single_block(bin, pageseg_mode, lp);
     let blocks = words_and_cleanup(&mut h, &tbs, pageseg_mode, gradient);
     (h, blocks)
@@ -71,7 +96,11 @@ pub fn textord_page_single_block(bin: &Bitmap, pageseg_mode: i32, lp: &super::lp
 /// block per zone (`find_components` over the blocks, no AutoPageSeg, no deskew), lines, words, cleanup.
 /// The blocks are left-to-right (`BLOCK::right_to_left` false whatever the language). Returns: the heap and
 /// the remaining BLOCK ids (zone order).
-pub fn textord_page_zones(bin: &Bitmap, zones: &[super::uzn::Zone], lp: &super::lparams::LayoutParams) -> (Heap, Vec<u32>) {
+pub fn textord_page_zones(
+    bin: &Bitmap,
+    zones: &[super::uzn::Zone],
+    lp: &super::lparams::LayoutParams,
+) -> (Heap, Vec<u32>) {
     let (mut h, _, tbs) = super::tordmain::find_components_zones(bin, zones, lp);
     let gradient = rows_and_baselines(&mut h, &tbs, psm::SINGLE_BLOCK, FCoord::new(1.0, 0.0));
     let blocks = words_and_cleanup(&mut h, &tbs, psm::SINGLE_BLOCK, gradient);
@@ -99,13 +128,27 @@ pub fn words_and_cleanup(h: &mut Heap, tbs: &[u32], pageseg_mode: i32, gradient:
 /// extension applied that languages NOT using PSM 8/13 use, before padding; Tesseract coordinates). All blobs on a single
 /// line (including small/noise/large); with PSM 13 a flat baseline, no underline/forward joining; no word
 /// noise cleanup (`cleanup_blocks(clean_noise=false)`).
-pub fn single_word_box(bin: &Bitmap, pageseg_mode: i32) -> super::geom::TBox { single_word_box_lp(bin, pageseg_mode, &super::lparams::LayoutParams::default()) }
+pub fn single_word_box(bin: &Bitmap, pageseg_mode: i32) -> super::geom::TBox {
+    single_word_box_lp(bin, pageseg_mode, &super::lparams::LayoutParams::default())
+}
 
 /// [`single_word_box`], with the main language's layout parameters (`SegmentPage` + `PrepareForTessOCR`: Devanagari
 /// split, tosp_*, CJK parameters). Empty box if there is no word.
-pub fn single_word_box_lp(bin: &Bitmap, pageseg_mode: i32, lp: &super::lparams::LayoutParams) -> super::geom::TBox {
-    let (h, blocks) = super::api::segment_page(bin, super::colfind::K_MIN_CREDIBLE_RESOLUTION, pageseg_mode, false, lp);
-    let Some(&block) = blocks.first() else { return super::geom::TBox::NULL };
+pub fn single_word_box_lp(
+    bin: &Bitmap,
+    pageseg_mode: i32,
+    lp: &super::lparams::LayoutParams,
+) -> super::geom::TBox {
+    let (h, blocks) = super::api::segment_page(
+        bin,
+        super::colfind::K_MIN_CREDIBLE_RESOLUTION,
+        pageseg_mode,
+        false,
+        lp,
+    );
+    let Some(&block) = blocks.first() else {
+        return super::geom::TBox::NULL;
+    };
     let rl = h.ocr.blocks[block as usize].rows;
     let row = h.ocr.rowl.first(rl);
     if row == super::elist::NIL {
@@ -145,13 +188,27 @@ pub fn rows_and_baselines(h: &mut Heap, tbs: &[u32], pageseg_mode: i32, reskew: 
 /// `AutoPageSeg` + `TextordPage` (PSM 1-4, 11, 12): column finding, lines, words, cleanup and
 /// diacritic transfer. `bin` ends up with the lines erased. Returns: the heap, the remaining BLOCK ids (reading
 /// order) and the AutoPageSeg output (deskew/reskew, estimated resolution).
-pub fn textord_page_auto(bin: &mut Bitmap, source_resolution: i32, pageseg_mode: i32, rtl: bool, lp: &super::lparams::LayoutParams) -> (Heap, Vec<u32>, super::colfind::AutoSegOut) {
+pub fn textord_page_auto(
+    bin: &mut Bitmap,
+    source_resolution: i32,
+    pageseg_mode: i32,
+    rtl: bool,
+    lp: &super::lparams::LayoutParams,
+) -> (Heap, Vec<u32>, super::colfind::AutoSegOut) {
     textord_page_auto_in(bin, false, source_resolution, pageseg_mode, rtl, lp)
 }
 
 /// [`textord_page_auto`]; `release`: `bin` is not needed afterwards (see `colfind::auto_page_seg_in`).
-pub(crate) fn textord_page_auto_in(bin: &mut Bitmap, release: bool, source_resolution: i32, pageseg_mode: i32, rtl: bool, lp: &super::lparams::LayoutParams) -> (Heap, Vec<u32>, super::colfind::AutoSegOut) {
-    let (mut h, out) = super::colfind::auto_page_seg_in(bin, release, source_resolution, pageseg_mode, rtl, lp);
+pub(crate) fn textord_page_auto_in(
+    bin: &mut Bitmap,
+    release: bool,
+    source_resolution: i32,
+    pageseg_mode: i32,
+    rtl: bool,
+    lp: &super::lparams::LayoutParams,
+) -> (Heap, Vec<u32>, super::colfind::AutoSegOut) {
+    let (mut h, out) =
+        super::colfind::auto_page_seg_in(bin, release, source_resolution, pageseg_mode, rtl, lp);
     let tbs = h.tbl.ids(out.to_blocks);
     if h.ocr.blockl.empty(out.blocks) {
         return (h, Vec::new(), out);
@@ -179,14 +236,24 @@ pub(crate) fn textord_page_auto_in(bin: &mut Bitmap, release: bool, source_resol
     }
     // cleanup_blocks: in BLOCK_LIST order; empty blocks are removed from the list
     let all_blocks = h.ocr.blockl.ids(out.blocks);
-    let emptied = super::tordmain::cleanup_blocks(&mut h, &all_blocks, psm::word_find_enabled(pageseg_mode));
-    let blocks: Vec<u32> = all_blocks.into_iter().zip(emptied).filter(|&(_, e)| !e).map(|(b, _)| b).collect();
+    let emptied =
+        super::tordmain::cleanup_blocks(&mut h, &all_blocks, psm::word_find_enabled(pageseg_mode));
+    let blocks: Vec<u32> = all_blocks
+        .into_iter()
+        .zip(emptied)
+        .filter(|&(_, e)| !e)
+        .map(|(b, _)| b)
+        .collect();
     transfer_diacritics_to_block_groups(&mut h, out.diacritic_blobs, &blocks);
     (h, blocks, out)
 }
 
 /// `Textord::TransferDiacriticsToBlockGroups(diacritic_blobs, blocks)` + `TransferDiacriticsToWords`
-pub fn transfer_diacritics_to_block_groups(h: &mut Heap, diacritic_blobs: super::elist::ListId, blocks: &[u32]) {
+pub fn transfer_diacritics_to_block_groups(
+    h: &mut Heap,
+    diacritic_blobs: super::elist::ListId,
+    blocks: &[u32],
+) {
     const K_MAX_ANGLE_DIFF: f64 = 0.01;
     struct Group {
         bx: super::geom::TBox,
@@ -215,7 +282,13 @@ pub fn transfer_diacritics_to_block_groups(h: &mut Heap, diacritic_blobs: super:
             }
         }
         if best_angle_diff > K_MAX_ANGLE_DIFF {
-            groups.push(Group { bx: blk.bx, rotation: blk.re_rotation, angle: blk.re_rotation.angle(), min_xheight: blk.xheight as f32, blocks: vec![b] });
+            groups.push(Group {
+                bx: blk.bx,
+                rotation: blk.re_rotation,
+                angle: blk.re_rotation.angle(),
+                min_xheight: blk.xheight as f32,
+                blocks: vec![b],
+            });
         } else {
             let g = &mut groups[best_g];
             g.blocks.push(b);
@@ -231,7 +304,8 @@ pub fn transfer_diacritics_to_block_groups(h: &mut Heap, diacritic_blobs: super:
             continue;
         }
         // WordGrid(min_xheight, botleft, topright): WordWithBox boxes (WERD::bounding_box) are locked in
-        let mut grid = super::bbgrid::BBGrid::new(g.min_xheight as i32, g.bx.botleft(), g.bx.topright());
+        let mut grid =
+            super::bbgrid::BBGrid::new(g.min_xheight as i32, g.bx.botleft(), g.bx.topright());
         // word id -> WordWithBox box (ids index the word arena)
         let mut boxes: Vec<super::geom::TBox> = vec![super::geom::TBox::NULL; h.ocr.werds.len()];
         for &b in &g.blocks {
@@ -275,17 +349,26 @@ pub fn transfer_diacritics_to_block_groups(h: &mut Heap, diacritic_blobs: super:
                     }
                     y_distance += x_distance;
                 }
-                if word_box.y_middle() > blob_box.y_middle() && (best_above == super::elist::NIL || y_distance < best_above_distance) {
+                if word_box.y_middle() > blob_box.y_middle()
+                    && (best_above == super::elist::NIL || y_distance < best_above_distance)
+                {
                     best_above = word;
                     best_above_distance = y_distance;
                 }
-                if word_box.y_middle() <= blob_box.y_middle() && (best_below == super::elist::NIL || y_distance < best_below_distance) {
+                if word_box.y_middle() <= blob_box.y_middle()
+                    && (best_below == super::elist::NIL || y_distance < best_below_distance)
+                {
                     best_below = word;
                     best_below_distance = y_distance;
                 }
             }
-            let above_good = best_above != super::elist::NIL && (best_below == super::elist::NIL || best_above_distance < best_below_distance + blob_box.height());
-            let below_good = best_below != super::elist::NIL && best_below != best_above && (best_above == super::elist::NIL || best_below_distance < best_above_distance + blob_box.height());
+            let above_good = best_above != super::elist::NIL
+                && (best_below == super::elist::NIL
+                    || best_above_distance < best_below_distance + blob_box.height());
+            let below_good = best_below != super::elist::NIL
+                && best_below != best_above
+                && (best_above == super::elist::NIL
+                    || best_below_distance < best_above_distance + blob_box.height());
             for (good, word) in [(below_good, best_below), (above_good, best_above)] {
                 if good {
                     let cb = h.bb[blob as usize].cblob;

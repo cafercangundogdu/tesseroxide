@@ -13,10 +13,10 @@
 //! Tesseract equivalents: ImageData::PreScale, Input::PrepareLSTMInputs / PreparePixInput,
 //! NetworkIO::FromPixes (Copy2DImage, Copy1DGreyImage, SetPixel, Randomize), Leptonica
 //! pixScale (32 bpp: per-component 8 bpp path), pixConvertTo8 (RGB -> luminance), pixConvertTo32.
-use crate::act::{round_f32, TRand};
+use crate::act::{TRand, round_f32};
 use crate::forward::{Data, Tensor};
 use crate::model::Model;
-use crate::preprocess::{pix_scale, Gray};
+use crate::preprocess::{Gray, pix_scale};
 
 /// input.cpp kMaxInputHeight (scaling limit for variable-height networks)
 const MAX_INPUT_HEIGHT: usize = 48;
@@ -32,7 +32,11 @@ pub struct Rgb {
 impl Rgb {
     /// Extracts a single channel as a gray image (pixGetRGBComponent).
     fn channel(&self, c: usize) -> Gray {
-        Gray { w: self.w, h: self.h, data: self.data.iter().skip(c).step_by(3).copied().collect() }
+        Gray {
+            w: self.w,
+            h: self.h,
+            data: self.data.iter().skip(c).step_by(3).copied().collect(),
+        }
     }
     /// pixCreateRGBImage
     fn from_channels(r: &Gray, g: &Gray, b: &Gray) -> Rgb {
@@ -40,7 +44,11 @@ impl Rgb {
         for i in 0..r.data.len() {
             data.extend_from_slice(&[r.data[i], g.data[i], b.data[i]]);
         }
-        Rgb { w: r.w, h: r.h, data }
+        Rgb {
+            w: r.w,
+            h: r.h,
+            data,
+        }
     }
 }
 
@@ -53,10 +61,16 @@ pub enum Pix {
 
 impl Pix {
     pub fn w(&self) -> usize {
-        match self { Pix::Gray(g) => g.w, Pix::Rgb(c) => c.w }
+        match self {
+            Pix::Gray(g) => g.w,
+            Pix::Rgb(c) => c.w,
+        }
     }
     pub fn h(&self) -> usize {
-        match self { Pix::Gray(g) => g.h, Pix::Rgb(c) => c.h }
+        match self {
+            Pix::Gray(g) => g.h,
+            Pix::Rgb(c) => c.h,
+        }
     }
     /// pixScale: at 32 bpp each component is scaled through the 8 bpp path (LI, 2x/4x LI, area mapping and
     /// unsharp masking use the same per-component arithmetic in Leptonica).
@@ -73,7 +87,11 @@ impl Pix {
     pub fn invert(&self) -> Pix {
         match self {
             Pix::Gray(g) => Pix::Gray(g.invert()),
-            Pix::Rgb(c) => Pix::Rgb(Rgb { w: c.w, h: c.h, data: c.data.iter().map(|v| 255 - v).collect() }),
+            Pix::Rgb(c) => Pix::Rgb(Rgb {
+                w: c.w,
+                h: c.h,
+                data: c.data.iter().map(|v| 255 - v).collect(),
+            }),
         }
     }
     /// pixConvertTo8 (32 bpp: pixConvertRGBToLuminance, weights 0.3/0.5/0.2)
@@ -84,11 +102,19 @@ impl Pix {
                 const RW: f32 = 0.3;
                 const GW: f32 = 0.5;
                 const BW: f32 = 0.2;
-                let data = c.data.chunks_exact(3).map(|p| {
-                    let v = RW * p[0] as f32 + GW * p[1] as f32 + BW * p[2] as f32;
-                    (v as f64 + 0.5) as i32 as u8
-                }).collect();
-                Gray { w: c.w, h: c.h, data }
+                let data = c
+                    .data
+                    .chunks_exact(3)
+                    .map(|p| {
+                        let v = RW * p[0] as f32 + GW * p[1] as f32 + BW * p[2] as f32;
+                        (v as f64 + 0.5) as i32 as u8
+                    })
+                    .collect();
+                Gray {
+                    w: c.w,
+                    h: c.h,
+                    data,
+                }
             }
         }
     }
@@ -96,14 +122,22 @@ impl Pix {
     pub fn to_rgb(&self) -> Rgb {
         match self {
             Pix::Rgb(c) => c.clone(),
-            Pix::Gray(g) => Rgb { w: g.w, h: g.h, data: g.data.iter().flat_map(|&v| [v, v, v]).collect() },
+            Pix::Gray(g) => Rgb {
+                w: g.w,
+                h: g.h,
+                data: g.data.iter().flat_map(|&v| [v, v, v]).collect(),
+            },
         }
     }
 }
 
 /// ImageData::PreScale: scales to the target height (min(h, 48) if 0); returns the scale factor.
 pub fn pre_scale(pix: &Pix, target_height: usize) -> (Pix, f32) {
-    let th = if target_height == 0 { pix.h().min(MAX_INPUT_HEIGHT) } else { target_height };
+    let th = if target_height == 0 {
+        pix.h().min(MAX_INPUT_HEIGHT)
+    } else {
+        target_height
+    };
     let f = th as f32 / pix.h() as f32;
     (pix.scale(f, f), f)
 }
@@ -120,7 +154,11 @@ fn ile(buckets: &[i32; 256], total: i32, frac: f64) -> f64 {
         sum += buckets[index];
         index += 1;
     }
-    if index > 0 { index as f64 - (sum as f64 - target) / buckets[index - 1] as f64 } else { 0.0 }
+    if index > 0 {
+        index as f64 - (sum as f64 - target) / buckets[index - 1] as f64
+    } else {
+        0.0
+    }
 }
 
 /// networkio.cpp ComputeBlackWhite
@@ -153,7 +191,10 @@ fn compute_black_white(p: &Gray) -> (f32, f32) {
         maxes[255] += 1;
         nmax = 1;
     }
-    (ile(&mins, nmin, 0.25) as f32, ile(&maxes, nmax, 0.75) as f32)
+    (
+        ile(&mins, nmin, 0.25) as f32,
+        ile(&maxes, nmax, 0.75) as f32,
+    )
 }
 
 /// NetworkIO::SetPixel
@@ -169,7 +210,9 @@ fn set_pixel(d: &mut Data, i: usize, pixel: u8, black: f32, contrast: f32) {
 /// NetworkIO::Randomize
 fn randomize(d: &mut Data, off: usize, n: usize, rng: &mut TRand) {
     match d {
-        Data::I(v) => (0..n).for_each(|i| v[off + i] = crate::act::round_f64(rng.signed_rand(127.0)) as i8),
+        Data::I(v) => {
+            (0..n).for_each(|i| v[off + i] = crate::act::round_f64(rng.signed_rand(127.0)) as i8)
+        }
         Data::F(v) => (0..n).for_each(|i| v[off + i] = rng.signed_rand(1.0) as f32),
     }
 }
@@ -177,7 +220,12 @@ fn randomize(d: &mut Data, off: usize, n: usize, rng: &mut TRand) {
 /// NetworkIO::FromPix. `shape` = (height, width, depth) Network::InputShape;
 /// if width is not 0, the image is cropped to that width or padded with RNG noise.
 /// The image must already have the right depth/height via `prepare_pix_input`.
-pub fn from_pix(pix: &Pix, shape: (usize, usize, usize), int_mode: bool, rng: &mut TRand) -> Result<Tensor, String> {
+pub fn from_pix(
+    pix: &Pix,
+    shape: (usize, usize, usize),
+    int_mode: bool,
+    rng: &mut TRand,
+) -> Result<Tensor, String> {
     let (sh, sw, depth) = shape;
     let width = if sw != 0 { sw } else { pix.w() };
     let height = if sh != 0 { sh } else { pix.h() };
@@ -189,7 +237,13 @@ pub fn from_pix(pix: &Pix, shape: (usize, usize, usize), int_mode: bool, rng: &m
     if contrast <= 0.0 {
         contrast = 1.0;
     }
-    let new = |n: usize| if int_mode { Data::I(vec![0; n]) } else { Data::F(vec![0.0; n]) };
+    let new = |n: usize| {
+        if int_mode {
+            Data::I(vec![0; n])
+        } else {
+            Data::F(vec![0.0; n])
+        }
+    };
     if sh == 1 {
         // Copy1DGreyImage: depth = image height, output height 1
         let g = match pix {
@@ -209,7 +263,12 @@ pub fn from_pix(pix: &Pix, shape: (usize, usize, usize), int_mode: bool, rng: &m
         for x in w..width {
             randomize(&mut d, x * depth, depth, rng);
         }
-        return Ok(Tensor { h: 1, w: width, c: depth, d });
+        return Ok(Tensor {
+            h: 1,
+            w: width,
+            c: depth,
+            d,
+        });
     }
     // Copy2DImage
     let color = depth == 3;
@@ -227,7 +286,13 @@ pub fn from_pix(pix: &Pix, shape: (usize, usize, usize), int_mode: bool, rng: &m
                 match (pix, color) {
                     (Pix::Rgb(c), true) => {
                         for f in 0..3 {
-                            set_pixel(&mut d, t * 3 + f, c.data[(y * c.w + x) * 3 + f], black, contrast);
+                            set_pixel(
+                                &mut d,
+                                t * 3 + f,
+                                c.data[(y * c.w + x) * 3 + f],
+                                black,
+                                contrast,
+                            );
                         }
                     }
                     (Pix::Gray(g), false) => set_pixel(&mut d, t, g.at(x, y), black, contrast),
@@ -243,13 +308,27 @@ pub fn from_pix(pix: &Pix, shape: (usize, usize, usize), int_mode: bool, rng: &m
             t += 1;
         }
     }
-    Ok(Tensor { h: height, w: width, c: nf, d })
+    Ok(Tensor {
+        h: height,
+        w: width,
+        c: nf,
+        d,
+    })
 }
 
 /// Input::PreparePixInput: converts to 32 bpp if depth is 3, otherwise to 8 bpp; scales to the target
 /// height (to the depth if height is 1, without scaling if 0) and applies FromPix.
-pub fn prepare_pix_input(pix: &Pix, shape: (usize, usize, usize), int_mode: bool, rng: &mut TRand) -> Result<Tensor, String> {
-    let normed = if shape.2 == 3 { Pix::Rgb(pix.to_rgb()) } else { Pix::Gray(pix.to_gray()) };
+pub fn prepare_pix_input(
+    pix: &Pix,
+    shape: (usize, usize, usize),
+    int_mode: bool,
+    rng: &mut TRand,
+) -> Result<Tensor, String> {
+    let normed = if shape.2 == 3 {
+        Pix::Rgb(pix.to_rgb())
+    } else {
+        Pix::Gray(pix.to_gray())
+    };
     let target = if shape.0 == 1 { shape.2 } else { shape.0 };
     let normed = if target != 0 && target != normed.h() {
         let f = target as f32 / normed.h() as f32;
@@ -265,20 +344,34 @@ pub fn prepare_pix_input(pix: &Pix, shape: (usize, usize, usize), int_mode: bool
 /// the inverted-color retry is done with `prepare_pix_input(&scaled.invert(), ..)`).
 /// RNG: the caller must first do `Ctx::reset` (SetRandomSeed) and continue with the same RNG
 /// without resetting forward (padding noise advances the RNG in fixed-width input).
-pub fn prepare_line(pix: &Pix, model: &Model, rng: &mut TRand) -> Result<(Tensor, f32, Pix), String> {
+pub fn prepare_line(
+    pix: &Pix,
+    model: &Model,
+    rng: &mut TRand,
+) -> Result<(Tensor, f32, Pix), String> {
     if pix.w() == 0 || pix.h() == 0 {
         return Err("empty image".into());
     }
     // pixScaleSmooth (scale < 0.02) not supported: error instead of panic
     let th = model.input_height();
-    let th = if th == 0 { pix.h().min(MAX_INPUT_HEIGHT) } else { th };
-    if (th as f32 / pix.h() as f32) < 0.02 || (model.input_shape().0 == 1 && th != model.input_shape().2) {
+    let th = if th == 0 {
+        pix.h().min(MAX_INPUT_HEIGHT)
+    } else {
+        th
+    };
+    if (th as f32 / pix.h() as f32) < 0.02
+        || (model.input_shape().0 == 1 && th != model.input_shape().2)
+    {
         return Err("unsupported scale".into());
     }
     let (scaled, f) = pre_scale(pix, model.input_height());
     let min_width = model.x_scale_factor();
     if scaled.w() < min_width || scaled.h() < min_width {
-        return Err(format!("image too small for scaling ({}x{}, minimum {min_width})", scaled.w(), scaled.h()));
+        return Err(format!(
+            "image too small for scaling ({}x{}, minimum {min_width})",
+            scaled.w(),
+            scaled.h()
+        ));
     }
     let t = prepare_pix_input(&scaled, model.input_shape(), model.int_mode, rng)?;
     Ok((t, f, scaled))
@@ -288,6 +381,10 @@ pub fn prepare_line(pix: &Pix, model: &Model, rng: &mut TRand) -> Result<(Tensor
 pub fn prepare_file(path: &str, model: &Model, rng: &mut TRand) -> Result<Tensor, String> {
     // the single PNG loader: image.rs Pix::open (alpha, palette, bit depths as in Leptonica)
     let pix = Pix::open(path).map_err(|e| e.to_string())?;
-    let pix = if model.input_shape().2 == 3 { Pix::Rgb(pix.to_rgb()) } else { Pix::Gray(pix.to_gray()) };
+    let pix = if model.input_shape().2 == 3 {
+        Pix::Rgb(pix.to_rgb())
+    } else {
+        Pix::Gray(pix.to_gray())
+    };
     prepare_line(&pix, model, rng).map(|r| r.0)
 }

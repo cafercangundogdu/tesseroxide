@@ -14,9 +14,9 @@
 //! - OSD: with `--psm 0` (`-l osd`, `outputbase.osd`) and with 1/12 `osd.traineddata` (see `crate::osd`);
 //! - during the transition only the PSM / image / output formats supported by `adapter` work
 //!   (bkz. `crate::compat::adapter`).
-use std::process::ExitCode;
 use crate::compat::adapter::psm;
 use crate::compat::{self, TessApi};
+use std::process::ExitCode;
 
 const PSM_HELP: &str = "Page segmentation modes (PSM):
   0|osd_only                Orientation and script detection (OSD) only.
@@ -122,10 +122,15 @@ Single options:
 
 fn print_version_info() {
     println!("tesseract {}", compat::version_string());
-    println!(" tesseroxide {} (Rust port of the Tesseract LSTM engine; no Leptonica, no legacy engine)", env!("CARGO_PKG_VERSION"));
+    println!(
+        " tesseroxide {} (Rust port of the Tesseract LSTM engine; no Leptonica, no legacy engine)",
+        env!("CARGO_PKG_VERSION")
+    );
     // Image codecs compiled in (no C library is linked). Tesseract lists Leptonica's libraries here; the
     // first line stays the version line that pytesseract and other tools parse.
-    println!("  JPEG (libjpeg-turbo 3 port) : TIFF (libtiff 4.7.2 port, zlib 1.2.12 inflate port) : JPEG 2000 (OpenJPEG 2.5.4 port) : BMP, PNM (Leptonica 1.87 port)");
+    println!(
+        "  JPEG (libjpeg-turbo 3 port) : TIFF (libtiff 4.7.2 port, zlib 1.2.12 inflate port) : JPEG 2000 (OpenJPEG 2.5.4 port) : BMP, PNM (Leptonica 1.87 port)"
+    );
     println!("  Rust crates: png : gif : image-webp : ruzstd (TIFF ZSTD) : lzma-rs (TIFF LZMA)");
     if cfg!(target_arch = "aarch64") {
         println!(" Found NEON");
@@ -150,8 +155,20 @@ fn print_version_info() {
 
 fn string_to_psm(s: &str) -> i32 {
     const NAMES: [&str; 14] = [
-        "osd_only", "auto_osd", "auto_only", "auto", "single_column", "single_block_vert_text", "single_block",
-        "single_line", "single_word", "circle_word", "single_char", "sparse_text", "sparse_text_osd", "raw_line",
+        "osd_only",
+        "auto_osd",
+        "auto_only",
+        "auto",
+        "single_column",
+        "single_block_vert_text",
+        "single_block",
+        "single_line",
+        "single_word",
+        "circle_word",
+        "single_char",
+        "sparse_text",
+        "sparse_text_osd",
+        "raw_line",
     ];
     if let Some(i) = NAMES.iter().position(|n| *n == s) {
         return i as i32;
@@ -174,7 +191,10 @@ fn string_to_oem(s: &str) -> i32 {
 
 fn check_arg_values(v: i32, mode: &str, count: i32) -> bool {
     if v < 0 || v >= count {
-        println!("Invalid {mode} value, please enter a symbolic {mode} value or a number between 0-{}", count - 1);
+        println!(
+            "Invalid {mode} value, please enter a symbolic {mode} value or a number between 0-{}",
+            count - 1
+        );
         return false;
     }
     true
@@ -202,7 +222,11 @@ struct Args {
 /// `ParseArgs`: `Err(())` = exit code 1 (message printed); there is no `Ok(None)` — help etc. use `noocr`.
 fn parse_args(argv: &[String]) -> Result<(Args, bool), ExitCode> {
     let prog = argv.first().map_or("tesseroxide", |s| s.as_str());
-    let mut a = Args { psm: psm::AUTO, oem: 3, ..Args::default() };
+    let mut a = Args {
+        psm: psm::AUTO,
+        oem: 3,
+        ..Args::default()
+    };
     let mut noocr = false;
     let n = argv.len();
     let mut i = 1;
@@ -237,7 +261,11 @@ fn parse_args(argv: &[String]) -> Result<(Args, bool), ExitCode> {
             i += 1;
         } else if arg == "--loglevel" && has_next {
             i += 1;
-            if !["ALL", "TRACE", "DEBUG", "INFO", "WARN", "ERROR", "FATAL", "OFF"].contains(&argv[i].as_str()) {
+            if ![
+                "ALL", "TRACE", "DEBUG", "INFO", "WARN", "ERROR", "FATAL", "OFF",
+            ]
+            .contains(&argv[i].as_str())
+            {
                 eprintln!("Error, unsupported --loglevel {}", argv[i]);
                 return Err(ExitCode::FAILURE);
             }
@@ -245,7 +273,8 @@ fn parse_args(argv: &[String]) -> Result<(Args, bool), ExitCode> {
             a.vars.push(("user_words_file".into(), argv[i + 1].clone()));
             i += 1;
         } else if arg == "--user-patterns" && has_next {
-            a.vars.push(("user_patterns_file".into(), argv[i + 1].clone()));
+            a.vars
+                .push(("user_patterns_file".into(), argv[i + 1].clone()));
             i += 1;
         } else if arg == "--list-langs" {
             noocr = true;
@@ -269,7 +298,10 @@ fn parse_args(argv: &[String]) -> Result<(Args, bool), ExitCode> {
             match crate::batch::parse_jobs(&argv[i + 1]) {
                 Some(j) => a.jobs = Some(j),
                 None => {
-                    eprintln!("Error, invalid --jobs value '{}' (a positive number or auto)", argv[i + 1]);
+                    eprintln!(
+                        "Error, invalid --jobs value '{}' (a positive number or auto)",
+                        argv[i + 1]
+                    );
                     return Err(ExitCode::FAILURE);
                 }
             }
@@ -279,7 +311,10 @@ fn parse_args(argv: &[String]) -> Result<(Args, bool), ExitCode> {
             match argv[i + 1].trim().parse::<usize>() {
                 Ok(t) if t > 0 => a.threads = Some(t),
                 _ => {
-                    eprintln!("Error, invalid --threads value '{}' (a positive number)", argv[i + 1]);
+                    eprintln!(
+                        "Error, invalid --threads value '{}' (a positive number)",
+                        argv[i + 1]
+                    );
                     return Err(ExitCode::FAILURE);
                 }
             }
@@ -338,7 +373,13 @@ fn simd_update(cur: &str) -> (String, Option<String>) {
         return (cur.to_string(), None);
     }
     // The Tesseract list does not include NEON; macOS builds have Accelerate (Homebrew).
-    let supported = if x86 { " avx2 avx fma sse" } else if cfg!(target_os = "macos") { " accelerate" } else { "" };
+    let supported = if x86 {
+        " avx2 avx fma sse"
+    } else if cfg!(target_os = "macos") {
+        " accelerate"
+    } else {
+        ""
+    };
     let warn = format!(
         "Warning, ignoring unsupported config variable value: dotproduct={cur}\nSupported values for dotproduct: auto generic native{supported} std::inner_product."
     );
@@ -394,7 +435,11 @@ pub fn run(argv: Vec<String>) -> ExitCode {
         }
         return match crate::tessdata::list_langs(&dd.path) {
             Ok(v) => {
-                println!("List of available languages in \"{}\" ({}):", dd.path, v.len());
+                println!(
+                    "List of available languages in \"{}\" ({}):",
+                    dd.path,
+                    v.len()
+                );
                 for l in v {
                     println!("{l}");
                 }
@@ -428,7 +473,16 @@ pub fn run(argv: Vec<String>) -> ExitCode {
                 p.print_parameters()
             }
             Some(lang) => {
-                if api.init(a.datapath.as_deref(), Some(lang), a.oem, &a.configs, &a.vars).is_err() {
+                if api
+                    .init(
+                        a.datapath.as_deref(),
+                        Some(lang),
+                        a.oem,
+                        &a.configs,
+                        &a.vars,
+                    )
+                    .is_err()
+                {
                     eprintln!("Could not initialize tesseract.");
                     return ExitCode::FAILURE;
                 }
@@ -442,7 +496,16 @@ pub fn run(argv: Vec<String>) -> ExitCode {
 
     let lang = a.lang.clone().unwrap_or_else(|| "eng".into());
 
-    if api.init(a.datapath.as_deref(), Some(&lang), a.oem, &a.configs, &a.vars).is_err() {
+    if api
+        .init(
+            a.datapath.as_deref(),
+            Some(&lang),
+            a.oem,
+            &a.configs,
+            &a.vars,
+        )
+        .is_err()
+    {
         eprintln!("Could not initialize tesseract.");
         return ExitCode::FAILURE;
     }
@@ -474,7 +537,12 @@ pub fn run(argv: Vec<String>) -> ExitCode {
     }
 
     // Training modes (box.train, lstm.train ...) — not present in tesseroxide.
-    for p in ["tessedit_ambigs_training", "tessedit_resegment_from_boxes", "tessedit_make_boxes_from_boxes", "tessedit_train_line_recognizer"] {
+    for p in [
+        "tessedit_ambigs_training",
+        "tessedit_resegment_from_boxes",
+        "tessedit_make_boxes_from_boxes",
+        "tessedit_train_line_recognizer",
+    ] {
         if api.params().bool(p) {
             eprintln!("Error: training mode ({p}) is not supported by tesseroxide.");
             return ExitCode::FAILURE;
@@ -515,11 +583,16 @@ pub fn run(argv: Vec<String>) -> ExitCode {
 mod tests {
     use super::*;
 
-    fn args(v: &[&str]) -> Vec<String> { v.iter().map(|s| s.to_string()).collect() }
+    fn args(v: &[&str]) -> Vec<String> {
+        v.iter().map(|s| s.to_string()).collect()
+    }
 
     #[test]
     fn parse() {
-        let (a, noocr) = parse_args(&args(&["t", "img.png", "out", "-l", "eng+tur", "--psm", "7", "-c", "a=b=c", "txt", "tsv"])).unwrap();
+        let (a, noocr) = parse_args(&args(&[
+            "t", "img.png", "out", "-l", "eng+tur", "--psm", "7", "-c", "a=b=c", "txt", "tsv",
+        ]))
+        .unwrap();
         assert!(!noocr);
         assert_eq!(a.image.as_deref(), Some("img.png"));
         assert_eq!(a.outputbase.as_deref(), Some("out"));
@@ -528,11 +601,23 @@ mod tests {
         assert_eq!(a.vars, vec![("a".to_string(), "b=c".to_string())]);
         assert_eq!(a.configs, vec!["txt".to_string(), "tsv".to_string()]);
         // options before the image; '-' options coming after a config are not counted as config
-        let (a, _) = parse_args(&args(&["t", "--psm", "single_line", "img", "stdout", "--dpi", "300x"])).unwrap();
+        let (a, _) = parse_args(&args(&[
+            "t",
+            "--psm",
+            "single_line",
+            "img",
+            "stdout",
+            "--dpi",
+            "300x",
+        ]))
+        .unwrap();
         assert_eq!((a.psm, a.dpi), (7, 300));
         // everything after outputbase that does not start with '-' is config
         let (a, _) = parse_args(&args(&["t", "img", "out", "b=1", "-l", "x"])).unwrap();
-        assert_eq!(a.configs, vec!["b=1".to_string(), "-l".to_string(), "x".to_string()]);
+        assert_eq!(
+            a.configs,
+            vec!["b=1".to_string(), "-l".to_string(), "x".to_string()]
+        );
         // --list-langs + unrecognized '--tessdata-dir=x' becomes an image name (like Tesseract)
         let (a, noocr) = parse_args(&args(&["t", "--list-langs", "--tessdata-dir=x/"])).unwrap();
         assert!(noocr && a.list_langs && a.datapath.is_none());
@@ -540,8 +625,14 @@ mod tests {
         assert!(parse_args(&args(&["t", "img"])).is_err());
         assert_eq!(string_to_psm("07"), -1);
         // --jobs (tesseroxide extension); an option, so it may also follow outputbase
-        let (a, _) = parse_args(&args(&["t", "img", "out", "--jobs", "4", "--psm", "6", "txt"])).unwrap();
-        assert_eq!((a.jobs, a.psm, a.configs.clone()), (Some(4), 6, vec!["txt".to_string()]));
+        let (a, _) = parse_args(&args(&[
+            "t", "img", "out", "--jobs", "4", "--psm", "6", "txt",
+        ]))
+        .unwrap();
+        assert_eq!(
+            (a.jobs, a.psm, a.configs.clone()),
+            (Some(4), 6, vec!["txt".to_string()])
+        );
         let (a, _) = parse_args(&args(&["t", "--jobs", "auto", "img", "out"])).unwrap();
         assert_eq!((a.jobs, a.image.as_deref()), (Some(0), Some("img")));
         assert!(parse_args(&args(&["t", "img", "out", "--jobs", "many"])).is_err());
@@ -549,7 +640,10 @@ mod tests {
         assert!(parse_args(&args(&["t", "img", "out", "--jobs"])).is_err());
         // --threads (tesseroxide extension)
         let (a, _) = parse_args(&args(&["t", "img", "out", "--threads", "3", "txt"])).unwrap();
-        assert_eq!((a.threads, a.configs.clone()), (Some(3), vec!["txt".to_string()]));
+        assert_eq!(
+            (a.threads, a.configs.clone()),
+            (Some(3), vec!["txt".to_string()])
+        );
         assert!(parse_args(&args(&["t", "img", "out", "--threads", "0"])).is_err());
         assert!(parse_args(&args(&["t", "img", "out", "--threads", "x"])).is_err());
         assert_eq!(atoi(" 42abc"), 42);

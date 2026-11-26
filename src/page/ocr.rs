@@ -45,8 +45,15 @@ impl PolyType {
                 | PolyType::InlineEquation
         )
     }
-    pub fn is_image(self) -> bool { matches!(self, PolyType::FlowingImage | PolyType::HeadingImage | PolyType::PulloutImage) }
-    pub fn is_line(self) -> bool { matches!(self, PolyType::HorzLine | PolyType::VertLine) }
+    pub fn is_image(self) -> bool {
+        matches!(
+            self,
+            PolyType::FlowingImage | PolyType::HeadingImage | PolyType::PulloutImage
+        )
+    }
+    pub fn is_line(self) -> bool {
+        matches!(self, PolyType::HorzLine | PolyType::VertLine)
+    }
 }
 
 /// POLY_BLOCK (polygon: vertex points + type)
@@ -83,7 +90,9 @@ pub struct Block {
 }
 
 impl Block {
-    pub fn is_text(&self) -> bool { self.poly.as_ref().is_none_or(|p| p.kind.is_text()) }
+    pub fn is_text(&self) -> bool {
+        self.poly.as_ref().is_none_or(|p| p.kind.is_text())
+    }
 }
 
 /// ROW
@@ -107,7 +116,9 @@ pub struct Row {
 }
 
 impl Row {
-    pub fn base_line(&self, x: f32) -> f32 { self.baseline.y(x as f64) as f32 }
+    pub fn base_line(&self, x: f32) -> f32 {
+        self.baseline.y(x as f64) as f32
+    }
 }
 
 pub const W_SEGMENTED: u32 = 0;
@@ -135,7 +146,9 @@ pub struct Werd {
 }
 
 impl Werd {
-    pub fn flag(&self, f: u32) -> bool { self.flags & (1 << f) != 0 }
+    pub fn flag(&self, f: u32) -> bool {
+        self.flags & (1 << f) != 0
+    }
     pub fn set_flag(&mut self, f: u32, v: bool) {
         if v {
             self.flags |= 1 << f;
@@ -157,7 +170,16 @@ pub struct OcrStore {
 }
 
 impl OcrStore {
-    pub fn new() -> OcrStore { OcrStore { blocks: Vec::new(), blockl: Links::new(false), rows: Vec::new(), rowl: Links::new(false), werds: Vec::new(), werdl: Links::new(true) } }
+    pub fn new() -> OcrStore {
+        OcrStore {
+            blocks: Vec::new(),
+            blockl: Links::new(false),
+            rows: Vec::new(),
+            rowl: Links::new(false),
+            werds: Vec::new(),
+            werdl: Links::new(true),
+        }
+    }
 }
 
 impl Heap {
@@ -218,7 +240,12 @@ impl Heap {
     pub fn new_werd(&mut self, blobs: ListId, blank_count: u8) -> u32 {
         let cblobs = self.cbl.new_list();
         let rej = self.cbl.new_list();
-        let mut w = Werd { blanks: blank_count, flags: 0, cblobs, rej_cblobs: rej };
+        let mut w = Werd {
+            blanks: blank_count,
+            flags: 0,
+            cblobs,
+            rej_cblobs: rej,
+        };
         {
             let mut start_it = EIt::new(&self.cbl, cblobs);
             start_it.add_list_after(&mut self.cbl, blobs);
@@ -232,7 +259,9 @@ impl Heap {
                 let cb = start_it.data();
                 let ols = self.cblob_outlines(cb);
                 let blob_inverted = self.ols.get(ols[0]).inverse;
-                let reject_blob = ols.iter().any(|&o| self.ols.get(o).inverse != blob_inverted);
+                let reject_blob = ols
+                    .iter()
+                    .any(|&o| self.ols.get(o).inverse != blob_inverted);
                 if reject_blob {
                     let e = start_it.extract(&mut self.cbl);
                     rej_it.add_after_then_move(&mut self.cbl, e);
@@ -283,7 +312,9 @@ impl Heap {
         bx
     }
     /// `WERD::bounding_box`
-    pub fn werd_box(&self, w: u32) -> TBox { self.werd_restricted_box(w, true, true) }
+    pub fn werd_box(&self, w: u32) -> TBox {
+        self.werd_restricted_box(w, true, true)
+    }
 
     /// `ROW::recalc_bounding_box`
     pub fn recalc_row_box(&mut self, r: u32) {
@@ -297,7 +328,13 @@ impl Heap {
                 if left < prev_left {
                     it.move_to_first(&self.ocr.werdl);
                     // word_comparator: left edge difference
-                    let lefts: std::collections::HashMap<u32, i32> = self.ocr.werdl.ids(wl).into_iter().map(|w| (w, self.werd_box(w).l)).collect();
+                    let lefts: std::collections::HashMap<u32, i32> = self
+                        .ocr
+                        .werdl
+                        .ids(wl)
+                        .into_iter()
+                        .map(|w| (w, self.werd_box(w).l))
+                        .collect();
                     it.sort(&mut self.ocr.werdl, |a, b| lefts[&a] - lefts[&b]);
                     break;
                 }
@@ -322,7 +359,10 @@ impl Heap {
 
     /// `WERD::CleanNoise`
     pub fn werd_clean_noise(&mut self, w: u32, size_threshold: f32) {
-        let (cbl, rej) = (self.ocr.werds[w as usize].cblobs, self.ocr.werds[w as usize].rej_cblobs);
+        let (cbl, rej) = (
+            self.ocr.werds[w as usize].cblobs,
+            self.ocr.werds[w as usize].rej_cblobs,
+        );
         let mut blob_it = EIt::new(&self.cbl, cbl);
         let mut rej_it = EIt::new(&self.cbl, rej);
         blob_it.mark_cycle_pt();
@@ -334,7 +374,11 @@ impl Heap {
             while !ol_it.cycled_list(&self.ols.links) {
                 let o = ol_it.data();
                 let b = self.ols.get(o).bx;
-                let size = if b.width() > b.height() { b.width() } else { b.height() };
+                let size = if b.width() > b.height() {
+                    b.width()
+                } else {
+                    b.height()
+                };
                 if (size as f32) < size_threshold {
                     let o = ol_it.extract(&mut self.ols.links);
                     let nb = self.ols.blob_from_outline(o);

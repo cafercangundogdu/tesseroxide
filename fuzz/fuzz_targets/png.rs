@@ -5,7 +5,9 @@ use libfuzzer_sys::fuzz_target;
 mod common;
 
 fuzz_target!(|data: &[u8]| {
-    let Ok(p) = tesseroxide::Pix::decode_png(data) else { return };
+    let Ok(p) = tesseroxide::Pix::decode_png(data) else {
+        return;
+    };
     let (w, h) = (p.w(), p.h());
     if w.saturating_mul(h) > 1 << 22 {
         return;

@@ -47,10 +47,17 @@ const REP_3_6: usize = 16;
 const REPZ_3_10: usize = 17;
 const REPZ_11_138: usize = 18;
 
-const EXTRA_LBITS: [u32; LENGTH_CODES] = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0];
-const EXTRA_DBITS: [u32; D_CODES] = [0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13];
+const EXTRA_LBITS: [u32; LENGTH_CODES] = [
+    0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0,
+];
+const EXTRA_DBITS: [u32; D_CODES] = [
+    0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13,
+    13,
+];
 const EXTRA_BLBITS: [u32; BL_CODES] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 3, 7];
-const BL_ORDER: [usize; BL_CODES] = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
+const BL_ORDER: [usize; BL_CODES] = [
+    16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15,
+];
 
 pub const Z_NO_FLUSH: i32 = 0;
 pub const Z_SYNC_FLUSH: i32 = 2;
@@ -231,7 +238,9 @@ enum BlockState {
 }
 
 impl Default for Deflate {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl Deflate {
@@ -308,7 +317,9 @@ impl Deflate {
         self.sym_next = 0;
     }
 
-    fn put_byte(&mut self, b: u8) { self.pending.push(b); }
+    fn put_byte(&mut self, b: u8) {
+        self.pending.push(b);
+    }
     fn put_short(&mut self, w: u16) {
         self.put_byte(w as u8);
         self.put_byte((w >> 8) as u8);
@@ -365,7 +376,8 @@ impl Deflate {
         let v = self.heap[kk];
         let mut j = kk << 1;
         while j <= self.heap_len {
-            if j < self.heap_len && Self::smaller(tree, &self.depth, self.heap[j + 1], self.heap[j]) {
+            if j < self.heap_len && Self::smaller(tree, &self.depth, self.heap[j + 1], self.heap[j])
+            {
                 j += 1;
             }
             if Self::smaller(tree, &self.depth, v, self.heap[j]) {
@@ -380,9 +392,27 @@ impl Deflate {
 
     fn gen_bitlen(&mut self, k: TreeKind) {
         let st = statics();
-        let (max_code, stree, extra, base, max_length): (isize, Option<&[Ct]>, &[u32], usize, usize) = match k {
-            TreeKind::L => (self.l_max, Some(&st.ltree[..]), &EXTRA_LBITS[..], LITERALS + 1, MAX_BITS),
-            TreeKind::D => (self.d_max, Some(&st.dtree[..]), &EXTRA_DBITS[..], 0, MAX_BITS),
+        let (max_code, stree, extra, base, max_length): (
+            isize,
+            Option<&[Ct]>,
+            &[u32],
+            usize,
+            usize,
+        ) = match k {
+            TreeKind::L => (
+                self.l_max,
+                Some(&st.ltree[..]),
+                &EXTRA_LBITS[..],
+                LITERALS + 1,
+                MAX_BITS,
+            ),
+            TreeKind::D => (
+                self.d_max,
+                Some(&st.dtree[..]),
+                &EXTRA_DBITS[..],
+                0,
+                MAX_BITS,
+            ),
             TreeKind::Bl => (self.bl_max, None, &EXTRA_BLBITS[..], 0, MAX_BL_BITS),
         };
         self.bl_count = [0; MAX_BITS + 1];
@@ -440,7 +470,10 @@ impl Deflate {
                         continue;
                     }
                     if tree[m].dl as usize != bits {
-                        opt_len = opt_len.wrapping_add(((bits as u64).wrapping_sub(tree[m].dl as u64)).wrapping_mul(tree[m].fc as u64));
+                        opt_len = opt_len.wrapping_add(
+                            ((bits as u64).wrapping_sub(tree[m].dl as u64))
+                                .wrapping_mul(tree[m].fc as u64),
+                        );
                         tree[m].dl = bits as u16;
                     }
                     n -= 1;
@@ -647,7 +680,9 @@ impl Deflate {
             }
             max_blindex -= 1;
         }
-        self.opt_len = self.opt_len.wrapping_add(3 * (max_blindex as u64 + 1) + 5 + 5 + 4);
+        self.opt_len = self
+            .opt_len
+            .wrapping_add(3 * (max_blindex as u64 + 1) + 5 + 5 + 4);
         max_blindex
     }
 
@@ -677,7 +712,11 @@ impl Deflate {
 
     fn d_code(dist: usize) -> usize {
         let st = statics();
-        if dist < 256 { st.dist_code[dist] as usize } else { st.dist_code[256 + (dist >> 7)] as usize }
+        if dist < 256 {
+            st.dist_code[dist] as usize
+        } else {
+            st.dist_code[256 + (dist >> 7)] as usize
+        }
     }
 
     fn compress_block(&mut self, dynamic: bool) {
@@ -765,7 +804,9 @@ impl Deflate {
     }
 
     // ---------------------------------------------------------------- deflate.c
-    fn update_hash(&mut self, c: u8) { self.ins_h = ((self.ins_h << HASH_SHIFT) ^ c as usize) & HASH_MASK; }
+    fn update_hash(&mut self, c: u8) {
+        self.ins_h = ((self.ins_h << HASH_SHIFT) ^ c as usize) & HASH_MASK;
+    }
 
     fn insert_string(&mut self, s: usize) -> usize {
         self.update_hash(self.window[s + MIN_MATCH - 1]);
@@ -799,7 +840,9 @@ impl Deflate {
         len
     }
 
-    fn avail_in(&self) -> usize { self.next_in.len() - self.in_pos }
+    fn avail_in(&self) -> usize {
+        self.next_in.len() - self.in_pos
+    }
 
     fn fill_window(&mut self) {
         let window_size = 2 * W_SIZE;
@@ -873,14 +916,20 @@ impl Deflate {
         }
         loop {
             let m = cur_match;
-            if !(w[m + best_len] != scan_end || w[m + best_len - 1] != scan_end1 || w[m] != w[scan0] || w[m + 1] != w[scan0 + 1]) {
+            if !(w[m + best_len] != scan_end
+                || w[m + best_len - 1] != scan_end1
+                || w[m] != w[scan0]
+                || w[m + 1] != w[scan0 + 1])
+            {
                 // C: scan += 2, match++; unrolled 8-comparison `*++scan == *++match ... && scan < strend`.
                 // This loop starts at scan0+3 and stops at the first differing byte; if all are equal it
                 // ends exactly at strend (256 = 32·8). We find the same position with an 8-byte XOR + trailing_zeros.
                 let mut s = strend;
                 for j in 0..32 {
                     let o = 3 + 8 * j;
-                    let a = u64::from_le_bytes(w[scan0 + o..scan0 + o + 8].try_into().expect("8 bytes"));
+                    let a = u64::from_le_bytes(
+                        w[scan0 + o..scan0 + o + 8].try_into().expect("8 bytes"),
+                    );
                     let b = u64::from_le_bytes(w[m + o..m + o + 8].try_into().expect("8 bytes"));
                     let x = a ^ b;
                     if x != 0 {
@@ -908,12 +957,23 @@ impl Deflate {
                 break;
             }
         }
-        if best_len <= self.lookahead { best_len } else { self.lookahead }
+        if best_len <= self.lookahead {
+            best_len
+        } else {
+            self.lookahead
+        }
     }
 
     /// FLUSH_BLOCK_ONLY
     fn flush_block_only(&mut self, last: bool, out: &mut Out) {
-        let buf = if self.block_start >= 0 { Some((self.block_start as usize, (self.strstart as i64 - self.block_start) as usize)) } else { None };
+        let buf = if self.block_start >= 0 {
+            Some((
+                self.block_start as usize,
+                (self.strstart as i64 - self.block_start) as usize,
+            ))
+        } else {
+            None
+        };
         let stored_len = (self.strstart as i64 - self.block_start) as usize;
         self.tr_flush_block(buf, stored_len, last);
         self.block_start = self.strstart as i64;
@@ -938,15 +998,24 @@ impl Deflate {
             self.prev_length = self.match_length;
             self.prev_match = self.match_start;
             self.match_length = MIN_MATCH - 1;
-            if hash_head != 0 && self.prev_length < MAX_LAZY && self.strstart - hash_head <= MAX_DIST {
+            if hash_head != 0
+                && self.prev_length < MAX_LAZY
+                && self.strstart - hash_head <= MAX_DIST
+            {
                 self.match_length = self.longest_match(hash_head);
-                if self.match_length <= 5 && self.match_length == MIN_MATCH && self.strstart - self.match_start > TOO_FAR {
+                if self.match_length <= 5
+                    && self.match_length == MIN_MATCH
+                    && self.strstart - self.match_start > TOO_FAR
+                {
                     self.match_length = MIN_MATCH - 1;
                 }
             }
             if self.prev_length >= MIN_MATCH && self.match_length <= self.prev_length {
                 let max_insert = self.strstart + self.lookahead - MIN_MATCH;
-                let bflush = self.tally(self.strstart - 1 - self.prev_match, self.prev_length - MIN_MATCH);
+                let bflush = self.tally(
+                    self.strstart - 1 - self.prev_match,
+                    self.prev_length - MIN_MATCH,
+                );
                 self.lookahead -= self.prev_length - 1;
                 self.prev_length -= 2;
                 loop {
@@ -990,7 +1059,11 @@ impl Deflate {
             self.tally(0, c);
             self.match_available = false;
         }
-        self.insert = if self.strstart < MIN_MATCH - 1 { self.strstart } else { MIN_MATCH - 1 };
+        self.insert = if self.strstart < MIN_MATCH - 1 {
+            self.strstart
+        } else {
+            MIN_MATCH - 1
+        };
         if flush == Z_FINISH {
             self.flush_block_only(true, out);
             if out.avail() == 0 {
@@ -1013,7 +1086,8 @@ impl Deflate {
         if n == 0 {
             return;
         }
-        out.buf.extend_from_slice(&self.pending[self.pending_out..self.pending_out + n]);
+        out.buf
+            .extend_from_slice(&self.pending[self.pending_out..self.pending_out + n]);
         self.pending_out += n;
         if self.pending_out == self.pending.len() {
             self.pending.clear();
@@ -1021,7 +1095,9 @@ impl Deflate {
         }
     }
 
-    fn pending_len(&self) -> usize { self.pending.len() - self.pending_out }
+    fn pending_len(&self) -> usize {
+        self.pending.len() - self.pending_out
+    }
 
     /// `deflate(strm, flush)`: `input` is fresh input (unconsumed input from the previous call is kept),
     /// `out` takes at most `out.cap` bytes.
@@ -1055,7 +1131,8 @@ impl Deflate {
                 return;
             }
         }
-        if self.avail_in() != 0 || self.lookahead != 0 || (flush != Z_NO_FLUSH && self.status != 2) {
+        if self.avail_in() != 0 || self.lookahead != 0 || (flush != Z_NO_FLUSH && self.status != 2)
+        {
             let bstate = self.deflate_slow(flush, out);
             if bstate == BlockState::FinishStarted || bstate == BlockState::FinishDone {
                 self.status = 2;
@@ -1094,7 +1171,9 @@ struct Out {
 }
 
 impl Out {
-    fn avail(&self) -> usize { self.cap - self.buf.len() }
+    fn avail(&self) -> usize {
+        self.cap - self.buf.len()
+    }
 }
 
 fn adler32(adler: u32, buf: &[u8]) -> u32 {
@@ -1126,8 +1205,15 @@ pub fn leptonica_compress(data: &[u8]) -> Vec<u8> {
             d.in_pos = 0;
             pos += k;
         }
-        let flush = if pos < data.len() { Z_SYNC_FLUSH } else { Z_FINISH };
-        let mut out = Out { buf: Vec::with_capacity(BUF), cap: BUF };
+        let flush = if pos < data.len() {
+            Z_SYNC_FLUSH
+        } else {
+            Z_FINISH
+        };
+        let mut out = Out {
+            buf: Vec::with_capacity(BUF),
+            cap: BUF,
+        };
         d.deflate(flush, &mut out);
         result.extend_from_slice(&out.buf);
         if flush == Z_FINISH {
@@ -1147,20 +1233,33 @@ mod tests {
     fn matches_vanilla_zlib() {
         let d = match std::env::var("TESSEROXIDE_ZLIB_REF") {
             Ok(v) => std::path::PathBuf::from(v),
-            Err(_) => crate::testutil::ref_dir().map(|r| r.join("io/render/ztmp")).unwrap_or_default(),
+            Err(_) => crate::testutil::ref_dir()
+                .map(|r| r.join("io/render/ztmp"))
+                .unwrap_or_default(),
         };
         let dir = std::path::Path::new(&d);
-        let Ok(rd) = std::fs::read_dir(dir) else { return };
+        let Ok(rd) = std::fs::read_dir(dir) else {
+            return;
+        };
         let mut n = 0;
         for e in rd.flatten() {
             let p = e.path();
             if p.extension().and_then(|x| x.to_str()) != Some("bin") {
                 continue;
             }
-            let Ok(want) = std::fs::read(p.with_extension("zv")) else { continue };
+            let Ok(want) = std::fs::read(p.with_extension("zv")) else {
+                continue;
+            };
             let got = leptonica_compress(&std::fs::read(&p).unwrap());
             let pos = got.iter().zip(&want).position(|(a, b)| a != b);
-            assert!(got == want, "{}: size {} / {}, first diff {:?}", p.display(), got.len(), want.len(), pos);
+            assert!(
+                got == want,
+                "{}: size {} / {}, first diff {:?}",
+                p.display(),
+                got.len(),
+                want.len(),
+                pos
+            );
             n += 1;
         }
         eprintln!("zlib: {n} files identical");
@@ -1172,7 +1271,11 @@ mod tests {
         let mut x = 12345u32;
         for i in 0..200_000u32 {
             x = x.wrapping_mul(1103515245).wrapping_add(12345);
-            data.push(if i % 7 < 4 { (x >> 16) as u8 } else { b"abcabcabd"[(i % 9) as usize] });
+            data.push(if i % 7 < 4 {
+                (x >> 16) as u8
+            } else {
+                b"abcabcabd"[(i % 9) as usize]
+            });
         }
         for len in [0, 1, 2, 3, 100, 32768, 32769, 70000, 200_000] {
             let c = leptonica_compress(&data[..len]);

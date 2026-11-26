@@ -10,11 +10,11 @@
 //! (`textord_really_old_xheight` / `textord_old_xheight` off: x-height via makerow.)
 #![allow(dead_code)]
 
-use crate::act::ContractFma;
 use super::blobbox::Heap;
 use super::elist::EIt;
 use super::geom::{DetLineFit, FCoord, ICoord, QSpline, Qlsq, Stats, TBox};
-use super::makerow::{compute_block_xheight, compute_row_xheight, TEXTORD_SPLINE_MEDIANWIN};
+use super::makerow::{TEXTORD_SPLINE_MEDIANWIN, compute_block_xheight, compute_row_xheight};
+use crate::act::ContractFma;
 
 const TEXTORD_OLDBL_JUMPLIMIT: f64 = 0.15;
 const OLDBL_HOLED_LOSSCOUNT: i32 = 10;
@@ -69,7 +69,11 @@ fn spline_overlap(a: &QSpline, b: &QSpline, fraction: f64) -> bool {
     let leftlimit = a.xcoords[1];
     let rightlimit = a.xcoords[segs - 1];
     let bs = b.segments();
-    !(bs < 3 || b.xcoords[1] as f64 > ((rightlimit - leftlimit) as f64).fma_c(fraction, leftlimit as f64) || (b.xcoords[bs - 1] as f64) < ((rightlimit - leftlimit) as f64).fma_c(-fraction, rightlimit as f64))
+    !(bs < 3
+        || b.xcoords[1] as f64
+            > ((rightlimit - leftlimit) as f64).fma_c(fraction, leftlimit as f64)
+        || (b.xcoords[bs - 1] as f64)
+            < ((rightlimit - leftlimit) as f64).fma_c(-fraction, rightlimit as f64))
 }
 
 /// `Textord::correlate_neighbours`
@@ -79,12 +83,26 @@ fn correlate_neighbours(h: &mut Heap, tb: u32, rows: &[u32]) {
         let row = rows[rowindex as usize];
         if h.rows[row as usize].xheight < 0.0 {
             let mut otherrow = rowindex - 2;
-            while otherrow >= 0 && (h.rows[rows[otherrow as usize] as usize].xheight < 0.0 || !spline_overlap(&h.rows[row as usize].baseline, &h.rows[rows[otherrow as usize] as usize].baseline, MAXOVERLAP)) {
+            while otherrow >= 0
+                && (h.rows[rows[otherrow as usize] as usize].xheight < 0.0
+                    || !spline_overlap(
+                        &h.rows[row as usize].baseline,
+                        &h.rows[rows[otherrow as usize] as usize].baseline,
+                        MAXOVERLAP,
+                    ))
+            {
                 otherrow -= 1;
             }
             let upperrow = otherrow;
             otherrow = rowindex + 1;
-            while otherrow < rowcount && (h.rows[rows[otherrow as usize] as usize].xheight < 0.0 || !spline_overlap(&h.rows[row as usize].baseline, &h.rows[rows[otherrow as usize] as usize].baseline, MAXOVERLAP)) {
+            while otherrow < rowcount
+                && (h.rows[rows[otherrow as usize] as usize].xheight < 0.0
+                    || !spline_overlap(
+                        &h.rows[row as usize].baseline,
+                        &h.rows[rows[otherrow as usize] as usize].baseline,
+                        MAXOVERLAP,
+                    ))
+            {
                 otherrow += 1;
             }
             let lowerrow = otherrow;
@@ -135,24 +153,59 @@ pub fn find_textlines(h: &mut Heap, tb: u32, row: u32, degree: i32, spline: Opti
         h.rows[row as usize].baseline = b;
     } else {
         let mut bl = h.rows[row as usize].baseline.clone();
-        make_first_baseline(&blobcoords[..blobcount], &mut xcoords, &mut ycoords, spline, &mut bl, jumplimit);
+        make_first_baseline(
+            &blobcoords[..blobcount],
+            &mut xcoords,
+            &mut ycoords,
+            spline,
+            &mut bl,
+            jumplimit,
+        );
         h.rows[row as usize].baseline = bl;
     }
     if blobcount > 1 {
         let mut partsizes = [0i32; MAXPARTS];
-        let (bestpart, partcount) = partition_line(&blobcoords[..blobcount], &mut partids, &mut partsizes, &h.rows[row as usize].baseline, jumplimit, &mut ydiffs);
-        let pointcount = partition_coords(&blobcoords[..blobcount], &partids, bestpart, &mut xcoords, &mut ycoords);
+        let (bestpart, partcount) = partition_line(
+            &blobcoords[..blobcount],
+            &mut partids,
+            &mut partsizes,
+            &h.rows[row as usize].baseline,
+            jumplimit,
+            &mut ydiffs,
+        );
+        let pointcount = partition_coords(
+            &blobcoords[..blobcount],
+            &partids,
+            bestpart,
+            &mut xcoords,
+            &mut ycoords,
+        );
         let mut xstarts = [0i32; SPLINESIZE + 1];
         let mut segments = segment_spline(&xcoords, &ycoords, degree, pointcount, &mut xstarts);
         if !holed_line {
             loop {
-                h.rows[row as usize].baseline = QSpline::fit(&xstarts, segments, &xcoords, &ycoords, pointcount, degree);
-                if !split_stepped_spline(&h.rows[row as usize].baseline, jumplimit / 2.0, &xcoords, &mut xstarts, &mut segments) {
+                h.rows[row as usize].baseline =
+                    QSpline::fit(&xstarts, segments, &xcoords, &ycoords, pointcount, degree);
+                if !split_stepped_spline(
+                    &h.rows[row as usize].baseline,
+                    jumplimit / 2.0,
+                    &xcoords,
+                    &mut xstarts,
+                    &mut segments,
+                ) {
                     break;
                 }
             }
         }
-        find_lesser_parts(h, row, &blobcoords[..blobcount], &partids, &partsizes, partcount, bestpart);
+        find_lesser_parts(
+            h,
+            row,
+            &blobcoords[..blobcount],
+            &partids,
+            &partsizes,
+            partcount,
+            bestpart,
+        );
     } else {
         let r = &mut h.rows[row as usize];
         r.xheight = -1.0;
@@ -161,12 +214,19 @@ pub fn find_textlines(h: &mut Heap, tb: u32, row: u32, degree: i32, spline: Opti
     }
     let bb = h.ocr.blocks[h.to_blocks[tb as usize].block as usize].bx;
     let m = h.rows[row as usize].m;
-    h.rows[row as usize].baseline.extrapolate(m as f64, bb.l, bb.r);
+    h.rows[row as usize]
+        .baseline
+        .extrapolate(m as f64, bb.l, bb.r);
     compute_row_xheight(h, tb, row, m, ls as i32);
 }
 
 /// `get_blob_coords`: (line height estimate, holed_line, blob count)
-fn get_blob_coords(h: &Heap, row: u32, lineheight: i32, blobcoords: &mut [TBox]) -> (i32, bool, usize) {
+fn get_blob_coords(
+    h: &Heap,
+    row: u32,
+    lineheight: i32,
+    blobcoords: &mut [TBox],
+) -> (i32, bool, usize) {
     let bl = h.rows[row as usize].blobs;
     let mut it = EIt::new(&h.bbl, bl);
     let mut heightstat = Stats::new(0, MAXHEIGHT - 1);
@@ -185,7 +245,9 @@ fn get_blob_coords(h: &Heap, row: u32, lineheight: i32, blobcoords: &mut [TBox])
         if bi == 0 || bc.height() as f64 > lineheight as f64 * 0.25 || it.cycled_list(&h.bbl) {
             bi += 1;
             losscount = 0;
-        } else if (bc.height() as f64) < bc.width() as f64 * OLDBL_DOT_ERROR_SIZE && (bc.width() as f64) < bc.height() as f64 * OLDBL_DOT_ERROR_SIZE {
+        } else if (bc.height() as f64) < bc.width() as f64 * OLDBL_DOT_ERROR_SIZE
+            && (bc.width() as f64) < bc.height() as f64 * OLDBL_DOT_ERROR_SIZE
+        {
             bi += 1;
             losscount = 0;
         } else {
@@ -199,12 +261,23 @@ fn get_blob_coords(h: &Heap, row: u32, lineheight: i32, blobcoords: &mut [TBox])
         }
     }
     let holed = maxlosscount > OLDBL_HOLED_LOSSCOUNT;
-    let lh = if heightstat.get_total() > 1 { heightstat.ile(0.25) as i32 } else { blobcoords[0].height() };
+    let lh = if heightstat.get_total() > 1 {
+        heightstat.ile(0.25) as i32
+    } else {
+        blobcoords[0].height()
+    };
     (lh, holed, bi)
 }
 
 /// `make_first_baseline` (`textord_oldbl_paradef`: if no spline is given the default is kept)
-fn make_first_baseline(blobcoords: &[TBox], _xcoords: &mut [i32], _ycoords: &mut [i32], spline: Option<&QSpline>, baseline: &mut QSpline, _jumplimit: f32) {
+fn make_first_baseline(
+    blobcoords: &[TBox],
+    _xcoords: &mut [i32],
+    _ycoords: &mut [i32],
+    spline: Option<&QSpline>,
+    baseline: &mut QSpline,
+    _jumplimit: f32,
+) {
     let blobcount = blobcoords.len();
     let leftedge = blobcoords[0].l;
     let rightedge = blobcoords[blobcount - 1].r;
@@ -212,7 +285,11 @@ fn make_first_baseline(blobcoords: &[TBox], _xcoords: &mut [i32], _ycoords: &mut
         None => true,
         Some(sp) => {
             let segs = sp.segments();
-            segs < 3 || sp.xcoords[1] as f64 > ((rightedge - leftedge) as f64).fma_c(MAXOVERLAP, leftedge as f64) || (sp.xcoords[segs - 1] as f64) < ((rightedge - leftedge) as f64).fma_c(-MAXOVERLAP, rightedge as f64)
+            segs < 3
+                || sp.xcoords[1] as f64
+                    > ((rightedge - leftedge) as f64).fma_c(MAXOVERLAP, leftedge as f64)
+                || (sp.xcoords[segs - 1] as f64)
+                    < ((rightedge - leftedge) as f64).fma_c(-MAXOVERLAP, rightedge as f64)
         }
     };
     if trivial {
@@ -221,7 +298,10 @@ fn make_first_baseline(blobcoords: &[TBox], _xcoords: &mut [i32], _ycoords: &mut
     }
     let sp = spline.unwrap();
     *baseline = sp.clone();
-    let shift = ICoord::new(0, (blobcoords[0].b as f64 - sp.y(blobcoords[0].r as f64)) as i16 as i32);
+    let shift = ICoord::new(
+        0,
+        (blobcoords[0].b as f64 - sp.y(blobcoords[0].r as f64)) as i16 as i32,
+    );
     baseline.move_by(shift);
 }
 
@@ -235,13 +315,22 @@ fn make_holed_baseline(blobcoords: &[TBox], spline: Option<&QSpline>, gradient: 
         lms.add(ICoord::new((b.l + b.r) / 2, b.b));
     }
     let (_, c) = lms.constrained_fit_m(gradient as f64);
-    let mut baseline = QSpline::from_coeffs(&[leftedge, rightedge], &[(0.0, gradient as f64, c as f64)]);
+    let mut baseline =
+        QSpline::from_coeffs(&[leftedge, rightedge], &[(0.0, gradient as f64, c as f64)]);
     if let Some(sp) = spline {
         let segs = sp.segments();
-        if segs >= 3 && sp.xcoords[1] as f64 <= ((rightedge - leftedge) as f64).fma_c(MAXOVERLAP, leftedge as f64) && sp.xcoords[segs - 1] as f64 >= ((rightedge - leftedge) as f64).fma_c(-MAXOVERLAP, rightedge as f64) {
+        if segs >= 3
+            && sp.xcoords[1] as f64
+                <= ((rightedge - leftedge) as f64).fma_c(MAXOVERLAP, leftedge as f64)
+            && sp.xcoords[segs - 1] as f64
+                >= ((rightedge - leftedge) as f64).fma_c(-MAXOVERLAP, rightedge as f64)
+        {
             baseline = sp.clone();
             let x = ((leftedge + rightedge) as f64 / 2.0) as f32;
-            let shift = ICoord::new(0, (gradient.fma_c(x, c) as f64 - sp.y(x as f64)) as i16 as i32);
+            let shift = ICoord::new(
+                0,
+                (gradient.fma_c(x, c) as f64 - sp.y(x as f64)) as i16 as i32,
+            );
             baseline.move_by(shift);
         }
     }
@@ -249,7 +338,14 @@ fn make_holed_baseline(blobcoords: &[TBox], spline: Option<&QSpline>, gradient: 
 }
 
 /// `partition_line`: (largest part, number of parts)
-fn partition_line(blobcoords: &[TBox], partids: &mut [i32], partsizes: &mut [i32; MAXPARTS], spline: &QSpline, jumplimit: f32, ydiffs: &mut [f32]) -> (i32, usize) {
+fn partition_line(
+    blobcoords: &[TBox],
+    partids: &mut [i32],
+    partsizes: &mut [i32; MAXPARTS],
+    spline: &QSpline,
+    jumplimit: f32,
+    ydiffs: &mut [f32],
+) -> (i32, usize) {
     let n = blobcoords.len();
     let mut partdiffs = [0f32; MAXPARTS];
     for p in partsizes.iter_mut() {
@@ -260,7 +356,15 @@ fn partition_line(blobcoords: &[TBox], partids: &mut [i32], partsizes: &mut [i32
     let (mut drift, mut last_delta) = (0f32, 0f32);
     let mut bestpart = -1;
     for i in startx..n {
-        bestpart = choose_partition(ydiffs[i], &mut partdiffs, bestpart, jumplimit, &mut drift, &mut last_delta, &mut numparts);
+        bestpart = choose_partition(
+            ydiffs[i],
+            &mut partdiffs,
+            bestpart,
+            jumplimit,
+            &mut drift,
+            &mut last_delta,
+            &mut numparts,
+        );
         partids[i] = bestpart;
         partsizes[bestpart as usize] += 1;
     }
@@ -269,7 +373,15 @@ fn partition_line(blobcoords: &[TBox], partids: &mut [i32], partsizes: &mut [i32
     last_delta = 0.0;
     partsizes[0] -= 1;
     for i in (0..=startx).rev() {
-        bestpart = choose_partition(ydiffs[i], &mut partdiffs, bestpart, jumplimit, &mut drift, &mut last_delta, &mut numparts);
+        bestpart = choose_partition(
+            ydiffs[i],
+            &mut partdiffs,
+            bestpart,
+            jumplimit,
+            &mut drift,
+            &mut last_delta,
+            &mut numparts,
+        );
         partids[i] = bestpart;
         partsizes[bestpart as usize] += 1;
     }
@@ -283,7 +395,13 @@ fn partition_line(blobcoords: &[TBox], partids: &mut [i32], partsizes: &mut [i32
     (biggest as i32, numparts)
 }
 
-fn merge_oldbl_parts(coords: &[TBox], partids: &mut [i32], partsizes: &mut [i32; MAXPARTS], biggestpart: i32, jumplimit: f32) {
+fn merge_oldbl_parts(
+    coords: &[TBox],
+    partids: &mut [i32],
+    partsizes: &mut [i32; MAXPARTS],
+    biggestpart: i32,
+    jumplimit: f32,
+) {
     let n = coords.len();
     let mut prevpart = biggestpart;
     let mut runlength = 0;
@@ -362,7 +480,15 @@ fn get_ydiffs(coords: &[TBox], spline: &QSpline, ydiffs: &mut [f32]) -> usize {
     bestindex
 }
 
-fn choose_partition(diff: f32, partdiffs: &mut [f32; MAXPARTS], lastpart: i32, jumplimit: f32, drift: &mut f32, lastdelta: &mut f32, partcount: &mut usize) -> i32 {
+fn choose_partition(
+    diff: f32,
+    partdiffs: &mut [f32; MAXPARTS],
+    lastpart: i32,
+    jumplimit: f32,
+    drift: &mut f32,
+    lastdelta: &mut f32,
+    partcount: &mut usize,
+) -> i32 {
     let mut lastpart = lastpart;
     if lastpart < 0 {
         partdiffs[0] = diff;
@@ -393,14 +519,22 @@ fn choose_partition(diff: f32, partdiffs: &mut [f32; MAXPARTS], lastpart: i32, j
     } else {
         bestpart = lastpart;
     }
-    if bestpart == lastpart && ((delta - *lastdelta).abs() < jumplimit / 2.0 || delta.abs() < jumplimit / 2.0) {
+    if bestpart == lastpart
+        && ((delta - *lastdelta).abs() < jumplimit / 2.0 || delta.abs() < jumplimit / 2.0)
+    {
         *drift = (*drift).fma_c(3.0, delta) / 3.0;
     }
     *lastdelta = delta;
     bestpart
 }
 
-fn partition_coords(coords: &[TBox], partids: &[i32], bestpart: i32, xcoords: &mut [i32], ycoords: &mut [i32]) -> usize {
+fn partition_coords(
+    coords: &[TBox],
+    partids: &[i32],
+    bestpart: i32,
+    xcoords: &mut [i32],
+    ycoords: &mut [i32],
+) -> usize {
     let mut pc = 0;
     for (b, &p) in coords.iter().zip(partids) {
         if p == bestpart {
@@ -412,7 +546,13 @@ fn partition_coords(coords: &[TBox], partids: &[i32], bestpart: i32, xcoords: &m
     pc
 }
 
-pub fn segment_spline(xcoords: &[i32], ycoords: &[i32], degree: i32, pointcount: usize, xstarts: &mut [i32]) -> usize {
+pub fn segment_spline(
+    xcoords: &[i32],
+    ycoords: &[i32],
+    degree: i32,
+    pointcount: usize,
+    xstarts: &mut [i32],
+) -> usize {
     xstarts[0] = xcoords[0] - 1;
     let max_x = xcoords[pointcount - 1] + 1;
     let pointcount = if degree < 2 { 0 } else { pointcount };
@@ -446,7 +586,9 @@ pub fn segment_spline(xcoords: &[i32], ycoords: &[i32], degree: i32, pointcount:
             }
             ptindex += 1;
         }
-        if ycoords[ptindex] < ycoords[lastmax] - TURNLIMIT && (turncount == 0 || turnpoints[turncount - 1] != lastmax) {
+        if ycoords[ptindex] < ycoords[lastmax] - TURNLIMIT
+            && (turncount == 0 || turnpoints[turncount - 1] != lastmax)
+        {
             if turncount < SPLINESIZE - 1 {
                 turnpoints[turncount] = lastmax;
                 turncount += 1;
@@ -455,7 +597,9 @@ pub fn segment_spline(xcoords: &[i32], ycoords: &[i32], degree: i32, pointcount:
                 turnpoints[turncount] = ptindex;
                 turncount += 1;
             }
-        } else if ycoords[ptindex] > ycoords[lastmin] + TURNLIMIT && (turncount == 0 || turnpoints[turncount - 1] != lastmin) {
+        } else if ycoords[ptindex] > ycoords[lastmin] + TURNLIMIT
+            && (turncount == 0 || turnpoints[turncount - 1] != lastmin)
+        {
             if turncount < SPLINESIZE - 1 {
                 turnpoints[turncount] = lastmin;
                 turncount += 1;
@@ -464,11 +608,25 @@ pub fn segment_spline(xcoords: &[i32], ycoords: &[i32], degree: i32, pointcount:
                 turnpoints[turncount] = ptindex;
                 turncount += 1;
             }
-        } else if turncount > 0 && turnpoints[turncount - 1] == lastmin && turncount < SPLINESIZE - 1 {
-            turnpoints[turncount] = if ycoords[ptindex] > ycoords[lastmax] { ptindex } else { lastmax };
+        } else if turncount > 0
+            && turnpoints[turncount - 1] == lastmin
+            && turncount < SPLINESIZE - 1
+        {
+            turnpoints[turncount] = if ycoords[ptindex] > ycoords[lastmax] {
+                ptindex
+            } else {
+                lastmax
+            };
             turncount += 1;
-        } else if turncount > 0 && turnpoints[turncount - 1] == lastmax && turncount < SPLINESIZE - 1 {
-            turnpoints[turncount] = if ycoords[ptindex] < ycoords[lastmin] { ptindex } else { lastmin };
+        } else if turncount > 0
+            && turnpoints[turncount - 1] == lastmax
+            && turncount < SPLINESIZE - 1
+        {
+            turnpoints[turncount] = if ycoords[ptindex] < ycoords[lastmin] {
+                ptindex
+            } else {
+                lastmin
+            };
             turncount += 1;
         }
     }
@@ -486,21 +644,31 @@ pub fn segment_spline(xcoords: &[i32], ycoords: &[i32], degree: i32, pointcount:
                 ptindex += 1;
             }
         }
-        xstarts[segment] = (xcoords[ptindex - 1] + xcoords[ptindex] + xcoords[a] + xcoords[b] + 2) / 4;
+        xstarts[segment] =
+            (xcoords[ptindex - 1] + xcoords[ptindex] + xcoords[a] + xcoords[b] + 2) / 4;
         segment += 1;
     }
     xstarts[segment] = max_x;
     segment
 }
 
-pub fn split_stepped_spline(baseline: &QSpline, jumplimit: f32, xcoords: &[i32], xstarts: &mut [i32], segments: &mut usize) -> bool {
+pub fn split_stepped_spline(
+    baseline: &QSpline,
+    jumplimit: f32,
+    xcoords: &[i32],
+    xstarts: &mut [i32],
+    segments: &mut usize,
+) -> bool {
     let xc = |i: usize| xcoords.get(i).copied().unwrap_or(0);
     let mw = TEXTORD_SPLINE_MEDIANWIN as usize;
     let mut doneany = false;
     let mut startindex = 0usize;
     let mut segment = 1usize;
     while segment + 1 < *segments {
-        let mut step = baseline.step((xstarts[segment - 1] + xstarts[segment]) as f64 / 2.0, (xstarts[segment] + xstarts[segment + 1]) as f64 / 2.0) as f32;
+        let mut step = baseline.step(
+            (xstarts[segment - 1] + xstarts[segment]) as f64 / 2.0,
+            (xstarts[segment] + xstarts[segment + 1]) as f64 / 2.0,
+        ) as f32;
         if step < 0.0 {
             step = -step;
         }
@@ -535,7 +703,9 @@ pub fn split_stepped_spline(baseline: &QSpline, jumplimit: f32, xcoords: &[i32],
                 while (xc(leftindex) as f32) < leftcoord && centreindex - leftindex > mw / 2 {
                     leftindex += 1;
                 }
-                if xc(leftindex) as f32 - leftcoord > leftcoord - xc(leftindex.wrapping_sub(1)) as f32 {
+                if xc(leftindex) as f32 - leftcoord
+                    > leftcoord - xc(leftindex.wrapping_sub(1)) as f32
+                {
                     leftindex -= 1;
                 }
                 while xc(rightindex) as f32 > rightcoord && rightindex - centreindex > mw / 2 {
@@ -544,7 +714,9 @@ pub fn split_stepped_spline(baseline: &QSpline, jumplimit: f32, xcoords: &[i32],
                 while (xc(rightindex) as f32) < rightcoord && endindex - rightindex > mw {
                     rightindex += 1;
                 }
-                if xc(rightindex) as f32 - rightcoord > rightcoord - xc(rightindex.wrapping_sub(1)) as f32 {
+                if xc(rightindex) as f32 - rightcoord
+                    > rightcoord - xc(rightindex.wrapping_sub(1)) as f32
+                {
                     rightindex -= 1;
                 }
                 let c1 = (xc(leftindex - 1) + xc(leftindex)) / 2;
@@ -567,7 +739,15 @@ pub fn split_stepped_spline(baseline: &QSpline, jumplimit: f32, xcoords: &[i32],
 }
 
 /// `find_lesser_parts`
-fn find_lesser_parts(h: &mut Heap, row: u32, blobcoords: &[TBox], partids: &[i32], partsizes: &[i32; MAXPARTS], partcount: usize, bestpart: i32) {
+fn find_lesser_parts(
+    h: &mut Heap,
+    row: u32,
+    blobcoords: &[TBox],
+    partids: &[i32],
+    partsizes: &[i32; MAXPARTS],
+    partcount: usize,
+    bestpart: i32,
+) {
     let mut partsteps = [0f32; MAXPARTS];
     let mut biggestrun = 0;
     let mut runlength = 0;
@@ -579,7 +759,9 @@ fn find_lesser_parts(h: &mut Heap, row: u32, blobcoords: &[TBox], partids: &[i32
             if runlength > biggestrun {
                 biggestrun = runlength;
             }
-            partsteps[part_id as usize] = (partsteps[part_id as usize] as f64 + (b.b as f64 - h.rows[row as usize].baseline.y(xcentre as f64))) as f32;
+            partsteps[part_id as usize] = (partsteps[part_id as usize] as f64
+                + (b.b as f64 - h.rows[row as usize].baseline.y(xcentre as f64)))
+                as f32;
         } else {
             runlength = 0;
         }

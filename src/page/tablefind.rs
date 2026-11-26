@@ -74,10 +74,14 @@ pub struct ColSegment {
 
 impl ColSegment {
     /// `InsertBox`
-    pub fn insert_box(&mut self, other: &TBox) { self.bx = self.bx.bounding_union(other); }
+    pub fn insert_box(&mut self, other: &TBox) {
+        self.bx = self.bx.bounding_union(other);
+    }
     /// `set_type`
     pub fn set_type(&mut self) {
-        self.type_ = if self.num_table_cells as f64 > K_TABLE_COLUMN_THRESHOLD * self.num_text_cells as f64 {
+        self.type_ = if self.num_table_cells as f64
+            > K_TABLE_COLUMN_THRESHOLD * self.num_text_cells as f64
+        {
             ColSegType::Table
         } else if self.num_text_cells > self.num_table_cells {
             ColSegType::Text
@@ -105,7 +109,9 @@ pub struct TableFinder {
 }
 
 impl Default for TableFinder {
-    fn default() -> Self { TableFinder::new() }
+    fn default() -> Self {
+        TableFinder::new()
+    }
 }
 
 impl TableFinder {
@@ -132,17 +138,35 @@ impl TableFinder {
         self.col_seg_grid.init(gridsize, bleft, tright);
         self.table_grid.init(gridsize, bleft, tright);
     }
-    pub fn set_resolution(&mut self, resolution: i32) { self.resolution = resolution; }
-    pub fn set_left_to_right_language(&mut self, order: bool) { self.left_to_right_language = order; }
+    pub fn set_resolution(&mut self, resolution: i32) {
+        self.resolution = resolution;
+    }
+    pub fn set_left_to_right_language(&mut self, order: bool) {
+        self.left_to_right_language = order;
+    }
 
-    fn gridsize(&self) -> i32 { self.clean_part_grid.gridsize() }
-    fn gridheight(&self) -> i32 { self.clean_part_grid.gridheight() }
-    fn bleft(&self) -> ICoord { self.clean_part_grid.bleft() }
-    fn tright(&self) -> ICoord { self.clean_part_grid.tright() }
+    fn gridsize(&self) -> i32 {
+        self.clean_part_grid.gridsize()
+    }
+    fn gridheight(&self) -> i32 {
+        self.clean_part_grid.gridheight()
+    }
+    fn bleft(&self) -> ICoord {
+        self.clean_part_grid.bleft()
+    }
+    fn tright(&self) -> ICoord {
+        self.clean_part_grid.tright()
+    }
 
     /// `new ColSegment()` (+ InsertBox)
     fn new_seg(&mut self, bx: &TBox) -> u32 {
-        let mut s = ColSegment { alive: true, bx: TBox::NULL, num_table_cells: 0, num_text_cells: 0, type_: ColSegType::Unknown };
+        let mut s = ColSegment {
+            alive: true,
+            bx: TBox::NULL,
+            num_table_cells: 0,
+            num_text_cells: 0,
+            type_: ColSegType::Unknown,
+        };
         s.insert_box(bx);
         self.segs.push(s);
         let id = self.seg_links.add_elem();
@@ -167,7 +191,8 @@ impl TableFinder {
             let clean_part = ps.shallow_copy(part);
             let mut leader_part = NIL;
             if ps[part].is_line_type() {
-                self.leader_and_ruling_grid.insert(ps, true, true, clean_part);
+                self.leader_and_ruling_grid
+                    .insert(ps, true, true, clean_part);
                 continue;
             }
             if !ps[part].is_text_type() {
@@ -201,18 +226,28 @@ impl TableFinder {
                 ps.compute_limits(&h.bb, leader_part);
                 // InsertLeaderPartition
                 if !ps.is_empty(leader_part) && ps[leader_part].bounding_box.area() > 0 {
-                    self.leader_and_ruling_grid.insert(ps, true, true, leader_part);
+                    self.leader_and_ruling_grid
+                        .insert(ps, true, true, leader_part);
                 } else {
                     ps.delete_part(leader_part);
                 }
             }
         }
         self.clean_part_grid.find_partition_partners_all(ps);
-        self.clean_part_grid.refine_partition_partners(ps, &mut h.bb, false);
+        self.clean_part_grid
+            .refine_partition_partners(ps, &mut h.bb, false);
     }
 
     /// `LocateTables(grid, all_columns, width_cb)`
-    pub fn locate_tables(&mut self, h: &mut Heap, ps: &mut Parts, sets: &mut Sets, grid: &mut PartGrid, columns: &[u32], width_cb: &dyn Fn(i32) -> bool) {
+    pub fn locate_tables(
+        &mut self,
+        h: &mut Heap,
+        ps: &mut Parts,
+        sets: &mut Sets,
+        grid: &mut PartGrid,
+        columns: &[u32],
+        width_cb: &dyn Fn(i32) -> bool,
+    ) {
         // InitializePartitions
         self.find_neighbors(ps);
         self.set_partition_spacings(ps, sets, columns);
@@ -227,14 +262,16 @@ impl TableFinder {
         self.seg_links.clear(column_blocks);
         for s in segs {
             let sv = &self.segs;
-            self.col_seg_grid.insert_bbox(true, true, s, &|i| sv[i as usize].bx);
+            self.col_seg_grid
+                .insert_bbox(true, true, s, &|i| sv[i as usize].bx);
         }
         self.grid_merge_column_blocks();
         let table_columns = self.get_table_columns(ps);
         let table_regions = self.get_table_regions(&table_columns);
         for s in table_regions {
             let sv = &self.segs;
-            self.table_grid.insert_bbox(true, true, s, &|i| sv[i as usize].bx);
+            self.table_grid
+                .insert_bbox(true, true, s, &|i| sv[i as usize].bx);
         }
         self.grid_merge_table_regions(ps);
         self.adjust_table_boundaries(ps);
@@ -244,7 +281,12 @@ impl TableFinder {
     }
 
     /// `SplitAndInsertFragmentedTextPartition(part)`
-    fn split_and_insert_fragmented_text_partition(&mut self, h: &mut Heap, ps: &mut Parts, part: u32) {
+    fn split_and_insert_fragmented_text_partition(
+        &mut self,
+        h: &mut Heap,
+        ps: &mut Parts,
+        part: u32,
+    ) {
         if ps.is_empty(part) {
             ps.delete_part(part);
             return;
@@ -289,7 +331,9 @@ impl TableFinder {
         let median_area = self.global_median_xheight * self.global_median_blob_width;
         let area_per_blob_required = median_area as f64 * K_ALLOW_TEXT_AREA;
         let p = &ps[part];
-        p.median_height as f64 > height_required && p.median_width as f64 > width_required && p.bounding_box.area() as f64 > area_per_blob_required * ps.boxes_count(part) as f64
+        p.median_height as f64 > height_required
+            && p.median_width as f64 > width_required
+            && p.bounding_box.area() as f64 > area_per_blob_required * ps.boxes_count(part) as f64
     }
 
     /// `AllowBlob`
@@ -298,11 +342,19 @@ impl TableFinder {
         let width_required = self.global_median_blob_width as f64 * K_ALLOW_BLOB_WIDTH;
         let median_area = self.global_median_xheight * self.global_median_blob_width;
         let area_required = median_area as f64 * K_ALLOW_BLOB_AREA;
-        bx.height() as f64 > height_required && bx.width() as f64 > width_required && bx.area() as f64 > area_required
+        bx.height() as f64 > height_required
+            && bx.width() as f64 > width_required
+            && bx.area() as f64 > area_required
     }
 
     /// `GetColumnBlocks(all_columns, column_blocks)`
-    fn get_column_blocks(&mut self, ps: &Parts, sets: &Sets, all_columns: &[u32], column_blocks: ListId) {
+    fn get_column_blocks(
+        &mut self,
+        ps: &Parts,
+        sets: &Sets,
+        all_columns: &[u32],
+        column_blocks: ListId,
+    ) {
         for i in 0..self.gridheight() {
             let columns = all_columns[i as usize];
             if columns != NIL {
@@ -362,7 +414,10 @@ impl TableFinder {
             let bx = ps[part].bounding_box;
             let y = ps[part].mid_y();
             let (left_column, right_column) = if columns != NIL {
-                (sets.column_containing(ps, columns, bx.l, y), sets.column_containing(ps, columns, bx.r, y))
+                (
+                    sets.column_containing(ps, columns, bx.l, y),
+                    sets.column_containing(ps, columns, bx.r, y),
+                )
             } else {
                 (NIL, NIL)
             };
@@ -374,7 +429,11 @@ impl TableFinder {
                 let right_space = 0.max(ps[right_column].right_at_y(y) - bx.r);
                 ps[part].space_to_right = right_space;
             }
-            let is_img = |t: PolyType| t == PolyType::PulloutImage || t == PolyType::FlowingImage || t == PolyType::HeadingImage;
+            let is_img = |t: PolyType| {
+                t == PolyType::PulloutImage
+                    || t == PolyType::FlowingImage
+                    || t == PolyType::HeadingImage
+            };
             let mut hs = GridSearch::new();
             hs.start_side_search(&grid.g, bx.l, bx.b, bx.t);
             loop {
@@ -405,9 +464,17 @@ impl TableFinder {
                 }
             }
             let upper_part = ps.singleton_partner(part, true);
-            ps[part].space_above = if upper_part != NIL { 0.max(ps[upper_part].bounding_box.b - ps[part].bounding_box.b) } else { i32::MAX };
+            ps[part].space_above = if upper_part != NIL {
+                0.max(ps[upper_part].bounding_box.b - ps[part].bounding_box.b)
+            } else {
+                i32::MAX
+            };
             let lower_part = ps.singleton_partner(part, false);
-            ps[part].space_below = if lower_part != NIL { 0.max(ps[part].bounding_box.b - ps[lower_part].bounding_box.b) } else { i32::MAX };
+            ps[part].space_below = if lower_part != NIL {
+                0.max(ps[part].bounding_box.b - ps[lower_part].bounding_box.b)
+            } else {
+                i32::MAX
+            };
         }
     }
 
@@ -466,10 +533,13 @@ impl TableFinder {
             if !ps[part].is_text_type() {
                 continue;
             }
-            if ps[part].median_height as f64 > K_MAX_TABLE_CELL_XHEIGHT * self.global_median_xheight as f64 {
+            if ps[part].median_height as f64
+                > K_MAX_TABLE_CELL_XHEIGHT * self.global_median_xheight as f64
+            {
                 continue;
             }
-            if self.has_wide_or_no_inter_word_gap(h, ps, part) || self.has_leader_adjacent(ps, part) {
+            if self.has_wide_or_no_inter_word_gap(h, ps, part) || self.has_leader_adjacent(ps, part)
+            {
                 ps[part].set_table_type();
             }
         }
@@ -480,7 +550,9 @@ impl TableFinder {
         assert!(ps[part].is_text_type());
         let p = &ps[part];
         let n = ps.boxes_count(part);
-        if p.bounding_box.width() < K_MIN_BOXES_IN_TEXT_PARTITION * p.median_height && n < K_MIN_BOXES_IN_TEXT_PARTITION {
+        if p.bounding_box.width() < K_MIN_BOXES_IN_TEXT_PARTITION * p.median_height
+            && n < K_MIN_BOXES_IN_TEXT_PARTITION
+        {
             return true;
         }
         let mut previous_x1 = -1;
@@ -506,7 +578,9 @@ impl TableFinder {
             }
             previous_x1 = current_x1;
         }
-        if p.bounding_box.width() > K_MAX_BOXES_IN_DATA_PARTITION * p.median_height || n > K_MAX_BOXES_IN_DATA_PARTITION {
+        if p.bounding_box.width() > K_MAX_BOXES_IN_DATA_PARTITION * p.median_height
+            || n > K_MAX_BOXES_IN_DATA_PARTITION
+        {
             return false;
         }
         if largest_partition_gap_found == -1 {
@@ -586,16 +660,31 @@ impl TableFinder {
                 current_spacing = right - mid;
                 upper_spacing = right - upper_mid;
             }
-            if current_spacing as f64 * K_PARAGRAPH_ENDING_PREVIOUS_LINE_RATIO > upper_spacing as f64 {
+            if current_spacing as f64 * K_PARAGRAPH_ENDING_PREVIOUS_LINE_RATIO
+                > upper_spacing as f64
+            {
                 continue;
             }
-            if !ps[part].matching_sizes(&ps[upper_part]) || !ps.matching_stroke_width(&h.bb, part, upper_part, K_STROKE_WIDTH_FRACTIONAL_TOLERANCE, K_STROKE_WIDTH_CONSTANT_TOLERANCE) {
+            if !ps[part].matching_sizes(&ps[upper_part])
+                || !ps.matching_stroke_width(
+                    &h.bb,
+                    part,
+                    upper_part,
+                    K_STROKE_WIDTH_FRACTIONAL_TOLERANCE,
+                    K_STROKE_WIDTH_CONSTANT_TOLERANCE,
+                )
+            {
                 continue;
             }
-            if ps[part].space_to_left as f64 > K_MAX_PARAGRAPH_ENDING_LEFT_SPACE_MULTIPLE * ps[part].median_height as f64 {
+            if ps[part].space_to_left as f64
+                > K_MAX_PARAGRAPH_ENDING_LEFT_SPACE_MULTIPLE * ps[part].median_height as f64
+            {
                 continue;
             }
-            if (ub.width() as f64) < K_MIN_PARAGRAPH_ENDING_TEXT_TO_WHITESPACE_RATIO * ps[upper_part].space_to_right as f64 {
+            if (ub.width() as f64)
+                < K_MIN_PARAGRAPH_ENDING_TEXT_TO_WHITESPACE_RATIO
+                    * ps[upper_part].space_to_right as f64
+            {
                 continue;
             }
             let (sa, sb) = (ps[part].space_above, ps[part].space_below);
@@ -657,7 +746,9 @@ impl TableFinder {
             }
             let upper_part = ps[part].nearest_neighbor_above;
             let lower_part = ps[part].nearest_neighbor_below;
-            if (upper_part != NIL && ps[upper_part].type_ != PolyType::Table) && (lower_part != NIL && ps[lower_part].type_ != PolyType::Table) {
+            if (upper_part != NIL && ps[upper_part].type_ != PolyType::Table)
+                && (lower_part != NIL && ps[lower_part].type_ != PolyType::Table)
+            {
                 ps[part].clear_table_type();
             }
         }
@@ -774,7 +865,8 @@ impl TableFinder {
                     gs.remove_bbox(&mut self.col_seg_grid, &|i| sv[i as usize].bx);
                 }
                 let sv = &self.segs;
-                self.col_seg_grid.insert_bbox(true, true, seg, &|i| sv[i as usize].bx);
+                self.col_seg_grid
+                    .insert_bbox(true, true, seg, &|i| sv[i as usize].bx);
                 gs.reposition_iterator(&self.col_seg_grid);
             }
         }
@@ -944,7 +1036,8 @@ impl TableFinder {
                     gs.remove_bbox(&mut self.table_grid, &|i| sv[i as usize].bx);
                 }
                 let sv = &self.segs;
-                self.table_grid.insert_bbox(true, true, seg, &|i| sv[i as usize].bx);
+                self.table_grid
+                    .insert_bbox(true, true, seg, &|i| sv[i as usize].bx);
                 gs.reposition_iterator(&self.table_grid);
             }
         }
@@ -1000,7 +1093,8 @@ impl TableFinder {
         self.table_grid.clear();
         for seg in adjusted {
             let sv = &self.segs;
-            self.table_grid.insert_bbox(true, true, seg, &|i| sv[i as usize].bx);
+            self.table_grid
+                .insert_bbox(true, true, seg, &|i| sv[i as usize].bx);
         }
     }
 
@@ -1013,7 +1107,13 @@ impl TableFinder {
     }
 
     /// `GrowTableToIncludePartials`
-    fn grow_table_to_include_partials(&self, ps: &Parts, table_box: &TBox, search_range: &TBox, result_box: &mut TBox) {
+    fn grow_table_to_include_partials(
+        &self,
+        ps: &Parts,
+        table_box: &TBox,
+        search_range: &TBox,
+        result_box: &mut TBox,
+    ) {
         for grid in [&self.fragmented_text_grid, &self.leader_and_ruling_grid] {
             let mut rs = GridSearch::new();
             rs.start_rect_search(&grid.g, search_range);
@@ -1034,7 +1134,13 @@ impl TableFinder {
     }
 
     /// `GrowTableToIncludeLines`
-    fn grow_table_to_include_lines(&self, ps: &Parts, table_box: &TBox, search_range: &TBox, result_box: &mut TBox) {
+    fn grow_table_to_include_lines(
+        &self,
+        ps: &Parts,
+        table_box: &TBox,
+        search_range: &TBox,
+        result_box: &mut TBox,
+    ) {
         let grid = &self.leader_and_ruling_grid;
         let mut rs = GridSearch::new();
         rs.set_unique_mode(true);
@@ -1101,7 +1207,8 @@ impl TableFinder {
                 }
             }
         }
-        extra_space_to_right > num_extra_partitions / 2 || extra_space_to_left > num_extra_partitions / 2
+        extra_space_to_right > num_extra_partitions / 2
+            || extra_space_to_left > num_extra_partitions / 2
     }
 
     /// `IncludeLeftOutColumnHeaders(table_box)`
@@ -1208,7 +1315,11 @@ impl TableFinder {
             projection_threshold = K_LARGE_TABLE_PROJECTION_THRESHOLD * peak_value as f64;
         }
         for v in xprojection.iter_mut() {
-            *v = if *v as f64 >= projection_threshold { 1 } else { 0 };
+            *v = if *v as f64 >= projection_threshold {
+                1
+            } else {
+                0
+            };
         }
         let mut largest_gap = 0;
         let mut run_start: i64 = -1;
@@ -1228,7 +1339,15 @@ impl TableFinder {
     }
 
     /// `MakeTableBlocks(grid, all_columns, width_cb)`
-    fn make_table_blocks(&mut self, h: &mut Heap, ps: &mut Parts, sets: &Sets, grid: &mut PartGrid, all_columns: &[u32], width_cb: &dyn Fn(i32) -> bool) {
+    fn make_table_blocks(
+        &mut self,
+        h: &mut Heap,
+        ps: &mut Parts,
+        sets: &Sets,
+        grid: &mut PartGrid,
+        all_columns: &[u32],
+        width_cb: &dyn Fn(i32) -> bool,
+    ) {
         for part in grid.all_parts(ps) {
             if ps[part].type_ == PolyType::Table {
                 ps[part].clear_table_type();
@@ -1301,5 +1420,7 @@ impl TableFinder {
 fn consecutive_boxes(b1: &TBox, b2: &TBox) -> bool {
     let x_margin = 20;
     let y_margin = 5;
-    (b1.l - b2.l).abs() < x_margin && (b1.r - b2.r).abs() < x_margin && ((b1.t - b2.b).abs() < y_margin || (b2.t - b1.b).abs() < y_margin)
+    (b1.l - b2.l).abs() < x_margin
+        && (b1.r - b2.r).abs() < x_margin
+        && ((b1.t - b2.b).abs() < y_margin || (b2.t - b1.b).abs() < y_margin)
 }

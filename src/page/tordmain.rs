@@ -8,11 +8,13 @@
 //! `clean_small_noise_from_words`, `tweak_row_baseline`).
 #![allow(dead_code)]
 
-use super::blobbox::{Heap, K_ASCENDER_FRACTION, K_DESCENDER_FRACTION, K_XHEIGHT_CAP_RATIO, K_XHEIGHT_FRACTION};
+use super::blobbox::{
+    Heap, K_ASCENDER_FRACTION, K_DESCENDER_FRACTION, K_XHEIGHT_CAP_RATIO, K_XHEIGHT_FRACTION,
+};
 use super::elist::{EIt, NIL};
 use super::geom::{Stats, TBox};
-use super::ocr::{W_DONT_CHOP, W_FUZZY_NON, W_REP_CHAR};
 use super::lparams::LayoutParams;
+use super::ocr::{W_DONT_CHOP, W_FUZZY_NON, W_REP_CHAR};
 use super::outline::{self, Bitmap};
 
 const MAX_NEAREST_DIST: i32 = 600;
@@ -33,11 +35,17 @@ const TEXTORD_BLSHIFT_XFRACTION: f64 = 9.99;
 
 /// `find_components` (whole page block): block, TO_BLOCK and size-classified blob lists from a binary image.
 /// Returns: (BLOCK id, TO_BLOCK id). If `stroke_widths` is true, `SetBlobStrokeWidth` is computed.
-pub fn find_components(bin: &Bitmap, stroke_widths: bool) -> (Heap, u32, u32) { find_components_lp(bin, stroke_widths, &LayoutParams::default()) }
+pub fn find_components(bin: &Bitmap, stroke_widths: bool) -> (Heap, u32, u32) {
+    find_components_lp(bin, stroke_widths, &LayoutParams::default())
+}
 
 /// [`find_components`] with the language configuration's page layout parameters (`edges_*`,
 /// `textord_max_noise_size`); `lp` is copied into the heap (`Heap::lp`).
-pub fn find_components_lp(bin: &Bitmap, stroke_widths: bool, lp: &LayoutParams) -> (Heap, u32, u32) {
+pub fn find_components_lp(
+    bin: &Bitmap,
+    stroke_widths: bool,
+    lp: &LayoutParams,
+) -> (Heap, u32, u32) {
     let tdbg = std::env::var_os("CFTIME").is_some();
     let t0 = std::time::Instant::now();
     let tick = |name: &str| {
@@ -55,7 +63,10 @@ pub fn find_components_lp(bin: &Bitmap, stroke_widths: bool, lp: &LayoutParams) 
     h.lp = lp.clone();
     let block = h.new_block(TBox::new(0, 0, bin.w, bin.h));
     // BLOCK blob_list / reject_blobs
-    let (bl, rl) = (h.ocr.blocks[block as usize].blob_list, h.ocr.blocks[block as usize].reject_blobs);
+    let (bl, rl) = (
+        h.ocr.blocks[block as usize].blob_list,
+        h.ocr.blocks[block as usize].reject_blobs,
+    );
     for cb in good {
         let id = h.add_cblob(cb);
         h.cbl.push_back(bl, id);
@@ -66,7 +77,10 @@ pub fn find_components_lp(bin: &Bitmap, stroke_widths: bool, lp: &LayoutParams) 
     }
     // assign_blobs_to_blocks2
     let tb = h.new_to_block(block);
-    let (tblobs, tnoise) = (h.to_blocks[tb as usize].blobs, h.to_blocks[tb as usize].noise_blobs);
+    let (tblobs, tnoise) = (
+        h.to_blocks[tb as usize].blobs,
+        h.to_blocks[tb as usize].noise_blobs,
+    );
     let mut made = Vec::new();
     for (src, dst) in [(bl, tblobs), (rl, tnoise)] {
         let mut it = EIt::new(&h.cbl, src);
@@ -101,16 +115,24 @@ pub fn find_components_lp(bin: &Bitmap, stroke_widths: bool, lp: &LayoutParams) 
 /// `extract_edges` per block (its pixels only; overlapping blocks each get their own copy of the shared
 /// outlines), then `assign_blobs_to_blocks2` and `filter_blobs` over all blocks. Returns: (BLOCK ids,
 /// TO_BLOCK ids), in block order. The zones must pass [`super::uzn::Zone::check`].
-pub fn find_components_zones(bin: &Bitmap, zones: &[super::uzn::Zone], lp: &LayoutParams) -> (Heap, Vec<u32>, Vec<u32>) {
+pub fn find_components_zones(
+    bin: &Bitmap,
+    zones: &[super::uzn::Zone],
+    lp: &LayoutParams,
+) -> (Heap, Vec<u32>, Vec<u32>) {
     let mut ols = outline::Outlines::new();
     // extract_edges for every block
     let extracted: Vec<(TBox, Vec<outline::CBlob>, Vec<outline::CBlob>)> = zones
         .iter()
         .map(|z| {
             let bx = z.bounding_box();
-            let (bleft, tright) = (super::geom::ICoord::new(bx.l, bx.b), super::geom::ICoord::new(bx.r, bx.t));
+            let (bleft, tright) = (
+                super::geom::ICoord::new(bx.l, bx.b),
+                super::geom::ICoord::new(bx.r, bx.t),
+            );
             let edges = outline::block_edges_rect(bin, bleft, tright, z.all_margin());
-            let (good, bad) = outline::outlines_to_blobs_box(edges, bleft, tright, &mut ols, &lp.edges);
+            let (good, bad) =
+                outline::outlines_to_blobs_box(edges, bleft, tright, &mut ols, &lp.edges);
             (bx, good, bad)
         })
         .collect();
@@ -119,7 +141,10 @@ pub fn find_components_zones(bin: &Bitmap, zones: &[super::uzn::Zone], lp: &Layo
     let mut blocks = Vec::with_capacity(zones.len());
     for (bx, good, bad) in extracted {
         let block = h.new_block(bx);
-        let (bl, rl) = (h.ocr.blocks[block as usize].blob_list, h.ocr.blocks[block as usize].reject_blobs);
+        let (bl, rl) = (
+            h.ocr.blocks[block as usize].blob_list,
+            h.ocr.blocks[block as usize].reject_blobs,
+        );
         for cb in good {
             let id = h.add_cblob(cb);
             h.cbl.push_back(bl, id);
@@ -133,9 +158,15 @@ pub fn find_components_zones(bin: &Bitmap, zones: &[super::uzn::Zone], lp: &Layo
     // assign_blobs_to_blocks2 (SetBlobStrokeWidth is not needed without column finding)
     let mut tbs = Vec::with_capacity(blocks.len());
     for &block in &blocks {
-        let (bl, rl) = (h.ocr.blocks[block as usize].blob_list, h.ocr.blocks[block as usize].reject_blobs);
+        let (bl, rl) = (
+            h.ocr.blocks[block as usize].blob_list,
+            h.ocr.blocks[block as usize].reject_blobs,
+        );
         let tb = h.new_to_block(block);
-        let (tblobs, tnoise) = (h.to_blocks[tb as usize].blobs, h.to_blocks[tb as usize].noise_blobs);
+        let (tblobs, tnoise) = (
+            h.to_blocks[tb as usize].blobs,
+            h.to_blocks[tb as usize].noise_blobs,
+        );
         for (src, dst) in [(bl, tblobs), (rl, tnoise)] {
             let mut it = EIt::new(&h.cbl, src);
             let mut out = EIt::new(&h.bbl, dst);
@@ -164,7 +195,9 @@ pub fn filter_blobs(h: &mut Heap, tb: u32) {
     }
     let b = &mut h.to_blocks[tb as usize];
     b.line_size = line_size;
-    b.line_spacing = (b.line_size as f64 * (K_DESCENDER_FRACTION + K_XHEIGHT_FRACTION + 2.0 * K_ASCENDER_FRACTION) / K_XHEIGHT_FRACTION) as f32;
+    b.line_spacing = (b.line_size as f64
+        * (K_DESCENDER_FRACTION + K_XHEIGHT_FRACTION + 2.0 * K_ASCENDER_FRACTION)
+        / K_XHEIGHT_FRACTION) as f32;
     b.line_size = (b.line_size as f64 * TEXTORD_MIN_LINESIZE) as f32;
     b.max_blob_size = (b.line_size as f64 * TEXTORD_EXCESS_BLOBSIZE) as f32;
 }
@@ -185,7 +218,9 @@ pub fn filter_noise_blobs(h: &mut Heap, tb: u32) -> f32 {
         if bx.height() < h.lp.textord_max_noise_size {
             let e = src_it.extract(&mut h.bbl);
             noise_it.add_after_then_move(&mut h.bbl, e);
-        } else if h.bb[id as usize].area as f64 >= (bx.height() * bx.width()) as f64 * TEXTORD_NOISE_AREA_RATIO {
+        } else if h.bb[id as usize].area as f64
+            >= (bx.height() * bx.width()) as f64 * TEXTORD_NOISE_AREA_RATIO
+        {
             let e = src_it.extract(&mut h.bbl);
             small_it.add_after_then_move(&mut h.bbl, e);
         }
@@ -197,7 +232,10 @@ pub fn filter_noise_blobs(h: &mut Heap, tb: u32) -> f32 {
         src_it.forward(&h.bbl);
     }
     let mut initial_x = size_stats.ile(TEXTORD_INITIALX_ILE) as f32;
-    let max_y = (initial_x as f64 * (K_DESCENDER_FRACTION + K_XHEIGHT_FRACTION + 2.0 * K_ASCENDER_FRACTION) / K_XHEIGHT_FRACTION).ceil() as f32;
+    let max_y = (initial_x as f64
+        * (K_DESCENDER_FRACTION + K_XHEIGHT_FRACTION + 2.0 * K_ASCENDER_FRACTION)
+        / K_XHEIGHT_FRACTION)
+        .ceil() as f32;
     let min_y = (initial_x / 2.0).floor();
     let max_x = (initial_x as f64 * TEXTORD_WIDTH_LIMIT).ceil() as f32;
     small_it.move_to_first(&h.bbl);
@@ -278,7 +316,13 @@ pub fn cleanup_blocks(h: &mut Heap, blocks: &[u32], clean_noise: bool) -> Vec<bo
     // rows of the text blocks, in order
     let text_rows: Vec<Vec<u32>> = blocks
         .iter()
-        .map(|&b| if clean_noise && h.ocr.blocks[b as usize].is_text() { h.ocr.rowl.ids(h.ocr.blocks[b as usize].rows) } else { Vec::new() })
+        .map(|&b| {
+            if clean_noise && h.ocr.blocks[b as usize].is_text() {
+                h.ocr.rowl.ids(h.ocr.blocks[b as usize].rows)
+            } else {
+                Vec::new()
+            }
+        })
         .collect();
     for rows in &text_rows {
         for &row in rows {
@@ -315,7 +359,12 @@ pub fn cleanup_blocks(h: &mut Heap, blocks: &[u32], clean_noise: bool) -> Vec<bo
                             apply_clean_noise_from_words(h, row, &clean_words);
                         }
                         if TEXTORD_BLSHIFT_MAXSHIFT >= 0.0 {
-                            tweak_row_baseline(h, row, TEXTORD_BLSHIFT_MAXSHIFT, TEXTORD_BLSHIFT_XFRACTION);
+                            tweak_row_baseline(
+                                h,
+                                row,
+                                TEXTORD_BLSHIFT_MAXSHIFT,
+                                TEXTORD_BLSHIFT_XFRACTION,
+                            );
                         }
                     }
                 }
@@ -334,7 +383,11 @@ fn row_noise_plan(h: &Heap, row: u32) -> Option<Vec<u32>> {
     if h.ocr.werdl.empty(wl) || clean_noise_from_row(h, row) {
         return None;
     }
-    Some(if h.lp.textord_noise_rejwords { noisy_words(h, row) } else { Vec::new() })
+    Some(if h.lp.textord_noise_rejwords {
+        noisy_words(h, row)
+    } else {
+        Vec::new()
+    })
 }
 
 /// `Textord::cleanup_nontext_block`
@@ -366,7 +419,11 @@ pub fn cleanup_nontext_block(h: &mut Heap, block: u32) {
     for row in h.ocr.rowl.ids(rl) {
         let wl = h.ocr.rows[row as usize].words;
         if h.ocr.werdl.empty(wl) {
-            let bx = if singleton { h.ocr.blocks[block as usize].bx } else { h.ocr.rows[row as usize].bound_box };
+            let bx = if singleton {
+                h.ocr.blocks[block as usize].bx
+            } else {
+                h.ocr.rows[row as usize].bound_box
+            };
             let fb = h.ols.fake_blob(bx);
             let cb = h.add_cblob(fb);
             let tmp = h.cbl.new_list();
@@ -381,7 +438,13 @@ pub fn cleanup_nontext_block(h: &mut Heap, block: u32) {
 
 /// Line/word noise counting (shared loop of clean_noise_from_row / clean_noise_from_words).
 /// Returns: (dot_count, norm_count, super_norm_count) per word.
-fn word_noise_counts(h: &Heap, w: u32, xh: f32, first_word: bool, words_mode: bool) -> (i32, i32, i32) {
+fn word_noise_counts(
+    h: &Heap,
+    w: u32,
+    xh: f32,
+    first_word: bool,
+    words_mode: bool,
+) -> (i32, i32, i32) {
     let (sizelimit, syfract) = (h.lp.textord_noise_sizelimit, h.lp.textord_noise_syfract);
     let (mut dot, mut norm, mut superc) = (0i32, 0i32, 0i32);
     let werd = &h.ocr.werds[w as usize];
@@ -392,7 +455,11 @@ fn word_noise_counts(h: &Heap, w: u32, xh: f32, first_word: bool, words_mode: bo
             for o in h.cblob_outlines(cb) {
                 let ol = h.ols.get(o);
                 let bb = ol.bx;
-                let size = if bb.width() > bb.height() { bb.width() } else { bb.height() };
+                let size = if bb.width() > bb.height() {
+                    bb.width()
+                } else {
+                    bb.height()
+                };
                 if (size as f64) < sizelimit * xh as f64 {
                     dot += 1;
                 }
@@ -415,7 +482,11 @@ fn word_noise_counts(h: &Heap, w: u32, xh: f32, first_word: bool, words_mode: bo
             superc += 1;
         }
         let bb = h.cblob_box(cb);
-        let size = if bb.width() > bb.height() { bb.width() } else { bb.height() };
+        let size = if bb.width() > bb.height() {
+            bb.width()
+        } else {
+            bb.height()
+        };
         if size as f64 >= sizelimit * xh as f64 && (size as f32) < xh * 2.0 {
             let thr = size / TEXTORD_NOISE_SIZEFRACTION;
             let tc = h.ols.blob_count_transitions(&h.cblobs[cb as usize], thr);
@@ -433,7 +504,13 @@ fn word_noise_counts(h: &Heap, w: u32, xh: f32, first_word: bool, words_mode: bo
 pub fn clean_noise_from_row(h: &Heap, row: u32) -> bool {
     let xh = h.ocr.rows[row as usize].xheight;
     let (mut dot, mut norm, mut superc) = (0, 0, 0);
-    for (wi, w) in h.ocr.werdl.ids(h.ocr.rows[row as usize].words).into_iter().enumerate() {
+    for (wi, w) in h
+        .ocr
+        .werdl
+        .ids(h.ocr.rows[row as usize].words)
+        .into_iter()
+        .enumerate()
+    {
         let (d, n, s) = word_noise_counts(h, w, xh, wi == 0, false);
         dot += d;
         norm += n;
@@ -487,7 +564,12 @@ fn noisy_words(h: &Heap, row: u32) -> Vec<u32> {
             ok_words += 1;
         }
     }
-    words.iter().enumerate().filter(|&(wi, _)| dud[wi] == 2 || (dud[wi] == 1 && dud_words > ok_words)).map(|(_, &w)| w).collect()
+    words
+        .iter()
+        .enumerate()
+        .filter(|&(wi, _)| dud[wi] == 2 || (dud[wi] == 1 && dud_words > ok_words))
+        .map(|(_, &w)| w)
+        .collect()
 }
 
 /// `Textord::clean_small_noise_from_words`
@@ -526,7 +608,10 @@ pub fn clean_small_noise_from_words(h: &mut Heap, row: u32) {
 /// `tweak_row_baseline`
 pub fn tweak_row_baseline(h: &mut Heap, row: u32, blshift_maxshift: f64, blshift_xfraction: f64) {
     let words = h.ocr.werdl.ids(h.ocr.rows[row as usize].words);
-    let blob_count: usize = words.iter().map(|&w| h.cbl.length(h.ocr.werds[w as usize].cblobs) as usize).sum();
+    let blob_count: usize = words
+        .iter()
+        .map(|&w| h.cbl.length(h.ocr.werds[w as usize].cblobs) as usize)
+        .sum();
     if blob_count == 0 {
         return;
     }
@@ -548,7 +633,9 @@ pub fn tweak_row_baseline(h: &mut Heap, row: u32, blshift_maxshift: f64, blshift
             } else {
                 ydiff /= xh;
             }
-            if (ydiff as f64) < blshift_maxshift && (bb.height() as f32 / xh) as f64 > blshift_xfraction {
+            if (ydiff as f64) < blshift_maxshift
+                && (bb.height() as f32 / xh) as f64 > blshift_xfraction
+            {
                 if xstarts[dest_index] as f32 >= x_centre {
                     xstarts[dest_index] = bb.l;
                 }
@@ -590,6 +677,9 @@ pub fn tweak_row_baseline(h: &mut Heap, row: u32, blshift_maxshift: f64, blshift
         src_index += 1;
         xstarts[dest_index] = bl.xcoords[src_index];
     }
-    let cs: Vec<(f64, f64, f64)> = (0..dest_index).map(|i| (coeffs[i * 3], coeffs[i * 3 + 1], coeffs[i * 3 + 2])).collect();
-    h.ocr.rows[row as usize].baseline = super::geom::QSpline::from_coeffs(&xstarts[..=dest_index], &cs);
+    let cs: Vec<(f64, f64, f64)> = (0..dest_index)
+        .map(|i| (coeffs[i * 3], coeffs[i * 3 + 1], coeffs[i * 3 + 2]))
+        .collect();
+    h.ocr.rows[row as usize].baseline =
+        super::geom::QSpline::from_coeffs(&xstarts[..=dest_index], &cs);
 }

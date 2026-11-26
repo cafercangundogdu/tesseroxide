@@ -37,7 +37,12 @@ pub(crate) fn check_header(info: &png::Info) -> Result<()> {
 
 pub(super) fn decode(bytes: &[u8]) -> Result<Image> {
     let pe = |e: png::DecodingError| Error::Png(e.to_string());
-    let mut dec = png::Decoder::new_with_limits(bytes, png::Limits { bytes: PNG_BYTE_LIMIT });
+    let mut dec = png::Decoder::new_with_limits(
+        bytes,
+        png::Limits {
+            bytes: PNG_BYTE_LIMIT,
+        },
+    );
     dec.set_transformations(png::Transformations::STRIP_16);
     let mut rd = dec.read_info().map_err(pe)?;
     check_header(rd.info())?;
@@ -63,12 +68,19 @@ pub(super) fn decode(bytes: &[u8]) -> Result<Image> {
         let shift = 8 - depth as usize * (x % per + 1);
         ((row[x / per] >> shift) & ((1u8 << depth) - 1)) as u32
     };
-    let rgba = |r: u8, g: u8, b: u8, a: u8| (r as u32) << 24 | (g as u32) << 16 | (b as u32) << 8 | a as u32;
+    let rgba = |r: u8, g: u8, b: u8, a: u8| {
+        (r as u32) << 24 | (g as u32) << 16 | (b as u32) << 8 | a as u32
+    };
     let mut img = match fi.color_type {
         png::ColorType::Grayscale | png::ColorType::Indexed => {
             let cmap: Option<Vec<[u8; 4]>> = if fi.color_type == png::ColorType::Indexed {
-                let pal = palette.ok_or_else(|| Error::Png("indexed PNG without a palette".into()))?;
-                Some(pal.chunks_exact(3).map(|c| [c[0], c[1], c[2], 255]).collect())
+                let pal =
+                    palette.ok_or_else(|| Error::Png("indexed PNG without a palette".into()))?;
+                Some(
+                    pal.chunks_exact(3)
+                        .map(|c| [c[0], c[1], c[2], 255])
+                        .collect(),
+                )
             } else {
                 None
             };
@@ -122,7 +134,11 @@ pub(super) fn decode(bytes: &[u8]) -> Result<Image> {
             img
         }
         png::ColorType::Rgb | png::ColorType::Rgba => {
-            let n = if fi.color_type == png::ColorType::Rgb { 3 } else { 4 };
+            let n = if fi.color_type == png::ColorType::Rgb {
+                3
+            } else {
+                4
+            };
             let mut img = Image::new(w, h, 32);
             img.spp = n as u8;
             for (row, out) in buf.chunks(ls).zip(img.words_mut().chunks_exact_mut(w)) {

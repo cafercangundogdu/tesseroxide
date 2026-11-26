@@ -15,25 +15,59 @@ use tesseroxide::page::tablefind::TableFinder;
 
 fn region(v: i32) -> RegionType {
     use RegionType::*;
-    [Noise, HLine, VLine, RectImage, PolyImage, Unknown, VertText, Text][v as usize]
+    [
+        Noise, HLine, VLine, RectImage, PolyImage, Unknown, VertText, Text,
+    ][v as usize]
 }
 fn flow(v: i32) -> FlowType {
     use FlowType::*;
-    [None, NonText, Neighbours, Chain, StrongChain, TextOnImage, Leader][v as usize]
+    [
+        None,
+        NonText,
+        Neighbours,
+        Chain,
+        StrongChain,
+        TextOnImage,
+        Leader,
+    ][v as usize]
 }
 fn poly(v: i32) -> PolyType {
     use PolyType::*;
-    [Unknown, FlowingText, HeadingText, PulloutText, Equation, InlineEquation, Table, VerticalText, CaptionText, FlowingImage, HeadingImage, PulloutImage, HorzLine, VertLine, Noise][v as usize]
+    [
+        Unknown,
+        FlowingText,
+        HeadingText,
+        PulloutText,
+        Equation,
+        InlineEquation,
+        Table,
+        VerticalText,
+        CaptionText,
+        FlowingImage,
+        HeadingImage,
+        PulloutImage,
+        HorzLine,
+        VertLine,
+        Noise,
+    ][v as usize]
 }
 
 /// Fields from a "key value..." style line
 struct Fields(Vec<String>);
 impl Fields {
     fn after(&self, key: &str, n: usize) -> Vec<i64> {
-        let i = self.0.iter().position(|t| t == key).unwrap_or_else(|| panic!("{key} missing"));
-        (1..=n).map(|k| self.0[i + k].parse::<i64>().unwrap()).collect()
+        let i = self
+            .0
+            .iter()
+            .position(|t| t == key)
+            .unwrap_or_else(|| panic!("{key} missing"));
+        (1..=n)
+            .map(|k| self.0[i + k].parse::<i64>().unwrap())
+            .collect()
     }
-    fn get(&self, key: &str) -> i32 { self.after(key, 1)[0] as i32 }
+    fn get(&self, key: &str) -> i32 {
+        self.after(key, 1)[0] as i32
+    }
 }
 
 /// Build a partition from a P/SP line
@@ -81,7 +115,13 @@ fn load_part(ps: &mut Parts, f: &Fields) -> u32 {
 fn part_line(tag: &str, ps: &Parts, p: u32, ids: &HashMap<u32, i32>) -> String {
     let c = &ps[p];
     let b = c.bounding_box;
-    let nid = |q: u32| if q == NIL { -1 } else { *ids.get(&q).unwrap_or(&-2) };
+    let nid = |q: u32| {
+        if q == NIL {
+            -1
+        } else {
+            *ids.get(&q).unwrap_or(&-2)
+        }
+    };
     format!(
         "{tag} {} {} {} {} t {} bt {} fl {} col {} {} m {} {} med {} {} {} {} {} {} key {} {} {} {} v {} {} gw {} gc {} own {} nb {} pu {} pl {} sp {} {} {} {} nn {} {} itc {} tbt {}",
         b.l,
@@ -124,18 +164,36 @@ fn part_line(tag: &str, ps: &Parts, p: u32, ids: &HashMap<u32, i32>) -> String {
     )
 }
 
-fn grid_parts(g: &PartGrid, ps: &Parts) -> Vec<u32> { g.all_parts(ps) }
+fn grid_parts(g: &PartGrid, ps: &Parts) -> Vec<u32> {
+    g.all_parts(ps)
+}
 
 fn main() {
     let a: Vec<String> = std::env::args().collect();
     let text = std::fs::read_to_string(&a[1]).unwrap();
-    let mut lines = text.lines().map(|l| Fields(l.split_whitespace().map(String::from).collect())).peekable();
+    let mut lines = text
+        .lines()
+        .map(|l| Fields(l.split_whitespace().map(String::from).collect()))
+        .peekable();
     let g = lines.next().unwrap();
     let gv: Vec<i32> = g.0[1..].iter().map(|s| s.parse().unwrap()).collect();
-    let (gridsize, bleft, tright, res, ltr) = (gv[0], ICoord::new(gv[1], gv[2]), ICoord::new(gv[3], gv[4]), gv[5], gv[6] != 0);
+    let (gridsize, bleft, tright, res, ltr) = (
+        gv[0],
+        ICoord::new(gv[1], gv[2]),
+        ICoord::new(gv[3], gv[4]),
+        gv[5],
+        gv[6] != 0,
+    );
     let cw = lines.next().unwrap();
     let n: usize = cw.0[1].parse().unwrap();
-    let column_widths: Vec<(i32, i32)> = (0..n).map(|i| (cw.0[2 + 2 * i].parse().unwrap(), cw.0[3 + 2 * i].parse().unwrap())).collect();
+    let column_widths: Vec<(i32, i32)> = (0..n)
+        .map(|i| {
+            (
+                cw.0[2 + 2 * i].parse().unwrap(),
+                cw.0[3 + 2 * i].parse().unwrap(),
+            )
+        })
+        .collect();
     let mut h = Heap::new(Outlines::new(), tright.x, tright.y);
     let mut ps = Parts::new();
     let mut sets = Sets::default();
@@ -152,7 +210,11 @@ fn main() {
         set_ids.push(sets.new_from_list(&mut ps, l));
     }
     let bc = lines.next().unwrap();
-    let best_columns: Vec<u32> = bc.0[1..].iter().map(|s| s.parse::<i32>().unwrap()).map(|i| if i < 0 { NIL } else { set_ids[i as usize] }).collect();
+    let best_columns: Vec<u32> = bc.0[1..]
+        .iter()
+        .map(|s| s.parse::<i32>().unwrap())
+        .map(|i| if i < 0 { NIL } else { set_ids[i as usize] })
+        .collect();
     let nparts: usize = lines.next().unwrap().0[1].parse().unwrap();
     let mut parts = Vec::new();
     let mut blobs: Vec<(u32, i32)> = Vec::new();
@@ -186,7 +248,11 @@ fn main() {
         }
         let pu = lines.next().unwrap();
         let pl = lines.next().unwrap();
-        partners.push((p, pu.0[2..].iter().map(|s| s.parse().unwrap()).collect(), pl.0[2..].iter().map(|s| s.parse().unwrap()).collect()));
+        partners.push((
+            p,
+            pu.0[2..].iter().map(|s| s.parse().unwrap()).collect(),
+            pl.0[2..].iter().map(|s| s.parse().unwrap()).collect(),
+        ));
     }
     for (p, up, lo) in partners {
         for (upper, v) in [(true, up), (false, lo)] {
@@ -214,13 +280,21 @@ fn main() {
     tf.locate_tables(&mut h, &mut ps, &mut sets, &mut grid, &best_columns, &cb);
     // dump after LocateTables
     let out_parts = grid_parts(&grid, &ps);
-    let ids: HashMap<u32, i32> = out_parts.iter().enumerate().map(|(i, &p)| (p, i as i32)).collect();
+    let ids: HashMap<u32, i32> = out_parts
+        .iter()
+        .enumerate()
+        .map(|(i, &p)| (p, i as i32))
+        .collect();
     println!("PARTS {}", out_parts.len());
     for &p in &out_parts {
         println!("{}", part_line("P", &ps, p, &ids));
         for b in ps.boxes(p) {
             let bb = &h.bb[b as usize];
-            let own = if bb.owner == NIL { -1 } else { *ids.get(&bb.owner).unwrap_or(&-2) };
+            let own = if bb.owner == NIL {
+                -1
+            } else {
+                *ids.get(&bb.owner).unwrap_or(&-2)
+            };
             println!(
                 "B {} {} {} {} rt {} fl {} sw {:08x} {:08x} {:08x} own {}",
                 bb.bx.l,
@@ -241,8 +315,15 @@ fn main() {
         println!("T {} {} {} {}", t.l, t.b, t.r, t.t);
     }
     println!("TABLES {}", tables.len());
-    println!("GM {} {} {}", tf.global_median_xheight, tf.global_median_blob_width, tf.global_median_ledding);
-    for (name, g) in [("CLEAN", &tf.clean_part_grid), ("LR", &tf.leader_and_ruling_grid), ("FRAG", &tf.fragmented_text_grid)] {
+    println!(
+        "GM {} {} {}",
+        tf.global_median_xheight, tf.global_median_blob_width, tf.global_median_ledding
+    );
+    for (name, g) in [
+        ("CLEAN", &tf.clean_part_grid),
+        ("LR", &tf.leader_and_ruling_grid),
+        ("FRAG", &tf.fragmented_text_grid),
+    ] {
         let pp = grid_parts(g, &ps);
         let ids: HashMap<u32, i32> = pp.iter().enumerate().map(|(i, &p)| (p, i as i32)).collect();
         println!("{name} {}", pp.len());

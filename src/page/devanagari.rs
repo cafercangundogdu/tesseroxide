@@ -26,7 +26,14 @@ pub const MAXIMAL_SPLIT: i32 = 2;
 
 /// `PixelHistogram::ConstructHorizontalCountHist` (pixCountPixelsByRow)
 fn horizontal_count_hist(pix: &Bitmap) -> Vec<i32> {
-    (0..pix.h).map(|y| pix.data[(y * pix.w) as usize..((y + 1) * pix.w) as usize].iter().filter(|&&v| v != 0).count() as i32).collect()
+    (0..pix.h)
+        .map(|y| {
+            pix.data[(y * pix.w) as usize..((y + 1) * pix.w) as usize]
+                .iter()
+                .filter(|&&v| v != 0)
+                .count() as i32
+        })
+        .collect()
 }
 
 /// `PixelHistogram::ConstructVerticalCountHist`
@@ -67,7 +74,14 @@ fn shiro_rekha_y_extents(word_pix: &Bitmap) -> (i32, i32, i32) {
 }
 
 /// `SplitWordShiroRekha(split_strategy, pix, xheight, word_left, word_top, regions_to_clear)`
-fn split_word_shiro_rekha(split_strategy: i32, pix: &Bitmap, xheight: i32, word_left: i32, word_top: i32, regions: &mut Vec<LBox>) {
+fn split_word_shiro_rekha(
+    split_strategy: i32,
+    pix: &Bitmap,
+    xheight: i32,
+    word_left: i32,
+    word_top: i32,
+    regions: &mut Vec<LBox>,
+) {
     if split_strategy == NO_SPLIT {
         return;
     }
@@ -111,9 +125,18 @@ fn split_word_shiro_rekha(split_strategy: i32, pix: &Bitmap, xheight: i32, word_
             if j >= stroke_width / 2 && cur_component_width >= stroke_width / 2 {
                 let minimal_split = split_strategy == MINIMAL_SPLIT;
                 let split_width = if minimal_split { 1 } else { j };
-                let split_left = if minimal_split { i + (j / 2) - (split_width / 2) } else { i };
+                let split_left = if minimal_split {
+                    i + (j / 2) - (split_width / 2)
+                } else {
+                    i
+                };
                 if !minimal_split || (i != 0 && i + j != width) {
-                    if let Some(b) = lept::box_create(word_left + split_left, word_top + top - stroke_width / 3, split_width, 5 * stroke_width / 3) {
+                    if let Some(b) = lept::box_create(
+                        word_left + split_left,
+                        word_top + top - stroke_width / 3,
+                        split_width,
+                        5 * stroke_width / 3,
+                    ) {
                         regions.push(b);
                         cur_component_width = 0;
                     }
@@ -141,7 +164,12 @@ fn xheight_for_cc(h: &Heap, blocks: Option<&[u32]>, img_h: i32, b: &LBox) -> i32
             }
             let box_middle = (0.5 * (bbox.l + bbox.r) as f64) as f32;
             let baseline = (row.base_line(box_middle) + 0.5) as i32;
-            let test_box = TBox::new((box_middle - row.xheight / 2.0) as i32, baseline, (box_middle + row.xheight / 2.0) as i32, (baseline as f32 + row.xheight) as i32);
+            let test_box = TBox::new(
+                (box_middle - row.xheight / 2.0) as i32,
+                baseline,
+                (box_middle + row.xheight / 2.0) as i32,
+                (baseline as f32 + row.xheight) as i32,
+            );
             if bbox.major_overlap(&test_box) {
                 return row.xheight as i32;
             }
@@ -161,7 +189,9 @@ pub fn split(orig: &Bitmap, strategy: i32, seg: Option<(&Heap, &[u32])>) -> Opti
     let mut regions: Vec<LBox> = Vec::new();
     for c in lept::conn_comp(orig, 8, false) {
         let b = c.bx;
-        let Some(word_pix) = lept::clip_rectangle(orig, &b) else { continue };
+        let Some(word_pix) = lept::clip_rectangle(orig, &b) else {
+            continue;
+        };
         let xheight = match seg {
             Some((h, blocks)) => xheight_for_cc(h, Some(blocks), orig.h, &b),
             None => K_UNSPECIFIED_XHEIGHT,
@@ -179,7 +209,13 @@ pub fn split(orig: &Bitmap, strategy: i32, seg: Option<(&Heap, &[u32])>) -> Opti
 /// `Tesseract::PrepareForTessOCR`: if the page layout and OCR segmentation strategies differ, the words are
 /// refreshed with the blobs of the OCR image (`pix_for_ocr`) (`extract_edges`, good blobs only)
 /// (`RefreshWordBlobsFromNewBlobs`). `blocks`: SegmentPage's block list.
-pub fn prepare_for_ocr(h: &mut Heap, blocks: &[u32], orig: &Bitmap, pageseg_strategy: i32, ocr_strategy: i32) {
+pub fn prepare_for_ocr(
+    h: &mut Heap,
+    blocks: &[u32],
+    orig: &Bitmap,
+    pageseg_strategy: i32,
+    ocr_strategy: i32,
+) {
     let split_for_ocr = split(orig, ocr_strategy, Some((h, blocks)));
     if pageseg_strategy == ocr_strategy {
         return;
@@ -237,7 +273,8 @@ fn construct_werd_with_new_blobs(h: &mut Heap, w: u32, all_blobs: &mut Vec<u32>)
         let nf_box = h.cblob_box(nf);
         let covered = new_werd_blobs.iter().any(|&a| {
             let a_box = h.cblob_box(a);
-            (nf_box.major_overlap(&a_box) || a_box.major_overlap(&nf_box)) && nf_box.y_overlap_fraction(&a_box) > 0.8
+            (nf_box.major_overlap(&a_box) || a_box.major_overlap(&nf_box))
+                && nf_box.y_overlap_fraction(&a_box) > 0.8
         });
         if !covered {
             kept_not_found.push(nf);

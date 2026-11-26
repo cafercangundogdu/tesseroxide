@@ -14,7 +14,9 @@
 use super::alignedblob::{AlignedBlob, AlignedBlobParams};
 use super::bbgrid::{BBGrid, GridSearch, sort_by_box_left, sort_right_to_left};
 use super::blobbox::{BlobNBox, FlowType, Heap, RegionType, TabType};
-use super::colpart::{K_COLUMN_WIDTH_FACTOR, Parts, different_sizes, nearly_equal, unmergeable_type};
+use super::colpart::{
+    K_COLUMN_WIDTH_FACTOR, Parts, different_sizes, nearly_equal, unmergeable_type,
+};
 use super::colpartgrid::PartGrid;
 use super::elist::{EIt, ListId, NIL};
 use super::geom::{FCoord, ICoord, Stats, TBox};
@@ -75,7 +77,11 @@ impl TabView<'_> {
             let id = self.v_it.data();
             let tv = &v[id as usize];
             let x = tv.x_at_y(mid_y);
-            if x >= right && (tv.v_overlap_y(top_y, bottom_y) > 0 || (extended && tv.extended_overlap(top_y, bottom_y) > 0)) && (best_v == NIL || x < best_x) {
+            if x >= right
+                && (tv.v_overlap_y(top_y, bottom_y) > 0
+                    || (extended && tv.extended_overlap(top_y, bottom_y) > 0))
+                && (best_v == NIL || x < best_x)
+            {
                 best_v = id;
                 best_x = x;
                 key_limit = tv.sort_key + max_key - min_key;
@@ -114,7 +120,11 @@ impl TabView<'_> {
             let id = self.v_it.data();
             let tv = &v[id as usize];
             let x = tv.x_at_y(mid_y);
-            if x <= left && (tv.v_overlap_y(top_y, bottom_y) > 0 || (extended && tv.extended_overlap(top_y, bottom_y) > 0)) && (best_v == NIL || x > best_x) {
+            if x <= left
+                && (tv.v_overlap_y(top_y, bottom_y) > 0
+                    || (extended && tv.extended_overlap(top_y, bottom_y) > 0))
+                && (best_v == NIL || x > best_x)
+            {
                 best_v = id;
                 best_x = x;
                 key_limit = tv.sort_key - (max_key - min_key);
@@ -132,17 +142,35 @@ impl TabView<'_> {
     /// `RightEdgeForBox`
     pub fn right_edge_for_box(&mut self, bx: &TBox, crossing: bool, extended: bool) -> i32 {
         let v = self.right_tab_for_box(bx, crossing, extended);
-        if v == NIL { self.tright.x } else { self.tvs.v[v as usize].x_at_y((bx.t + bx.b) / 2) }
+        if v == NIL {
+            self.tright.x
+        } else {
+            self.tvs.v[v as usize].x_at_y((bx.t + bx.b) / 2)
+        }
     }
     /// `LeftEdgeForBox`
     pub fn left_edge_for_box(&mut self, bx: &TBox, crossing: bool, extended: bool) -> i32 {
         let v = self.left_tab_for_box(bx, crossing, extended);
-        if v == NIL { self.bleft.x } else { self.tvs.v[v as usize].x_at_y((bx.t + bx.b) / 2) }
+        if v == NIL {
+            self.bleft.x
+        } else {
+            self.tvs.v[v as usize].x_at_y((bx.t + bx.b) / 2)
+        }
     }
 }
 
 /// `TabFind::AdjacentBlob`
-fn adjacent_blob(grid: &BBGrid, bb: &[BlobNBox], bbox: u32, look_left: bool, ignore_images: bool, min_overlap_fraction: f64, gap_limit: i32, top_y: i32, bottom_y: i32) -> u32 {
+fn adjacent_blob(
+    grid: &BBGrid,
+    bb: &[BlobNBox],
+    bbox: u32,
+    look_left: bool,
+    ignore_images: bool,
+    min_overlap_fraction: f64,
+    gap_limit: i32,
+    top_y: i32,
+    bottom_y: i32,
+) -> u32 {
     let bxf = |i: u32| bb[i as usize].bx;
     let mut ss = GridSearch::new();
     let bx = bb[bbox as usize].bx;
@@ -157,7 +185,9 @@ fn adjacent_blob(grid: &BBGrid, bb: &[BlobNBox], bbox: u32, look_left: bool, ign
         if neighbour == NIL {
             break;
         }
-        if neighbour == bbox || (ignore_images && bb[neighbour as usize].region_type < RegionType::Unknown) {
+        if neighbour == bbox
+            || (ignore_images && bb[neighbour as usize].region_type < RegionType::Unknown)
+        {
             continue;
         }
         let nbox = bb[neighbour as usize].bx;
@@ -165,7 +195,9 @@ fn adjacent_blob(grid: &BBGrid, bb: &[BlobNBox], bbox: u32, look_left: bool, ign
         let v_overlap = n_top_y.min(top_y) - n_bottom_y.max(bottom_y);
         let height = top_y - bottom_y;
         let n_height = n_top_y - n_bottom_y;
-        if v_overlap as f64 > min_overlap_fraction * height.min(n_height) as f64 && (min_overlap_fraction == 0.0 || !different_sizes(height, n_height)) {
+        if v_overlap as f64 > min_overlap_fraction * height.min(n_height) as f64
+            && (min_overlap_fraction == 0.0 || !different_sizes(height, n_height))
+        {
             let (n_left, n_right) = (nbox.l, nbox.r);
             let h_gap = n_left.max(left) - n_right.min(right);
             let n_mid_x = (n_left + n_right) / 2;
@@ -173,7 +205,11 @@ fn adjacent_blob(grid: &BBGrid, bb: &[BlobNBox], bbox: u32, look_left: bool, ign
                 if h_gap > gap_limit {
                     return result;
                 }
-                let tt = if look_left { bb[neighbour as usize].right_tab_type } else { bb[neighbour as usize].left_tab_type };
+                let tt = if look_left {
+                    bb[neighbour as usize].right_tab_type
+                } else {
+                    bb[neighbour as usize].left_tab_type
+                };
                 if h_gap > 0 && tt >= TabType::Confirmed {
                     return result;
                 }
@@ -201,23 +237,50 @@ struct Finder<'a> {
 
 impl TabFinder for Finder<'_> {
     /// `GutterWidthAndNeighbourGap`
-    fn gutter_width_and_neighbour_gap(&mut self, tvs: &TabVectors, tab_x: i32, max_gutter: i32, left: bool, bbox: u32) -> (i32, i32) {
+    fn gutter_width_and_neighbour_gap(
+        &mut self,
+        tvs: &TabVectors,
+        tab_x: i32,
+        max_gutter: i32,
+        left: bool,
+        bbox: u32,
+    ) -> (i32, i32) {
         let bb = self.bb;
         let bx = bb[bbox as usize].bx;
         let gutter_x = if left { bx.l } else { bx.r };
         let internal_x = if left { bx.r } else { bx.l };
-        let tab_gap = if left { gutter_x - tab_x } else { tab_x - gutter_x };
+        let tab_gap = if left {
+            gutter_x - tab_x
+        } else {
+            tab_x - gutter_x
+        };
         let mut gutter_width = max_gutter;
         if tab_gap > 0 {
             gutter_width += tab_gap;
         }
         let toi = bb[bbox as usize].flow == FlowType::TextOnImage;
-        let gutter_bbox = adjacent_blob(self.grid, bb, bbox, left, toi, 0.0, gutter_width, bx.t, bx.b);
+        let gutter_bbox = adjacent_blob(
+            self.grid,
+            bb,
+            bbox,
+            left,
+            toi,
+            0.0,
+            gutter_width,
+            bx.t,
+            bx.b,
+        );
         if gutter_bbox != NIL {
             let gb = bb[gutter_bbox as usize].bx;
             gutter_width = if left { tab_x - gb.r } else { gb.l - tab_x };
         }
-        let mut view = TabView { tvs, v_it: self.v_it, vertical_skew: self.vertical_skew, bleft: self.bleft, tright: self.tright };
+        let mut view = TabView {
+            tvs,
+            v_it: self.v_it,
+            vertical_skew: self.vertical_skew,
+            bleft: self.bleft,
+            tright: self.tright,
+        };
         if gutter_width >= max_gutter {
             let mut gutter_box = bx;
             if left {
@@ -239,8 +302,22 @@ impl TabFinder for Finder<'_> {
         if gutter_width > max_gutter {
             gutter_width = max_gutter;
         }
-        let neighbour = adjacent_blob(self.grid, bb, bbox, !left, toi, 0.0, gutter_width, bx.t, bx.b);
-        let mut neighbour_edge = if left { view.right_edge_for_box(&bx, true, false) } else { view.left_edge_for_box(&bx, true, false) };
+        let neighbour = adjacent_blob(
+            self.grid,
+            bb,
+            bbox,
+            !left,
+            toi,
+            0.0,
+            gutter_width,
+            bx.t,
+            bx.b,
+        );
+        let mut neighbour_edge = if left {
+            view.right_edge_for_box(&bx, true, false)
+        } else {
+            view.left_edge_for_box(&bx, true, false)
+        };
         if neighbour != NIL {
             let n_box = bb[neighbour as usize].bx;
             if left && n_box.l < neighbour_edge {
@@ -249,21 +326,53 @@ impl TabFinder for Finder<'_> {
                 neighbour_edge = n_box.r;
             }
         }
-        let neighbour_gap = if left { neighbour_edge - internal_x } else { internal_x - neighbour_edge };
+        let neighbour_gap = if left {
+            neighbour_edge - internal_x
+        } else {
+            internal_x - neighbour_edge
+        };
         (gutter_width, neighbour_gap)
     }
     /// `GutterWidth`
-    fn gutter_width(&mut self, _tvs: &TabVectors, bottom_y: i32, top_y: i32, v: &TabVector, ignore_unmergeables: bool, max_gutter_width: i32) -> (i32, i32) {
-        gutter_width(self.grid, self.bb, bottom_y, top_y, v, ignore_unmergeables, max_gutter_width)
+    fn gutter_width(
+        &mut self,
+        _tvs: &TabVectors,
+        bottom_y: i32,
+        top_y: i32,
+        v: &TabVector,
+        ignore_unmergeables: bool,
+        max_gutter_width: i32,
+    ) -> (i32, i32) {
+        gutter_width(
+            self.grid,
+            self.bb,
+            bottom_y,
+            top_y,
+            v,
+            ignore_unmergeables,
+            max_gutter_width,
+        )
     }
 }
 
 /// `TabFind::GutterWidth` -> (gutter, required_shift)
-fn gutter_width(grid: &BBGrid, bb: &[BlobNBox], bottom_y: i32, top_y: i32, v: &TabVector, ignore_unmergeables: bool, max_gutter_width: i32) -> (i32, i32) {
+fn gutter_width(
+    grid: &BBGrid,
+    bb: &[BlobNBox],
+    bottom_y: i32,
+    top_y: i32,
+    v: &TabVector,
+    ignore_unmergeables: bool,
+    max_gutter_width: i32,
+) -> (i32, i32) {
     let right_to_left = v.is_left_tab();
     let bottom_x = v.x_at_y(bottom_y);
     let top_x = v.x_at_y(top_y);
-    let start_x = if right_to_left { top_x.max(bottom_x) } else { top_x.min(bottom_x) };
+    let start_x = if right_to_left {
+        top_x.max(bottom_x)
+    } else {
+        top_x.min(bottom_x)
+    };
     let mut ss = GridSearch::new();
     ss.start_side_search(grid, start_x, bottom_y, top_y);
     let mut min_gap = max_gutter_width;
@@ -277,7 +386,9 @@ fn gutter_width(grid: &BBGrid, bb: &[BlobNBox], bottom_y: i32, top_y: i32, v: &T
         if bx.b >= top_y || bx.t <= bottom_y {
             continue;
         }
-        if bx.height() >= grid.gridsize() * 2 && bx.height() as f64 > bx.width() as f64 * K_LINE_FRAGMENT_ASPECT_RATIO {
+        if bx.height() >= grid.gridsize() * 2
+            && bx.height() as f64 > bx.width() as f64 * K_LINE_FRAGMENT_ASPECT_RATIO
+        {
             continue;
         }
         if ignore_unmergeables && unmergeable_type(bb[blob as usize].region_type) {
@@ -328,13 +439,25 @@ pub struct TabFind {
 /// `CommonWidth(width)`
 pub fn common_width(column_widths: &[(i32, i32)], width: i32) -> bool {
     let width = width / K_COLUMN_WIDTH_FACTOR;
-    column_widths.iter().any(|&(x, y)| x - 1 <= width && width <= y + 1)
+    column_widths
+        .iter()
+        .any(|&(x, y)| x - 1 <= width && width <= y + 1)
 }
 
 impl TabFind {
     /// `TabFind(gridsize, bleft, tright, vlines, vertical_x, vertical_y, resolution)`: the contents of `vlines`
     /// (in tvs) are moved into vectors_.
-    pub fn new(gridsize: i32, bleft: ICoord, tright: ICoord, mut tvs: TabVectors, vlines: ListId, vertical_x: i32, vertical_y: i32, resolution: i32, bb: &[BlobNBox]) -> TabFind {
+    pub fn new(
+        gridsize: i32,
+        bleft: ICoord,
+        tright: ICoord,
+        mut tvs: TabVectors,
+        vlines: ListId,
+        vertical_x: i32,
+        vertical_y: i32,
+        resolution: i32,
+        bb: &[BlobNBox],
+    ) -> TabFind {
         let vectors = tvs.new_list();
         let dead_vectors = tvs.new_list();
         let mut v_it = EIt::new(&tvs.l, vectors);
@@ -356,25 +479,58 @@ impl TabFind {
         tf
     }
 
-    pub fn grid(&self) -> &BBGrid { &self.ab.grid }
-    pub fn gridsize(&self) -> i32 { self.ab.grid.gridsize() }
-    pub fn bleft(&self) -> ICoord { self.ab.grid.bleft() }
-    pub fn tright(&self) -> ICoord { self.ab.grid.tright() }
+    pub fn grid(&self) -> &BBGrid {
+        &self.ab.grid
+    }
+    pub fn gridsize(&self) -> i32 {
+        self.ab.grid.gridsize()
+    }
+    pub fn bleft(&self) -> ICoord {
+        self.ab.grid.bleft()
+    }
+    pub fn tright(&self) -> ICoord {
+        self.ab.grid.tright()
+    }
     /// `WidthCB()` (with the current column_widths_)
-    pub fn width_cb(&self) -> impl Fn(i32) -> bool + '_ { move |w| common_width(&self.column_widths, w) }
-    pub fn common_width(&self, w: i32) -> bool { common_width(&self.column_widths, w) }
+    pub fn width_cb(&self) -> impl Fn(i32) -> bool + '_ {
+        move |w| common_width(&self.column_widths, w)
+    }
+    pub fn common_width(&self, w: i32) -> bool {
+        common_width(&self.column_widths, w)
+    }
 
     fn view(&mut self) -> TabView<'_> {
         let (bleft, tright) = (self.bleft(), self.tright());
-        TabView { tvs: &self.tvs, v_it: &mut self.v_it, vertical_skew: self.vertical_skew, bleft, tright }
+        TabView {
+            tvs: &self.tvs,
+            v_it: &mut self.v_it,
+            vertical_skew: self.vertical_skew,
+            bleft,
+            tright,
+        }
     }
-    pub fn right_tab_for_box(&mut self, bx: &TBox, crossing: bool, extended: bool) -> u32 { self.view().right_tab_for_box(bx, crossing, extended) }
-    pub fn left_tab_for_box(&mut self, bx: &TBox, crossing: bool, extended: bool) -> u32 { self.view().left_tab_for_box(bx, crossing, extended) }
-    pub fn right_edge_for_box(&mut self, bx: &TBox, crossing: bool, extended: bool) -> i32 { self.view().right_edge_for_box(bx, crossing, extended) }
-    pub fn left_edge_for_box(&mut self, bx: &TBox, crossing: bool, extended: bool) -> i32 { self.view().left_edge_for_box(bx, crossing, extended) }
+    pub fn right_tab_for_box(&mut self, bx: &TBox, crossing: bool, extended: bool) -> u32 {
+        self.view().right_tab_for_box(bx, crossing, extended)
+    }
+    pub fn left_tab_for_box(&mut self, bx: &TBox, crossing: bool, extended: bool) -> u32 {
+        self.view().left_tab_for_box(bx, crossing, extended)
+    }
+    pub fn right_edge_for_box(&mut self, bx: &TBox, crossing: bool, extended: bool) -> i32 {
+        self.view().right_edge_for_box(bx, crossing, extended)
+    }
+    pub fn left_edge_for_box(&mut self, bx: &TBox, crossing: bool, extended: bool) -> i32 {
+        self.view().left_edge_for_box(bx, crossing, extended)
+    }
 
     /// `InsertBlobsToGrid(h_spread, v_spread, blobs, grid)`; `grid` None = its own grid
-    pub fn insert_blobs_to_grid(&mut self, h: &mut Heap, h_spread: bool, v_spread: bool, blobs: ListId, other: Option<&mut BBGrid>) {
+    pub fn insert_blobs_to_grid(
+        &mut self,
+        h: &mut Heap,
+        h_spread: bool,
+        v_spread: bool,
+        blobs: ListId,
+        other: Option<&mut BBGrid>,
+    ) {
         let ids = h.bbl.ids(blobs);
         match other {
             Some(g) => {
@@ -390,7 +546,14 @@ impl TabFind {
         }
     }
     /// `InsertBlob`
-    pub fn insert_blob(&mut self, bb: &mut [BlobNBox], h_spread: bool, v_spread: bool, blob: u32, other: Option<&mut BBGrid>) -> bool {
+    pub fn insert_blob(
+        &mut self,
+        bb: &mut [BlobNBox],
+        h_spread: bool,
+        v_spread: bool,
+        blob: u32,
+        other: Option<&mut BBGrid>,
+    ) -> bool {
         let bx = bb[blob as usize].bx;
         let lr = self.left_edge_for_box(&bx, false, false);
         let rr = self.right_edge_for_box(&bx, false, false);
@@ -438,12 +601,29 @@ impl TabFind {
     }
 
     /// `FindTabVectors(hlines, image_blobs, block, ...)`: false = skew too large
-    pub fn find_tab_vectors(&mut self, h: &mut Heap, ps: &mut Parts, pg: &mut PartGrid, hlines: ListId, image_blobs: ListId, tb: u32, min_gutter_width: i32, tabfind_aligned_gap_fraction: f64) -> Option<(FCoord, FCoord)> {
-        self.find_initial_tab_vectors(h, Some(image_blobs), min_gutter_width, tabfind_aligned_gap_fraction, tb);
+    pub fn find_tab_vectors(
+        &mut self,
+        h: &mut Heap,
+        ps: &mut Parts,
+        pg: &mut PartGrid,
+        hlines: ListId,
+        image_blobs: ListId,
+        tb: u32,
+        min_gutter_width: i32,
+        tabfind_aligned_gap_fraction: f64,
+    ) -> Option<(FCoord, FCoord)> {
+        self.find_initial_tab_vectors(
+            h,
+            Some(image_blobs),
+            min_gutter_width,
+            tabfind_aligned_gap_fraction,
+            tb,
+        );
         self.compute_column_widths(h, ps, pg);
         let vs = self.vertical_skew;
         let vectors = self.vectors;
-        self.tvs.merge_similar_tab_vectors(&h.bb, vs, vectors, Some(&self.ab.grid));
+        self.tvs
+            .merge_similar_tab_vectors(&h.bb, vs, vectors, Some(&self.ab.grid));
         self.sort_vectors();
         self.cleanup_tabs(&h.bb);
         let (deskew, reskew) = self.deskew(h, hlines, image_blobs, tb)?;
@@ -453,7 +633,12 @@ impl TabFind {
     }
 
     /// `DontFindTabVectors(image_blobs, block, deskew, reskew)`
-    pub fn dont_find_tab_vectors(&mut self, h: &mut Heap, image_blobs: ListId, tb: u32) -> (FCoord, FCoord) {
+    pub fn dont_find_tab_vectors(
+        &mut self,
+        h: &mut Heap,
+        image_blobs: ListId,
+        tb: u32,
+    ) -> (FCoord, FCoord) {
         self.insert_blobs_to_grid(h, false, false, image_blobs, None);
         let blobs = h.to_blocks[tb as usize].blobs;
         self.insert_blobs_to_grid(h, true, false, blobs, None);
@@ -462,7 +647,10 @@ impl TabFind {
 
     /// `TidyBlobs(block)`
     pub fn tidy_blobs(&mut self, h: &mut Heap, tb: u32) {
-        let (large, blobs) = (h.to_blocks[tb as usize].large_blobs, h.to_blocks[tb as usize].blobs);
+        let (large, blobs) = (
+            h.to_blocks[tb as usize].large_blobs,
+            h.to_blocks[tb as usize].blobs,
+        );
         let mut large_it = EIt::new(&h.bbl, large);
         let mut blob_it = EIt::new(&h.bbl, blobs);
         large_it.mark_cycle_pt();
@@ -478,7 +666,14 @@ impl TabFind {
     }
 
     /// `FindInitialTabVectors(image_blobs, min_gutter_width, tabfind_aligned_gap_fraction, block)`
-    pub fn find_initial_tab_vectors(&mut self, h: &mut Heap, image_blobs: Option<ListId>, min_gutter_width: i32, tabfind_aligned_gap_fraction: f64, tb: u32) {
+    pub fn find_initial_tab_vectors(
+        &mut self,
+        h: &mut Heap,
+        image_blobs: Option<ListId>,
+        min_gutter_width: i32,
+        tabfind_aligned_gap_fraction: f64,
+        tb: u32,
+    ) {
         if let Some(ib) = image_blobs {
             self.insert_blobs_to_grid(h, true, false, ib, None);
         }
@@ -488,7 +683,8 @@ impl TabFind {
         self.find_all_tab_vectors(&mut h.bb, min_gutter_width);
         let vs = self.vertical_skew;
         let vectors = self.vectors;
-        self.tvs.merge_similar_tab_vectors(&h.bb, vs, vectors, Some(&self.ab.grid));
+        self.tvs
+            .merge_similar_tab_vectors(&h.bb, vs, vectors, Some(&self.ab.grid));
         self.sort_vectors();
         self.evaluate_tabs(&h.bb);
         self.mark_vertical_text(&mut h.bb);
@@ -514,7 +710,9 @@ impl TabFind {
         // TestBoxForTabs reads boxes, rules and leader flags and writes only the box's own tab types:
         // evaluated in parallel, applied in grid order (same result)
         let bbr: &[BlobNBox] = bb;
-        let types = super::par::map(&all, 128, |&b| self.box_tab_types(bbr, b, min_gutter_width, frac));
+        let types = super::par::map(&all, 128, |&b| {
+            self.box_tab_types(bbr, b, min_gutter_width, frac)
+        });
         for (&bbox, (lt, rt)) in all.iter().zip(types) {
             bb[bbox as usize].left_tab_type = lt;
             bb[bbox as usize].right_tab_type = rt;
@@ -528,12 +726,22 @@ impl TabFind {
             }
         }
         let bbr: &[BlobNBox] = bb;
-        super::sort::sort(&mut self.left_tab_boxes, |a, b| sort_by_box_left(&bbr[*a as usize].bx, &bbr[*b as usize].bx) < 0);
-        super::sort::sort(&mut self.right_tab_boxes, |a, b| sort_right_to_left(&bbr[*a as usize].bx, &bbr[*b as usize].bx) < 0);
+        super::sort::sort(&mut self.left_tab_boxes, |a, b| {
+            sort_by_box_left(&bbr[*a as usize].bx, &bbr[*b as usize].bx) < 0
+        });
+        super::sort::sort(&mut self.right_tab_boxes, |a, b| {
+            sort_right_to_left(&bbr[*a as usize].bx, &bbr[*b as usize].bx) < 0
+        });
     }
 
     /// `TestBoxForTabs(bbox, min_gutter_width, tabfind_aligned_gap_fraction)`
-    fn test_box_for_tabs(&self, bb: &mut [BlobNBox], bbox: u32, min_gutter_width: i32, frac: f64) -> bool {
+    fn test_box_for_tabs(
+        &self,
+        bb: &mut [BlobNBox],
+        bbox: u32,
+        min_gutter_width: i32,
+        frac: f64,
+    ) -> bool {
         let (lt, rt) = self.box_tab_types(bb, bbox, min_gutter_width, frac);
         bb[bbox as usize].left_tab_type = lt;
         bb[bbox as usize].right_tab_type = rt;
@@ -541,7 +749,13 @@ impl TabFind {
     }
 
     /// The (left, right) tab types `TestBoxForTabs` assigns to the box.
-    fn box_tab_types(&self, bb: &[BlobNBox], bbox: u32, min_gutter_width: i32, frac: f64) -> (TabType, TabType) {
+    fn box_tab_types(
+        &self,
+        bb: &[BlobNBox],
+        bbox: u32,
+        min_gutter_width: i32,
+        frac: f64,
+    ) -> (TabType, TabType) {
         let grid = &self.ab.grid;
         let mut rs = GridSearch::new();
         let bx = bb[bbox as usize].bx;
@@ -595,7 +809,11 @@ impl TabFind {
             let nb = &bb[neighbour as usize];
             let nbox = nb.bx;
             let (n_left, n_right) = (nbox.l, nbox.r);
-            if n_right > right_column_edge || n_left < left_column_edge || left_x < nb.left_rule || right_x > nb.right_rule {
+            if n_right > right_column_edge
+                || n_left < left_column_edge
+                || left_x < nb.left_rule
+                || right_x > nb.right_rule
+            {
                 continue;
             }
             let n_mid_x = (n_left + n_right) / 2;
@@ -652,7 +870,11 @@ impl TabFind {
             if n_right > right_x && nbox.y_overlap(&bx) && n_left <= target_left {
                 maybe_ragged_right = false;
             }
-            if maybe_left_tab_down == NEG && maybe_left_tab_up == NEG && maybe_right_tab_down == NEG && maybe_right_tab_up == NEG {
+            if maybe_left_tab_down == NEG
+                && maybe_left_tab_up == NEG
+                && maybe_right_tab_down == NEG
+                && maybe_right_tab_up == NEG
+            {
                 break;
             }
         }
@@ -685,7 +907,12 @@ impl TabFind {
         sb.set_right(sb.r + min_gutter);
         self.nothing_y_overlaps_in_box(bb, &sb, &bb[bbox as usize].bx)
     }
-    fn nothing_y_overlaps_in_box(&self, bb: &[BlobNBox], search_box: &TBox, target_box: &TBox) -> bool {
+    fn nothing_y_overlaps_in_box(
+        &self,
+        bb: &[BlobNBox],
+        search_box: &TBox,
+        target_box: &TBox,
+    ) -> bool {
         let mut rs = GridSearch::new();
         rs.start_rect_search(&self.ab.grid, search_box);
         loop {
@@ -708,8 +935,24 @@ impl TabFind {
         let mut vertical_y = 1;
         let mut search_size = K_MIN_VERTICAL_SEARCH;
         while search_size < K_MAX_VERTICAL_SEARCH {
-            let mut vector_count = self.find_tab_vectors_of(bb, search_size, TabAlignment::LeftAligned, min_gutter_width, dummy, &mut vertical_x, &mut vertical_y);
-            vector_count += self.find_tab_vectors_of(bb, search_size, TabAlignment::RightAligned, min_gutter_width, dummy, &mut vertical_x, &mut vertical_y);
+            let mut vector_count = self.find_tab_vectors_of(
+                bb,
+                search_size,
+                TabAlignment::LeftAligned,
+                min_gutter_width,
+                dummy,
+                &mut vertical_x,
+                &mut vertical_y,
+            );
+            vector_count += self.find_tab_vectors_of(
+                bb,
+                search_size,
+                TabAlignment::RightAligned,
+                min_gutter_width,
+                dummy,
+                &mut vertical_x,
+                &mut vertical_y,
+            );
             if vector_count > 0 {
                 break;
             }
@@ -730,26 +973,91 @@ impl TabFind {
                 bb[b as usize].right_tab_type = TabType::MaybeAligned;
             }
         }
-        self.find_tab_vectors_of(bb, K_MAX_VERTICAL_SEARCH, TabAlignment::LeftAligned, min_gutter_width, dummy, &mut vertical_x, &mut vertical_y);
-        self.find_tab_vectors_of(bb, K_MAX_VERTICAL_SEARCH, TabAlignment::RightAligned, min_gutter_width, dummy, &mut vertical_x, &mut vertical_y);
-        self.find_tab_vectors_of(bb, K_MAX_RAGGED_SEARCH, TabAlignment::LeftRagged, min_gutter_width, dummy, &mut vertical_x, &mut vertical_y);
-        self.find_tab_vectors_of(bb, K_MAX_RAGGED_SEARCH, TabAlignment::RightRagged, min_gutter_width, dummy, &mut vertical_x, &mut vertical_y);
+        self.find_tab_vectors_of(
+            bb,
+            K_MAX_VERTICAL_SEARCH,
+            TabAlignment::LeftAligned,
+            min_gutter_width,
+            dummy,
+            &mut vertical_x,
+            &mut vertical_y,
+        );
+        self.find_tab_vectors_of(
+            bb,
+            K_MAX_VERTICAL_SEARCH,
+            TabAlignment::RightAligned,
+            min_gutter_width,
+            dummy,
+            &mut vertical_x,
+            &mut vertical_y,
+        );
+        self.find_tab_vectors_of(
+            bb,
+            K_MAX_RAGGED_SEARCH,
+            TabAlignment::LeftRagged,
+            min_gutter_width,
+            dummy,
+            &mut vertical_x,
+            &mut vertical_y,
+        );
+        self.find_tab_vectors_of(
+            bb,
+            K_MAX_RAGGED_SEARCH,
+            TabAlignment::RightRagged,
+            min_gutter_width,
+            dummy,
+            &mut vertical_x,
+            &mut vertical_y,
+        );
         let mut v_it = EIt::new(&self.tvs.l, self.vectors);
         v_it.add_list_after(&mut self.tvs.l, dummy);
         self.set_vertical_skew_and_parallelize(bb, vertical_x, vertical_y);
     }
 
     /// `FindTabVectors(search_size_multiple, alignment, min_gutter_width, vectors, &vx, &vy)`
-    fn find_tab_vectors_of(&mut self, bb: &mut [BlobNBox], search_size_multiple: i32, alignment: TabAlignment, min_gutter_width: i32, vectors: ListId, vertical_x: &mut i32, vertical_y: &mut i32) -> i32 {
+    fn find_tab_vectors_of(
+        &mut self,
+        bb: &mut [BlobNBox],
+        search_size_multiple: i32,
+        alignment: TabAlignment,
+        min_gutter_width: i32,
+        vectors: ListId,
+        vertical_x: &mut i32,
+        vertical_y: &mut i32,
+    ) -> i32 {
         let mut vector_count = 0;
-        let right = alignment == TabAlignment::RightAligned || alignment == TabAlignment::RightRagged;
-        let boxes = if right { self.right_tab_boxes.clone() } else { self.left_tab_boxes.clone() };
+        let right =
+            alignment == TabAlignment::RightAligned || alignment == TabAlignment::RightRagged;
+        let boxes = if right {
+            self.right_tab_boxes.clone()
+        } else {
+            self.left_tab_boxes.clone()
+        };
         for bbox in boxes {
-            let t = if right { bb[bbox as usize].right_tab_type } else { bb[bbox as usize].left_tab_type };
+            let t = if right {
+                bb[bbox as usize].right_tab_type
+            } else {
+                bb[bbox as usize].left_tab_type
+            };
             if t == TabType::MaybeAligned {
                 let height = bb[bbox as usize].bx.height().max(self.gridsize());
-                let params = AlignedBlobParams::new_tab(*vertical_x, *vertical_y, height, search_size_multiple, min_gutter_width, self.resolution, alignment);
-                if let Some(v) = self.ab.find_vertical_alignment(&mut self.tvs, bb, params, bbox, vertical_x, vertical_y) {
+                let params = AlignedBlobParams::new_tab(
+                    *vertical_x,
+                    *vertical_y,
+                    height,
+                    search_size_multiple,
+                    min_gutter_width,
+                    self.resolution,
+                    alignment,
+                );
+                if let Some(v) = self.ab.find_vertical_alignment(
+                    &mut self.tvs,
+                    bb,
+                    params,
+                    bbox,
+                    vertical_x,
+                    vertical_y,
+                ) {
                     vector_count += 1;
                     self.tvs.push_back(vectors, v);
                 }
@@ -759,7 +1067,12 @@ impl TabFind {
     }
 
     /// `SetVerticalSkewAndParallelize(vertical_x, vertical_y)`
-    pub fn set_vertical_skew_and_parallelize(&mut self, bb: &[BlobNBox], vertical_x: i32, vertical_y: i32) {
+    pub fn set_vertical_skew_and_parallelize(
+        &mut self,
+        bb: &[BlobNBox],
+        vertical_x: i32,
+        vertical_y: i32,
+    ) {
         self.vertical_skew = set_with_shrink(vertical_x, vertical_y);
         self.v_it = EIt::new(&self.tvs.l, self.vectors);
         for v in self.tvs.ids(self.vectors) {
@@ -772,7 +1085,9 @@ impl TabFind {
     /// `SortVectors`
     pub fn sort_vectors(&mut self) {
         let v = &self.tvs.v;
-        self.tvs.l.sort(self.vectors, |a, b| TabVector::sort_vectors_by_key(&v[a as usize], &v[b as usize]));
+        self.tvs.l.sort(self.vectors, |a, b| {
+            TabVector::sort_vectors_by_key(&v[a as usize], &v[b as usize])
+        });
         self.v_it = EIt::new(&self.tvs.l, self.vectors);
     }
 
@@ -786,7 +1101,14 @@ impl TabFind {
                 let vs = self.vertical_skew;
                 let (bleft, tright) = (self.bleft(), self.tright());
                 {
-                    let mut f = Finder { grid: &self.ab.grid, bb, v_it: &mut self.v_it, vertical_skew: vs, bleft, tright };
+                    let mut f = Finder {
+                        grid: &self.ab.grid,
+                        bb,
+                        v_it: &mut self.v_it,
+                        vertical_skew: vs,
+                        bleft,
+                        tright,
+                    };
                     self.tvs.evaluate(bb, tab, vs, &mut f);
                 }
                 if self.tvs.box_count(tab) < K_MIN_EVALUATED_TABS {
@@ -809,7 +1131,13 @@ impl TabFind {
     }
 
     /// `ApplyPartitionsToColumnWidths(part_grid, col_widths)`
-    fn apply_partitions_to_column_widths(&mut self, h: &mut Heap, ps: &mut Parts, pg: &PartGrid, mut col_widths: Option<&mut Stats>) {
+    fn apply_partitions_to_column_widths(
+        &mut self,
+        h: &mut Heap,
+        ps: &mut Parts,
+        pg: &PartGrid,
+        mut col_widths: Option<&mut Stats>,
+    ) {
         for part in pg.all_parts(ps) {
             let ids = ps.boxes(part);
             if ids.is_empty() {
@@ -831,7 +1159,13 @@ impl TabFind {
             let line_right = self.tvs.v[right_vector as usize].x_at_y(rbx.b);
             let mut width = line_right - line_left;
             if let Some(cw) = col_widths.as_deref_mut() {
-                self.add_partner_vector(&h.bb, left_blob, right_blob, &mut left_vector, &mut right_vector);
+                self.add_partner_vector(
+                    &h.bb,
+                    left_blob,
+                    right_blob,
+                    &mut left_vector,
+                    &mut right_vector,
+                );
                 if width >= K_MIN_COLUMN_WIDTH {
                     cw.add(width / K_COLUMN_WIDTH_FACTOR, 1);
                 }
@@ -871,7 +1205,9 @@ impl TabFind {
                 col_widths.add(right, -n);
                 right += 1;
             }
-            if col_count > K_MIN_LINES_IN_COLUMN && col_count as f64 > K_MIN_FRACTIONAL_LINES_IN_COLUMN * total_col_count as f64 {
+            if col_count > K_MIN_LINES_IN_COLUMN
+                && col_count as f64 > K_MIN_FRACTIONAL_LINES_IN_COLUMN * total_col_count as f64
+            {
                 self.column_widths.push((0, width));
             }
         }
@@ -924,29 +1260,50 @@ impl TabFind {
     }
 
     /// `AddPartnerVector(left_blob, right_blob, left, right)`
-    fn add_partner_vector(&mut self, bb: &[BlobNBox], left_blob: u32, right_blob: u32, left: &mut u32, right: &mut u32) {
+    fn add_partner_vector(
+        &mut self,
+        bb: &[BlobNBox],
+        left_blob: u32,
+        right_blob: u32,
+        left: &mut u32,
+        right: &mut u32,
+    ) {
         let left_box = bb[left_blob as usize].bx;
         let right_box = bb[right_blob as usize].bx;
         if self.tvs.v[*left as usize].is_separator() {
             let v = self.left_tab_for_box(&left_box, true, true);
-            if v != NIL && v != *left && self.tvs.v[v as usize].is_left_tab() && self.tvs.v[v as usize].x_at_y(left_box.t) > self.tvs.v[*left as usize].x_at_y(left_box.t) {
+            if v != NIL
+                && v != *left
+                && self.tvs.v[v as usize].is_left_tab()
+                && self.tvs.v[v as usize].x_at_y(left_box.t)
+                    > self.tvs.v[*left as usize].x_at_y(left_box.t)
+            {
                 *left = v;
                 self.tvs.extend_to_box(bb, *left, left_blob);
             } else {
                 let vs = self.vertical_skew;
-                *left = self.tvs.new_ragged_copy(bb, *left, TabAlignment::LeftRagged, vs, left_blob);
+                *left =
+                    self.tvs
+                        .new_ragged_copy(bb, *left, TabAlignment::LeftRagged, vs, left_blob);
                 self.add_sorted_vector(*left);
                 self.v_it.move_to_first(&self.tvs.l);
             }
         }
         if self.tvs.v[*right as usize].is_separator() {
             let v = self.right_tab_for_box(&right_box, true, true);
-            if v != NIL && v != *right && self.tvs.v[v as usize].is_right_tab() && self.tvs.v[v as usize].x_at_y(right_box.t) < self.tvs.v[*right as usize].x_at_y(right_box.t) {
+            if v != NIL
+                && v != *right
+                && self.tvs.v[v as usize].is_right_tab()
+                && self.tvs.v[v as usize].x_at_y(right_box.t)
+                    < self.tvs.v[*right as usize].x_at_y(right_box.t)
+            {
                 *right = v;
                 self.tvs.extend_to_box(bb, *right, right_blob);
             } else {
                 let vs = self.vertical_skew;
-                *right = self.tvs.new_ragged_copy(bb, *right, TabAlignment::RightRagged, vs, right_blob);
+                *right =
+                    self.tvs
+                        .new_ragged_copy(bb, *right, TabAlignment::RightRagged, vs, right_blob);
                 self.add_sorted_vector(*right);
                 self.v_it.move_to_first(&self.tvs.l);
             }
@@ -976,7 +1333,14 @@ impl TabFind {
             } else {
                 let vs = self.vertical_skew;
                 let (bleft, tright) = (self.bleft(), self.tright());
-                let mut f = Finder { grid: &self.ab.grid, bb, v_it: &mut self.v_it, vertical_skew: vs, bleft, tright };
+                let mut f = Finder {
+                    grid: &self.ab.grid,
+                    bb,
+                    v_it: &mut self.v_it,
+                    vertical_skew: vs,
+                    bleft,
+                    tright,
+                };
                 self.tvs.fit_and_evaluate_if_needed(bb, v, vs, &mut f);
             }
             it.forward(&self.tvs.l);
@@ -991,7 +1355,13 @@ impl TabFind {
     }
 
     /// `Deskew(hlines, image_blobs, block, deskew, reskew)`
-    fn deskew(&mut self, h: &mut Heap, hlines: ListId, image_blobs: ListId, tb: u32) -> Option<(FCoord, FCoord)> {
+    fn deskew(
+        &mut self,
+        h: &mut Heap,
+        hlines: ListId,
+        image_blobs: ListId,
+        tb: u32,
+    ) -> Option<(FCoord, FCoord)> {
         let (deskew, reskew) = self.compute_deskew_vectors();
         if (deskew.x as f64) < K_COS_MAX_SKEW_ANGLE {
             return None;
@@ -1011,7 +1381,9 @@ impl TabFind {
         let mut grid_box = TBox::from_pts(self.bleft(), self.tright());
         grid_box.rotate_large(deskew);
         let gs = self.gridsize();
-        self.ab.grid.init(gs, grid_box.botleft(), grid_box.topright());
+        self.ab
+            .grid
+            .init(gs, grid_box.botleft(), grid_box.topright());
         self.insert_blobs_to_grid(h, false, false, image_blobs, None);
         let blobs = h.to_blocks[tb as usize].blobs;
         self.insert_blobs_to_grid(h, true, false, blobs, None);
@@ -1019,7 +1391,12 @@ impl TabFind {
     }
 
     /// `ResetForVerticalText(rotate, horizontal_lines, min_gutter_width)`
-    pub fn reset_for_vertical_text(&mut self, rotate: FCoord, horizontal_lines: ListId, min_gutter_width: &mut i32) {
+    pub fn reset_for_vertical_text(
+        &mut self,
+        rotate: FCoord,
+        horizontal_lines: ListId,
+        min_gutter_width: &mut i32,
+    ) {
         let ex_verticals = self.tvs.new_list();
         let mut ex_v_it = EIt::new(&self.tvs.l, ex_verticals);
         let vlines = self.tvs.new_list();
@@ -1048,7 +1425,9 @@ impl TabFind {
         let mut grid_box = TBox::from_pts(self.bleft(), self.tright());
         grid_box.rotate_large(rotate);
         let gs = self.gridsize();
-        self.ab.grid.init(gs, grid_box.botleft(), grid_box.topright());
+        self.ab
+            .grid
+            .init(gs, grid_box.botleft(), grid_box.topright());
     }
 
     /// `Reset`: deletes non-separator vectors, empties the grid
@@ -1084,7 +1463,9 @@ impl TabFind {
         grid_box.set_left(-grid_box.r);
         grid_box.set_right(-tmp);
         let gs = self.gridsize();
-        self.ab.grid.init(gs, grid_box.botleft(), grid_box.topright());
+        self.ab
+            .grid
+            .init(gs, grid_box.botleft(), grid_box.topright());
     }
 
     /// `ComputeDeskewVectors` -> (deskew, reskew)

@@ -26,8 +26,8 @@ use std::sync::Arc;
 use tesseroxide::compat::adapter::{OutputFormat, Params};
 use tesseroxide::compat::{self, DocumentWriter, TessApi};
 use tesseroxide::params::Value;
-use tesseroxide::result::iter::{Level, ResultIter};
 use tesseroxide::result::Page;
+use tesseroxide::result::iter::{Level, ResultIter};
 
 pub use lept::Pix;
 
@@ -122,7 +122,10 @@ unsafe extern "C" {
 #[cfg(unix)]
 fn c_stderr_write(b: &[u8]) {
     unsafe extern "C" {
-        #[cfg_attr(any(target_os = "macos", target_os = "ios", target_os = "freebsd"), link_name = "__stderrp")]
+        #[cfg_attr(
+            any(target_os = "macos", target_os = "ios", target_os = "freebsd"),
+            link_name = "__stderrp"
+        )]
         static stderr: *mut FILE;
         fn fwrite(ptr: *const c_void, size: usize, nitems: usize, stream: *mut FILE) -> usize;
     }
@@ -144,9 +147,17 @@ fn c_eprintln(msg: &str) {
     c_stderr_write(s.as_bytes());
 }
 
-pub type TessCancelFunc = Option<unsafe extern "C" fn(cancel_this: *mut c_void, words: c_int) -> bool>;
-pub type TessProgressFunc =
-    Option<unsafe extern "C" fn(ths: *mut ETEXT_DESC, left: c_int, right: c_int, top: c_int, bottom: c_int) -> bool>;
+pub type TessCancelFunc =
+    Option<unsafe extern "C" fn(cancel_this: *mut c_void, words: c_int) -> bool>;
+pub type TessProgressFunc = Option<
+    unsafe extern "C" fn(
+        ths: *mut ETEXT_DESC,
+        left: c_int,
+        right: c_int,
+        top: c_int,
+        bottom: c_int,
+    ) -> bool,
+>;
 
 // ============================================================ objects
 
@@ -201,7 +212,11 @@ pub struct TessResultRenderer {
 // ============================================================ helpers
 
 unsafe fn cstr<'a>(p: *const c_char) -> Option<&'a str> {
-    if p.is_null() { None } else { unsafe { CStr::from_ptr(p) }.to_str().ok() }
+    if p.is_null() {
+        None
+    } else {
+        unsafe { CStr::from_ptr(p) }.to_str().ok()
+    }
 }
 
 fn to_c(s: String) -> *mut c_char {
@@ -234,14 +249,24 @@ impl TessBaseAPI {
     }
 }
 
-unsafe fn api<'a>(h: *mut TessBaseAPI) -> Option<&'a mut TessBaseAPI> { unsafe { h.as_mut() } }
-unsafe fn capi<'a>(h: *const TessBaseAPI) -> Option<&'a TessBaseAPI> { unsafe { h.as_ref() } }
+unsafe fn api<'a>(h: *mut TessBaseAPI) -> Option<&'a mut TessBaseAPI> {
+    unsafe { h.as_mut() }
+}
+unsafe fn capi<'a>(h: *const TessBaseAPI) -> Option<&'a TessBaseAPI> {
+    unsafe { h.as_ref() }
+}
 
 /// Catches panics at the C boundary.
 fn guard<T>(default: T, f: impl FnOnce() -> T) -> T {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).unwrap_or_else(|p| {
-        let m = p.downcast_ref::<&str>().map(|s| s.to_string()).or_else(|| p.downcast_ref::<String>().cloned());
-        c_eprintln(&format!("tesseroxide: internal error: {}", m.unwrap_or_default()));
+        let m = p
+            .downcast_ref::<&str>()
+            .map(|s| s.to_string())
+            .or_else(|| p.downcast_ref::<String>().cloned());
+        c_eprintln(&format!(
+            "tesseroxide: internal error: {}",
+            m.unwrap_or_default()
+        ));
         default
     })
 }
@@ -265,7 +290,8 @@ unsafe fn c_strings(p: *mut *mut c_char, n: c_int) -> Vec<String> {
 #[unsafe(no_mangle)]
 pub extern "C" fn TessVersion() -> *const c_char {
     static V: std::sync::OnceLock<CString> = std::sync::OnceLock::new();
-    V.get_or_init(|| CString::new(compat::version_string()).unwrap()).as_ptr()
+    V.get_or_init(|| CString::new(compat::version_string()).unwrap())
+        .as_ptr()
 }
 
 #[unsafe(no_mangle)]
@@ -286,7 +312,10 @@ pub unsafe extern "C" fn TessDeleteTextArray(arr: *mut *mut c_char) {
             drop(CString::from_raw(*arr.add(n)));
             n += 1;
         }
-        drop(Box::from_raw(std::ptr::slice_from_raw_parts_mut(arr, n + 1)));
+        drop(Box::from_raw(std::ptr::slice_from_raw_parts_mut(
+            arr,
+            n + 1,
+        )));
     }
 }
 
@@ -300,7 +329,10 @@ pub unsafe extern "C" fn TessDeleteIntArray(arr: *const c_int) {
         while *arr.add(n) != -1 {
             n += 1;
         }
-        drop(Box::from_raw(std::ptr::slice_from_raw_parts_mut(arr as *mut c_int, n + 1)));
+        drop(Box::from_raw(std::ptr::slice_from_raw_parts_mut(
+            arr as *mut c_int,
+            n + 1,
+        )));
     }
 }
 
@@ -310,55 +342,92 @@ fn renderer(fmt: OutputFormat, outputbase: *const c_char) -> *mut TessResultRend
     let base = unsafe { cstr(outputbase) }.unwrap_or("stdout");
     let doc = DocumentWriter::new(fmt, base);
     let ext = CString::new(fmt.extension()).unwrap();
-    Box::into_raw(Box::new(TessResultRenderer { doc, next: std::ptr::null_mut(), params: Params::new(), ext, title: CString::default() }))
+    Box::into_raw(Box::new(TessResultRenderer {
+        doc,
+        next: std::ptr::null_mut(),
+        params: Params::new(),
+        ext,
+        title: CString::default(),
+    }))
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessTextRendererCreate(outputbase: *const c_char) -> *mut TessResultRenderer {
+pub unsafe extern "C" fn TessTextRendererCreate(
+    outputbase: *const c_char,
+) -> *mut TessResultRenderer {
     renderer(OutputFormat::Txt, outputbase)
 }
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessHOcrRendererCreate(outputbase: *const c_char) -> *mut TessResultRenderer {
+pub unsafe extern "C" fn TessHOcrRendererCreate(
+    outputbase: *const c_char,
+) -> *mut TessResultRenderer {
     renderer(OutputFormat::Hocr, outputbase)
 }
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessHOcrRendererCreate2(outputbase: *const c_char, font_info: BOOL) -> *mut TessResultRenderer {
+pub unsafe extern "C" fn TessHOcrRendererCreate2(
+    outputbase: *const c_char,
+    font_info: BOOL,
+) -> *mut TessResultRenderer {
     let r = renderer(OutputFormat::Hocr, outputbase);
-    unsafe { (*r).params.set("hocr_font_info", if font_info != 0 { "1" } else { "0" }) };
+    unsafe {
+        (*r).params
+            .set("hocr_font_info", if font_info != 0 { "1" } else { "0" })
+    };
     r
 }
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessAltoRendererCreate(outputbase: *const c_char) -> *mut TessResultRenderer {
+pub unsafe extern "C" fn TessAltoRendererCreate(
+    outputbase: *const c_char,
+) -> *mut TessResultRenderer {
     renderer(OutputFormat::Alto, outputbase)
 }
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessPAGERendererCreate(outputbase: *const c_char) -> *mut TessResultRenderer {
+pub unsafe extern "C" fn TessPAGERendererCreate(
+    outputbase: *const c_char,
+) -> *mut TessResultRenderer {
     renderer(OutputFormat::PageXml, outputbase)
 }
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessTsvRendererCreate(outputbase: *const c_char) -> *mut TessResultRenderer {
+pub unsafe extern "C" fn TessTsvRendererCreate(
+    outputbase: *const c_char,
+) -> *mut TessResultRenderer {
     renderer(OutputFormat::Tsv, outputbase)
 }
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessPDFRendererCreate(outputbase: *const c_char, _datadir: *const c_char, textonly: BOOL) -> *mut TessResultRenderer {
+pub unsafe extern "C" fn TessPDFRendererCreate(
+    outputbase: *const c_char,
+    _datadir: *const c_char,
+    textonly: BOOL,
+) -> *mut TessResultRenderer {
     let r = renderer(OutputFormat::Pdf, outputbase);
-    unsafe { (*r).params.set("textonly_pdf", if textonly != 0 { "1" } else { "0" }) };
+    unsafe {
+        (*r).params
+            .set("textonly_pdf", if textonly != 0 { "1" } else { "0" })
+    };
     r
 }
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessUnlvRendererCreate(outputbase: *const c_char) -> *mut TessResultRenderer {
+pub unsafe extern "C" fn TessUnlvRendererCreate(
+    outputbase: *const c_char,
+) -> *mut TessResultRenderer {
     renderer(OutputFormat::Unlv, outputbase)
 }
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessBoxTextRendererCreate(outputbase: *const c_char) -> *mut TessResultRenderer {
+pub unsafe extern "C" fn TessBoxTextRendererCreate(
+    outputbase: *const c_char,
+) -> *mut TessResultRenderer {
     renderer(OutputFormat::Box, outputbase)
 }
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessLSTMBoxRendererCreate(outputbase: *const c_char) -> *mut TessResultRenderer {
+pub unsafe extern "C" fn TessLSTMBoxRendererCreate(
+    outputbase: *const c_char,
+) -> *mut TessResultRenderer {
     renderer(OutputFormat::LstmBox, outputbase)
 }
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessWordStrBoxRendererCreate(outputbase: *const c_char) -> *mut TessResultRenderer {
+pub unsafe extern "C" fn TessWordStrBoxRendererCreate(
+    outputbase: *const c_char,
+) -> *mut TessResultRenderer {
     renderer(OutputFormat::WordStrBox, outputbase)
 }
 
@@ -374,7 +443,10 @@ pub unsafe extern "C" fn TessDeleteResultRenderer(renderer: *mut TessResultRende
 
 /// `next` is appended to the end of the chain; ownership passes to the chain.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessResultRendererInsert(renderer: *mut TessResultRenderer, next: *mut TessResultRenderer) {
+pub unsafe extern "C" fn TessResultRendererInsert(
+    renderer: *mut TessResultRenderer,
+    next: *mut TessResultRenderer,
+) {
     if renderer.is_null() || next.is_null() {
         return;
     }
@@ -388,7 +460,9 @@ pub unsafe extern "C" fn TessResultRendererInsert(renderer: *mut TessResultRende
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessResultRendererNext(renderer: *mut TessResultRenderer) -> *mut TessResultRenderer {
+pub unsafe extern "C" fn TessResultRendererNext(
+    renderer: *mut TessResultRenderer,
+) -> *mut TessResultRenderer {
     unsafe { renderer.as_ref() }.map_or(std::ptr::null_mut(), |r| r.next)
 }
 
@@ -403,7 +477,10 @@ unsafe fn chain<'a>(r: *mut TessResultRenderer) -> Vec<&'a mut TessResultRendere
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessResultRendererBeginDocument(renderer: *mut TessResultRenderer, title: *const c_char) -> BOOL {
+pub unsafe extern "C" fn TessResultRendererBeginDocument(
+    renderer: *mut TessResultRenderer,
+    title: *const c_char,
+) -> BOOL {
     let t = unsafe { cstr(title) }.unwrap_or("");
     for r in unsafe { chain(renderer) } {
         r.doc.begin(t);
@@ -414,8 +491,13 @@ pub unsafe extern "C" fn TessResultRendererBeginDocument(renderer: *mut TessResu
 
 /// Adds the API's last result (recognizes it if not recognized yet).
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessResultRendererAddImage(renderer: *mut TessResultRenderer, api: *mut TessBaseAPI) -> BOOL {
-    let Some(a) = (unsafe { self::api(api) }) else { return FALSE };
+pub unsafe extern "C" fn TessResultRendererAddImage(
+    renderer: *mut TessResultRenderer,
+    api: *mut TessBaseAPI,
+) -> BOOL {
+    let Some(a) = (unsafe { self::api(api) }) else {
+        return FALSE;
+    };
     if renderer.is_null() {
         return FALSE;
     }
@@ -472,8 +554,10 @@ impl compat::PageSink for CapiChain<'_> {
 
 /// API parameters are taken while preserving the renderer's own settings (hocr_font_info, textonly_pdf).
 fn merge_params(dst: &mut Params, src: &Params) {
-    let keep: Vec<(&str, Option<String>)> =
-        ["hocr_font_info", "textonly_pdf"].iter().map(|k| (*k, dst.get_as_string(k))).collect();
+    let keep: Vec<(&str, Option<String>)> = ["hocr_font_info", "textonly_pdf"]
+        .iter()
+        .map(|k| (*k, dst.get_as_string(k)))
+        .collect();
     *dst = src.clone();
     for (k, v) in keep {
         if let Some(v) = v {
@@ -494,11 +578,15 @@ pub unsafe extern "C" fn TessResultRendererEndDocument(renderer: *mut TessResult
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessResultRendererExtention(renderer: *mut TessResultRenderer) -> *const c_char {
+pub unsafe extern "C" fn TessResultRendererExtention(
+    renderer: *mut TessResultRenderer,
+) -> *const c_char {
     unsafe { renderer.as_ref() }.map_or(std::ptr::null(), |r| r.ext.as_ptr())
 }
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessResultRendererTitle(renderer: *mut TessResultRenderer) -> *const c_char {
+pub unsafe extern "C" fn TessResultRendererTitle(
+    renderer: *mut TessResultRenderer,
+) -> *const c_char {
     unsafe { renderer.as_ref() }.map_or(std::ptr::null(), |r| r.title.as_ptr())
 }
 #[unsafe(no_mangle)]
@@ -511,7 +599,10 @@ pub unsafe extern "C" fn TessResultRendererImageNum(renderer: *mut TessResultRen
 #[unsafe(no_mangle)]
 pub extern "C" fn TessBaseAPICreate() -> *mut TessBaseAPI {
     compat::set_stderr_writer(c_stderr_write);
-    Box::into_raw(Box::new(TessBaseAPI { api: TessApi::new(), cstr: RefCell::new(HashMap::new()) }))
+    Box::into_raw(Box::new(TessBaseAPI {
+        api: TessApi::new(),
+        cstr: RefCell::new(HashMap::new()),
+    }))
 }
 
 #[unsafe(no_mangle)]
@@ -530,12 +621,16 @@ pub unsafe extern "C" fn TessBaseAPISetInputName(handle: *mut TessBaseAPI, name:
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn TessBaseAPIGetInputName(handle: *mut TessBaseAPI) -> *const c_char {
-    unsafe { capi(handle) }.map_or(std::ptr::null(), |a| a.keep("input_name", a.api.input_name()))
+    unsafe { capi(handle) }.map_or(std::ptr::null(), |a| {
+        a.keep("input_name", a.api.input_name())
+    })
 }
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn TessBaseAPIGetSourceYResolution(handle: *mut TessBaseAPI) -> c_int {
-    unsafe { capi(handle) }.and_then(|a| a.api.page().map(|p| p.dpi)).unwrap_or(0)
+    unsafe { capi(handle) }
+        .and_then(|a| a.api.page().map(|p| p.dpi))
+        .unwrap_or(0)
 }
 
 #[unsafe(no_mangle)]
@@ -554,19 +649,35 @@ pub unsafe extern "C" fn TessBaseAPISetOutputName(handle: *mut TessBaseAPI, name
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessBaseAPISetVariable(handle: *mut TessBaseAPI, name: *const c_char, value: *const c_char) -> BOOL {
-    let (Some(a), Some(n)) = (unsafe { api(handle) }, unsafe { cstr(name) }) else { return FALSE };
+pub unsafe extern "C" fn TessBaseAPISetVariable(
+    handle: *mut TessBaseAPI,
+    name: *const c_char,
+    value: *const c_char,
+) -> BOOL {
+    let (Some(a), Some(n)) = (unsafe { api(handle) }, unsafe { cstr(name) }) else {
+        return FALSE;
+    };
     a.api.set_variable(n, unsafe { cstr(value) }.unwrap_or("")) as BOOL
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessBaseAPISetDebugVariable(handle: *mut TessBaseAPI, name: *const c_char, value: *const c_char) -> BOOL {
+pub unsafe extern "C" fn TessBaseAPISetDebugVariable(
+    handle: *mut TessBaseAPI,
+    name: *const c_char,
+    value: *const c_char,
+) -> BOOL {
     unsafe { TessBaseAPISetVariable(handle, name, value) }
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessBaseAPIGetIntVariable(handle: *const TessBaseAPI, name: *const c_char, value: *mut c_int) -> BOOL {
-    let (Some(a), Some(n)) = (unsafe { capi(handle) }, unsafe { cstr(name) }) else { return FALSE };
+pub unsafe extern "C" fn TessBaseAPIGetIntVariable(
+    handle: *const TessBaseAPI,
+    name: *const c_char,
+    value: *mut c_int,
+) -> BOOL {
+    let (Some(a), Some(n)) = (unsafe { capi(handle) }, unsafe { cstr(name) }) else {
+        return FALSE;
+    };
     // Tesseract: only parameters of type IntParam
     match a.api.get_value(n) {
         Some(&Value::Int(v)) if !value.is_null() => {
@@ -578,8 +689,14 @@ pub unsafe extern "C" fn TessBaseAPIGetIntVariable(handle: *const TessBaseAPI, n
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessBaseAPIGetBoolVariable(handle: *const TessBaseAPI, name: *const c_char, value: *mut BOOL) -> BOOL {
-    let (Some(a), Some(n)) = (unsafe { capi(handle) }, unsafe { cstr(name) }) else { return FALSE };
+pub unsafe extern "C" fn TessBaseAPIGetBoolVariable(
+    handle: *const TessBaseAPI,
+    name: *const c_char,
+    value: *mut BOOL,
+) -> BOOL {
+    let (Some(a), Some(n)) = (unsafe { capi(handle) }, unsafe { cstr(name) }) else {
+        return FALSE;
+    };
     match a.api.get_value(n) {
         Some(&Value::Bool(v)) if !value.is_null() => {
             unsafe { *value = v as BOOL };
@@ -590,8 +707,14 @@ pub unsafe extern "C" fn TessBaseAPIGetBoolVariable(handle: *const TessBaseAPI, 
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessBaseAPIGetDoubleVariable(handle: *const TessBaseAPI, name: *const c_char, value: *mut c_double) -> BOOL {
-    let (Some(a), Some(n)) = (unsafe { capi(handle) }, unsafe { cstr(name) }) else { return FALSE };
+pub unsafe extern "C" fn TessBaseAPIGetDoubleVariable(
+    handle: *const TessBaseAPI,
+    name: *const c_char,
+    value: *mut c_double,
+) -> BOOL {
+    let (Some(a), Some(n)) = (unsafe { capi(handle) }, unsafe { cstr(name) }) else {
+        return FALSE;
+    };
     match a.api.get_value(n) {
         Some(&Value::Double(v)) if !value.is_null() => {
             unsafe { *value = v };
@@ -602,8 +725,13 @@ pub unsafe extern "C" fn TessBaseAPIGetDoubleVariable(handle: *const TessBaseAPI
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessBaseAPIGetStringVariable(handle: *const TessBaseAPI, name: *const c_char) -> *const c_char {
-    let (Some(a), Some(n)) = (unsafe { capi(handle) }, unsafe { cstr(name) }) else { return std::ptr::null() };
+pub unsafe extern "C" fn TessBaseAPIGetStringVariable(
+    handle: *const TessBaseAPI,
+    name: *const c_char,
+) -> *const c_char {
+    let (Some(a), Some(n)) = (unsafe { capi(handle) }, unsafe { cstr(name) }) else {
+        return std::ptr::null();
+    };
     match a.api.get_variable(n) {
         Some(v) => a.keep(&format!("var:{n}"), &v),
         None => std::ptr::null(),
@@ -612,7 +740,9 @@ pub unsafe extern "C" fn TessBaseAPIGetStringVariable(handle: *const TessBaseAPI
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn TessBaseAPIPrintVariables(handle: *const TessBaseAPI, fp: *mut FILE) {
-    let Some(a) = (unsafe { capi(handle) }) else { return };
+    let Some(a) = (unsafe { capi(handle) }) else {
+        return;
+    };
     if fp.is_null() {
         return;
     }
@@ -622,8 +752,13 @@ pub unsafe extern "C" fn TessBaseAPIPrintVariables(handle: *const TessBaseAPI, f
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessBaseAPIPrintVariablesToFile(handle: *const TessBaseAPI, filename: *const c_char) -> BOOL {
-    let (Some(a), Some(f)) = (unsafe { capi(handle) }, unsafe { cstr(filename) }) else { return FALSE };
+pub unsafe extern "C" fn TessBaseAPIPrintVariablesToFile(
+    handle: *const TessBaseAPI,
+    filename: *const c_char,
+) -> BOOL {
+    let (Some(a), Some(f)) = (unsafe { capi(handle) }, unsafe { cstr(filename) }) else {
+        return FALSE;
+    };
     std::fs::write(f, a.api.print_variables()).is_ok() as BOOL
 }
 
@@ -635,7 +770,9 @@ unsafe fn init_impl(
     configs: Vec<String>,
     vars: Vec<(String, String)>,
 ) -> c_int {
-    let Some(a) = (unsafe { api(handle) }) else { return -1 };
+    let Some(a) = (unsafe { api(handle) }) else {
+        return -1;
+    };
     let dp = unsafe { cstr(datapath) };
     let lang = unsafe { cstr(language) };
     guard(-1, || match a.api.init(dp, lang, oem, &configs, &vars) {
@@ -653,16 +790,34 @@ pub unsafe extern "C" fn TessBaseAPIInit1(
     configs: *mut *mut c_char,
     configs_size: c_int,
 ) -> c_int {
-    unsafe { init_impl(handle, datapath, language, oem, c_strings(configs, configs_size), vec![]) }
+    unsafe {
+        init_impl(
+            handle,
+            datapath,
+            language,
+            oem,
+            c_strings(configs, configs_size),
+            vec![],
+        )
+    }
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessBaseAPIInit2(handle: *mut TessBaseAPI, datapath: *const c_char, language: *const c_char, oem: TessOcrEngineMode) -> c_int {
+pub unsafe extern "C" fn TessBaseAPIInit2(
+    handle: *mut TessBaseAPI,
+    datapath: *const c_char,
+    language: *const c_char,
+    oem: TessOcrEngineMode,
+) -> c_int {
     unsafe { init_impl(handle, datapath, language, oem, vec![], vec![]) }
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessBaseAPIInit3(handle: *mut TessBaseAPI, datapath: *const c_char, language: *const c_char) -> c_int {
+pub unsafe extern "C" fn TessBaseAPIInit3(
+    handle: *mut TessBaseAPI,
+    datapath: *const c_char,
+    language: *const c_char,
+) -> c_int {
     unsafe { init_impl(handle, datapath, language, OEM_DEFAULT, vec![], vec![]) }
 }
 
@@ -683,7 +838,16 @@ pub unsafe extern "C" fn TessBaseAPIInit4(
     let names = unsafe { c_strings(vars_vec, n) };
     let vals = unsafe { c_strings(vars_values, n) };
     let vars = names.into_iter().zip(vals).collect();
-    unsafe { init_impl(handle, datapath, language, mode, c_strings(configs, configs_size), vars) }
+    unsafe {
+        init_impl(
+            handle,
+            datapath,
+            language,
+            mode,
+            c_strings(configs, configs_size),
+            vars,
+        )
+    }
 }
 
 /// Model from memory (`data`, `data_size` bytes; single language). If `data` is NULL,
@@ -718,19 +882,29 @@ pub unsafe extern "C" fn TessBaseAPIInit5(
             )
         };
     }
-    let Some(a) = (unsafe { api(handle) }) else { return -1 };
+    let Some(a) = (unsafe { api(handle) }) else {
+        return -1;
+    };
     let n = vars_vec_size.min(c_int::MAX as usize) as c_int;
-    let mut vars: Vec<(String, String)> = unsafe { c_strings(vars_vec, n) }.into_iter().zip(unsafe { c_strings(vars_values, n) }).collect();
+    let mut vars: Vec<(String, String)> = unsafe { c_strings(vars_vec, n) }
+        .into_iter()
+        .zip(unsafe { c_strings(vars_values, n) })
+        .collect();
     // init_tesseract_lang_data: an explicit engine mode overrides the variable after configs and vars
     if mode as c_int != 3 {
-        vars.push(("tessedit_ocr_engine_mode".into(), (mode as c_int).to_string()));
+        vars.push((
+            "tessedit_ocr_engine_mode".into(),
+            (mode as c_int).to_string(),
+        ));
     }
     let configs = unsafe { c_strings(configs, configs_size) };
     let bytes = unsafe { std::slice::from_raw_parts(data as *const u8, data_size as usize) };
     let lang = unsafe { cstr(language) };
-    guard(-1, || match a.api.init_from_bytes(bytes, lang, &configs, &vars) {
-        Ok(()) => 0,
-        Err(()) => -1,
+    guard(-1, || {
+        match a.api.init_from_bytes(bytes, lang, &configs, &vars) {
+            Ok(()) => 0,
+            Err(()) => -1,
+        }
     })
 }
 
@@ -740,7 +914,9 @@ pub unsafe extern "C" fn TessBaseAPIInitForAnalysePage(_handle: *mut TessBaseAPI
 
 /// Layout analysis (without recognition) not available yet: NULL.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessBaseAPIAnalyseLayout(handle: *mut TessBaseAPI) -> *mut TessPageIterator {
+pub unsafe extern "C" fn TessBaseAPIAnalyseLayout(
+    handle: *mut TessBaseAPI,
+) -> *mut TessPageIterator {
     if let Some(a) = unsafe { api(handle) } {
         a.api.log("Error: tesseroxide does not implement AnalyseLayout (layout analysis without recognition) yet.");
     }
@@ -791,7 +967,10 @@ pub unsafe extern "C" fn TessBaseAPIGetThresholdedImage(handle: *mut TessBaseAPI
 /// Not implemented (Leptonica result): NULL, `*pixa` = NULL.
 #[unsafe(no_mangle)]
 #[allow(unused_variables)]
-pub unsafe extern "C" fn TessBaseAPIGetRegions(handle: *mut TessBaseAPI, pixa: *mut *mut Pixa) -> *mut Boxa {
+pub unsafe extern "C" fn TessBaseAPIGetRegions(
+    handle: *mut TessBaseAPI,
+    pixa: *mut *mut Pixa,
+) -> *mut Boxa {
     not_supported(handle, "GetRegions (Leptonica Boxa result)");
     unsafe { set_null(pixa) };
     std::ptr::null_mut()
@@ -800,7 +979,11 @@ pub unsafe extern "C" fn TessBaseAPIGetRegions(handle: *mut TessBaseAPI, pixa: *
 /// Not implemented (Leptonica result): NULL, out-parameters NULL.
 #[unsafe(no_mangle)]
 #[allow(unused_variables)]
-pub unsafe extern "C" fn TessBaseAPIGetTextlines(handle: *mut TessBaseAPI, pixa: *mut *mut Pixa, blockids: *mut *mut c_int) -> *mut Boxa {
+pub unsafe extern "C" fn TessBaseAPIGetTextlines(
+    handle: *mut TessBaseAPI,
+    pixa: *mut *mut Pixa,
+    blockids: *mut *mut c_int,
+) -> *mut Boxa {
     not_supported(handle, "GetTextlines (Leptonica Boxa result)");
     unsafe {
         set_null(pixa);
@@ -832,7 +1015,11 @@ pub unsafe extern "C" fn TessBaseAPIGetTextlines1(
 /// Not implemented (Leptonica result): NULL, out-parameters NULL.
 #[unsafe(no_mangle)]
 #[allow(unused_variables)]
-pub unsafe extern "C" fn TessBaseAPIGetStrips(handle: *mut TessBaseAPI, pixa: *mut *mut Pixa, blockids: *mut *mut c_int) -> *mut Boxa {
+pub unsafe extern "C" fn TessBaseAPIGetStrips(
+    handle: *mut TessBaseAPI,
+    pixa: *mut *mut Pixa,
+    blockids: *mut *mut c_int,
+) -> *mut Boxa {
     not_supported(handle, "GetStrips (Leptonica Boxa result)");
     unsafe {
         set_null(pixa);
@@ -844,7 +1031,10 @@ pub unsafe extern "C" fn TessBaseAPIGetStrips(handle: *mut TessBaseAPI, pixa: *m
 /// Not implemented (Leptonica result): NULL, `*pixa` = NULL.
 #[unsafe(no_mangle)]
 #[allow(unused_variables)]
-pub unsafe extern "C" fn TessBaseAPIGetWords(handle: *mut TessBaseAPI, pixa: *mut *mut Pixa) -> *mut Boxa {
+pub unsafe extern "C" fn TessBaseAPIGetWords(
+    handle: *mut TessBaseAPI,
+    pixa: *mut *mut Pixa,
+) -> *mut Boxa {
     not_supported(handle, "GetWords (Leptonica Boxa result)");
     unsafe { set_null(pixa) };
     std::ptr::null_mut()
@@ -853,7 +1043,10 @@ pub unsafe extern "C" fn TessBaseAPIGetWords(handle: *mut TessBaseAPI, pixa: *mu
 /// Not implemented (Leptonica result): NULL, `*cc` = NULL.
 #[unsafe(no_mangle)]
 #[allow(unused_variables)]
-pub unsafe extern "C" fn TessBaseAPIGetConnectedComponents(handle: *mut TessBaseAPI, cc: *mut *mut Pixa) -> *mut Boxa {
+pub unsafe extern "C" fn TessBaseAPIGetConnectedComponents(
+    handle: *mut TessBaseAPI,
+    cc: *mut *mut Pixa,
+) -> *mut Boxa {
     not_supported(handle, "GetConnectedComponents (Leptonica Boxa result)");
     unsafe { set_null(cc) };
     std::ptr::null_mut()
@@ -903,7 +1096,10 @@ pub unsafe extern "C" fn TessBaseAPIGetComponentImages1(
 #[unsafe(no_mangle)]
 #[allow(unused_variables)]
 pub unsafe extern "C" fn TessBaseAPISetInputImage(handle: *mut TessBaseAPI, pix: *mut Pix) {
-    not_supported(handle, "SetInputImage (the image given to SetImage is used)");
+    not_supported(
+        handle,
+        "SetInputImage (the image given to SetImage is used)",
+    );
 }
 
 /// Not implemented (Leptonica result): NULL.
@@ -917,7 +1113,11 @@ pub unsafe extern "C" fn TessBaseAPIGetInputImage(handle: *mut TessBaseAPI) -> *
 /// Not implemented (legacy engine adaptation): FALSE.
 #[unsafe(no_mangle)]
 #[allow(unused_variables)]
-pub unsafe extern "C" fn TessBaseAPIAdaptToWordStr(handle: *mut TessBaseAPI, mode: TessPageSegMode, wordstr: *const c_char) -> BOOL {
+pub unsafe extern "C" fn TessBaseAPIAdaptToWordStr(
+    handle: *mut TessBaseAPI,
+    mode: TessPageSegMode,
+    wordstr: *const c_char,
+) -> BOOL {
     not_supported(handle, "AdaptToWordStr (legacy engine)");
     FALSE
 }
@@ -940,8 +1140,14 @@ pub unsafe extern "C" fn TessBaseGetBlockTextOrientations(
 /// Not implemented (Leptonica result): NULL.
 #[unsafe(no_mangle)]
 #[allow(unused_variables)]
-pub unsafe extern "C" fn TessPageIteratorGetBinaryImage(handle: *const TessPageIterator, level: TessPageIteratorLevel) -> *mut Pix {
-    not_supported(std::ptr::null(), "PageIterator GetBinaryImage (Leptonica Pix result)");
+pub unsafe extern "C" fn TessPageIteratorGetBinaryImage(
+    handle: *const TessPageIterator,
+    level: TessPageIteratorLevel,
+) -> *mut Pix {
+    not_supported(
+        std::ptr::null(),
+        "PageIterator GetBinaryImage (Leptonica Pix result)",
+    );
     std::ptr::null_mut()
 }
 
@@ -956,7 +1162,10 @@ pub unsafe extern "C" fn TessPageIteratorGetImage(
     left: *mut c_int,
     top: *mut c_int,
 ) -> *mut Pix {
-    not_supported(std::ptr::null(), "PageIterator GetImage (Leptonica Pix result)");
+    not_supported(
+        std::ptr::null(),
+        "PageIterator GetImage (Leptonica Pix result)",
+    );
     unsafe {
         if !left.is_null() {
             *left = 0;
@@ -971,10 +1180,19 @@ pub unsafe extern "C" fn TessPageIteratorGetImage(
 /// `Dict::valid_word(word)` with the primary language's dictionary: the permuter of the dictionary that
 /// contains the word (e.g. 8 = `SYSTEM_DAWG_PERM`), 0 if it is not a word or no dictionary is loaded.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessBaseAPIIsValidWord(handle: *mut TessBaseAPI, word: *const c_char) -> c_int {
-    let (Some(a), Some(w)) = (unsafe { capi(handle) }, unsafe { cstr(word) }) else { return 0 };
-    let Some(l) = a.api.multi().map(|m| &m.langs[0]) else { return 0 };
-    let Some(dict) = l.engine.model.dict.as_ref() else { return 0 };
+pub unsafe extern "C" fn TessBaseAPIIsValidWord(
+    handle: *mut TessBaseAPI,
+    word: *const c_char,
+) -> c_int {
+    let (Some(a), Some(w)) = (unsafe { capi(handle) }, unsafe { cstr(word) }) else {
+        return 0;
+    };
+    let Some(l) = a.api.multi().map(|m| &m.langs[0]) else {
+        return 0;
+    };
+    let Some(dict) = l.engine.model.dict.as_ref() else {
+        return 0;
+    };
     guard(0, || {
         let ids = l.engine.us.encode_word(w.as_bytes());
         dict.valid_word(&l.engine.model.unicharset, &ids, false) as c_int
@@ -983,16 +1201,30 @@ pub unsafe extern "C" fn TessBaseAPIIsValidWord(handle: *mut TessBaseAPI, word: 
 
 /// No text orientation estimate: FALSE.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessBaseAPIGetTextDirection(_handle: *mut TessBaseAPI, _out_offset: *mut c_int, _out_slope: *mut c_float) -> BOOL {
+pub unsafe extern "C" fn TessBaseAPIGetTextDirection(
+    _handle: *mut TessBaseAPI,
+    _out_offset: *mut c_int,
+    _out_slope: *mut c_float,
+) -> BOOL {
     FALSE
 }
 
 /// id -> UTF-8 from the primary language's unicharset (API-owned).
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessBaseAPIGetUnichar(handle: *mut TessBaseAPI, unichar_id: c_int) -> *const c_char {
-    let Some(a) = (unsafe { capi(handle) }) else { return std::ptr::null() };
-    let Some(l) = a.api.multi().map(|m| &m.langs[0]) else { return std::ptr::null() };
-    match usize::try_from(unichar_id).ok().and_then(|i| l.engine.model.unicharset.s.get(i)) {
+pub unsafe extern "C" fn TessBaseAPIGetUnichar(
+    handle: *mut TessBaseAPI,
+    unichar_id: c_int,
+) -> *const c_char {
+    let Some(a) = (unsafe { capi(handle) }) else {
+        return std::ptr::null();
+    };
+    let Some(l) = a.api.multi().map(|m| &m.langs[0]) else {
+        return std::ptr::null();
+    };
+    match usize::try_from(unichar_id)
+        .ok()
+        .and_then(|i| l.engine.model.unicharset.s.get(i))
+    {
         Some(s) => a.keep(&format!("unichar:{unichar_id}"), s),
         None => std::ptr::null(),
     }
@@ -1002,15 +1234,28 @@ pub unsafe extern "C" fn TessBaseAPIGetUnichar(handle: *mut TessBaseAPI, unichar
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn TessBaseAPINumDawgs(handle: *const TessBaseAPI) -> c_int {
     unsafe { capi(handle) }
-        .and_then(|a| a.api.multi().map(|m| m.langs[0].engine.model.dict.as_ref().map_or(0, |d| d.dawgs.len() as c_int)))
+        .and_then(|a| {
+            a.api.multi().map(|m| {
+                m.langs[0]
+                    .engine
+                    .model
+                    .dict
+                    .as_ref()
+                    .map_or(0, |d| d.dawgs.len() as c_int)
+            })
+        })
         .unwrap_or(0)
 }
 
 /// `min_orientation_margin` (weak orientation decision threshold for PSM 1/12).
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessBaseAPISetMinOrientationMargin(handle: *mut TessBaseAPI, margin: c_double) {
+pub unsafe extern "C" fn TessBaseAPISetMinOrientationMargin(
+    handle: *mut TessBaseAPI,
+    margin: c_double,
+) {
     if let Some(a) = unsafe { api(handle) } {
-        a.api.set_variable("min_orientation_margin", &margin.to_string());
+        a.api
+            .set_variable("min_orientation_margin", &margin.to_string());
     }
 }
 
@@ -1025,7 +1270,9 @@ pub unsafe extern "C" fn TessBaseAPIDetectOrientationScript(
     script_name: *mut *const c_char,
     script_conf: *mut c_float,
 ) -> BOOL {
-    let Some(a) = (unsafe { api(handle) }) else { return FALSE };
+    let Some(a) = (unsafe { api(handle) }) else {
+        return FALSE;
+    };
     guard(FALSE, || match a.api.detect_orientation_script() {
         Ok(Some(r)) => {
             unsafe {
@@ -1055,8 +1302,13 @@ pub unsafe extern "C" fn TessBaseAPIDetectOrientationScript(
 /// tesseroxide add-on (Tesseract C++ `TessBaseAPI::GetOsdText`): the PSM 0 text ("Page number: ...");
 /// Freed with `TessDeleteText`. NULL if OSD fails.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessBaseAPIGetOsdText(handle: *mut TessBaseAPI, page_number: c_int) -> *mut c_char {
-    let Some(a) = (unsafe { api(handle) }) else { return std::ptr::null_mut() };
+pub unsafe extern "C" fn TessBaseAPIGetOsdText(
+    handle: *mut TessBaseAPI,
+    page_number: c_int,
+) -> *mut c_char {
+    let Some(a) = (unsafe { api(handle) }) else {
+        return std::ptr::null_mut();
+    };
     guard(std::ptr::null_mut(), || match a.api.osd_text(page_number) {
         Ok(Some(t)) => to_c(t),
         Ok(None) => std::ptr::null_mut(),
@@ -1069,41 +1321,68 @@ pub unsafe extern "C" fn TessBaseAPIGetOsdText(handle: *mut TessBaseAPI, page_nu
 
 /// No skew estimate: 0.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessBaseAPIGetGradient(_handle: *mut TessBaseAPI) -> c_float { 0.0 }
+pub unsafe extern "C" fn TessBaseAPIGetGradient(_handle: *mut TessBaseAPI) -> c_float {
+    0.0
+}
 
 /// Thresholding scale: tesseroxide thresholds without scaling the image (1).
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessBaseAPIGetThresholdedImageScaleFactor(_handle: *const TessBaseAPI) -> c_int { 1 }
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessBaseAPIGetInitLanguagesAsString(handle: *const TessBaseAPI) -> *const c_char {
-    unsafe { capi(handle) }.map_or(std::ptr::null(), |a| a.keep("init_lang", a.api.init_languages()))
+pub unsafe extern "C" fn TessBaseAPIGetThresholdedImageScaleFactor(
+    _handle: *const TessBaseAPI,
+) -> c_int {
+    1
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessBaseAPIGetLoadedLanguagesAsVector(handle: *const TessBaseAPI) -> *mut *mut c_char {
-    unsafe { capi(handle) }.map_or(std::ptr::null_mut(), |a| to_c_array(a.api.loaded_languages()))
+pub unsafe extern "C" fn TessBaseAPIGetInitLanguagesAsString(
+    handle: *const TessBaseAPI,
+) -> *const c_char {
+    unsafe { capi(handle) }.map_or(std::ptr::null(), |a| {
+        a.keep("init_lang", a.api.init_languages())
+    })
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessBaseAPIGetAvailableLanguagesAsVector(handle: *const TessBaseAPI) -> *mut *mut c_char {
-    unsafe { capi(handle) }.map_or(std::ptr::null_mut(), |a| to_c_array(a.api.available_languages()))
+pub unsafe extern "C" fn TessBaseAPIGetLoadedLanguagesAsVector(
+    handle: *const TessBaseAPI,
+) -> *mut *mut c_char {
+    unsafe { capi(handle) }.map_or(std::ptr::null_mut(), |a| {
+        to_c_array(a.api.loaded_languages())
+    })
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessBaseAPIReadConfigFile(handle: *mut TessBaseAPI, filename: *const c_char) {
+pub unsafe extern "C" fn TessBaseAPIGetAvailableLanguagesAsVector(
+    handle: *const TessBaseAPI,
+) -> *mut *mut c_char {
+    unsafe { capi(handle) }.map_or(std::ptr::null_mut(), |a| {
+        to_c_array(a.api.available_languages())
+    })
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn TessBaseAPIReadConfigFile(
+    handle: *mut TessBaseAPI,
+    filename: *const c_char,
+) {
     if let (Some(a), Some(f)) = (unsafe { api(handle) }, unsafe { cstr(filename) }) {
         a.api.read_config_file(f);
     }
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessBaseAPIReadDebugConfigFile(handle: *mut TessBaseAPI, filename: *const c_char) {
+pub unsafe extern "C" fn TessBaseAPIReadDebugConfigFile(
+    handle: *mut TessBaseAPI,
+    filename: *const c_char,
+) {
     unsafe { TessBaseAPIReadConfigFile(handle, filename) }
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessBaseAPISetPageSegMode(handle: *mut TessBaseAPI, mode: TessPageSegMode) {
+pub unsafe extern "C" fn TessBaseAPISetPageSegMode(
+    handle: *mut TessBaseAPI,
+    mode: TessPageSegMode,
+) {
     if let Some(a) = unsafe { api(handle) } {
         a.api.set_page_seg_mode(mode);
     }
@@ -1126,9 +1405,22 @@ pub unsafe extern "C" fn TessBaseAPIRect(
     width: c_int,
     height: c_int,
 ) -> *mut c_char {
-    let bits = if bytes_per_pixel > 0 { bytes_per_pixel * 8 } else { 1 };
+    let bits = if bytes_per_pixel > 0 {
+        bytes_per_pixel * 8
+    } else {
+        1
+    };
     let img_w = bytes_per_line.saturating_mul(8) / bits;
-    unsafe { TessBaseAPISetImage(handle, imagedata, img_w, height + top, bytes_per_pixel, bytes_per_line) };
+    unsafe {
+        TessBaseAPISetImage(
+            handle,
+            imagedata,
+            img_w,
+            height + top,
+            bytes_per_pixel,
+            bytes_per_line,
+        )
+    };
     unsafe { TessBaseAPISetRectangle(handle, left, top, width, height) };
     unsafe { TessBaseAPIGetUTF8Text(handle) }
 }
@@ -1146,15 +1438,28 @@ pub unsafe extern "C" fn TessBaseAPISetImage(
     bytes_per_pixel: c_int,
     bytes_per_line: c_int,
 ) {
-    let Some(a) = (unsafe { api(handle) }) else { return };
-    if imagedata.is_null() || width <= 0 || height <= 0 || bytes_per_line <= 0 || bytes_per_pixel < 0 {
+    let Some(a) = (unsafe { api(handle) }) else {
+        return;
+    };
+    if imagedata.is_null()
+        || width <= 0
+        || height <= 0
+        || bytes_per_line <= 0
+        || bytes_per_pixel < 0
+    {
         a.api.log("Error: TessBaseAPISetImage: invalid image");
         a.api.clear();
         return;
     }
     let len = bytes_per_line as usize * height as usize;
     let data = unsafe { std::slice::from_raw_parts(imagedata, len) };
-    if let Err(e) = a.api.set_image_raw(data, width as usize, height as usize, bytes_per_pixel as usize, bytes_per_line as usize) {
+    if let Err(e) = a.api.set_image_raw(
+        data,
+        width as usize,
+        height as usize,
+        bytes_per_pixel as usize,
+        bytes_per_line as usize,
+    ) {
         a.api.log(&compat::err_msg(&e));
         a.api.clear();
     }
@@ -1163,7 +1468,9 @@ pub unsafe extern "C" fn TessBaseAPISetImage(
 /// Leptonica `Pix*` (Leptonica is found in the process at runtime; see `lept.rs`).
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn TessBaseAPISetImage2(handle: *mut TessBaseAPI, pix: *mut Pix) {
-    let Some(a) = (unsafe { api(handle) }) else { return };
+    let Some(a) = (unsafe { api(handle) }) else {
+        return;
+    };
     match unsafe { lept::pix_to_tesseroxide(pix) } {
         Ok((p, res)) => {
             a.api.set_image(p);
@@ -1188,7 +1495,13 @@ pub unsafe extern "C" fn TessBaseAPISetSourceResolution(handle: *mut TessBaseAPI
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessBaseAPISetRectangle(handle: *mut TessBaseAPI, left: c_int, top: c_int, width: c_int, height: c_int) {
+pub unsafe extern "C" fn TessBaseAPISetRectangle(
+    handle: *mut TessBaseAPI,
+    left: c_int,
+    top: c_int,
+    width: c_int,
+    height: c_int,
+) {
     if let Some(a) = unsafe { api(handle) } {
         a.api.set_rectangle(left, top, width, height);
     }
@@ -1196,8 +1509,13 @@ pub unsafe extern "C" fn TessBaseAPISetRectangle(handle: *mut TessBaseAPI, left:
 
 /// 0 success, -1 error (like Tesseract).
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessBaseAPIRecognize(handle: *mut TessBaseAPI, monitor: *mut ETEXT_DESC) -> c_int {
-    let Some(a) = (unsafe { api(handle) }) else { return -1 };
+pub unsafe extern "C" fn TessBaseAPIRecognize(
+    handle: *mut TessBaseAPI,
+    monitor: *mut ETEXT_DESC,
+) -> c_int {
+    let Some(a) = (unsafe { api(handle) }) else {
+        return -1;
+    };
     let r = guard(-1, || match a.api.recognize() {
         Ok(_) => 0,
         Err(e) => {
@@ -1220,7 +1538,9 @@ pub unsafe extern "C" fn TessBaseAPIProcessPages(
     _timeout_millisec: c_int,
     renderer: *mut TessResultRenderer,
 ) -> BOOL {
-    let (Some(a), Some(f)) = (unsafe { api(handle) }, unsafe { cstr(filename) }) else { return FALSE };
+    let (Some(a), Some(f)) = (unsafe { api(handle) }, unsafe { cstr(filename) }) else {
+        return FALSE;
+    };
     guard(FALSE, || {
         let chain = unsafe { chain(renderer) };
         let mut sink = CapiChain(chain);
@@ -1244,14 +1564,22 @@ pub unsafe extern "C" fn TessBaseAPIProcessPage(
         if TessBaseAPIRecognize(handle, std::ptr::null_mut()) < 0 {
             return FALSE;
         }
-        if renderer.is_null() { TRUE } else { TessResultRendererAddImage(renderer, handle) }
+        if renderer.is_null() {
+            TRUE
+        } else {
+            TessResultRendererAddImage(renderer, handle)
+        }
     }
 }
 
 /// NULL if recognition has not happened (like Tesseract; call `TessBaseAPIRecognize` first).
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessBaseAPIGetIterator(handle: *mut TessBaseAPI) -> *mut TessResultIterator {
-    let Some(a) = (unsafe { api(handle) }) else { return std::ptr::null_mut() };
+pub unsafe extern "C" fn TessBaseAPIGetIterator(
+    handle: *mut TessBaseAPI,
+) -> *mut TessResultIterator {
+    let Some(a) = (unsafe { api(handle) }) else {
+        return std::ptr::null_mut();
+    };
     match a.api.page() {
         Some(p) => {
             let preserve = a.api.params().bool("preserve_interword_spaces");
@@ -1262,12 +1590,19 @@ pub unsafe extern "C" fn TessBaseAPIGetIterator(handle: *mut TessBaseAPI) -> *mu
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessBaseAPIGetMutableIterator(_handle: *mut TessBaseAPI) -> *mut TessMutableIterator {
+pub unsafe extern "C" fn TessBaseAPIGetMutableIterator(
+    _handle: *mut TessBaseAPI,
+) -> *mut TessMutableIterator {
     std::ptr::null_mut()
 }
 
-fn text_call(handle: *mut TessBaseAPI, f: impl FnOnce(&mut TessApi) -> tesseroxide::Result<String>) -> *mut c_char {
-    let Some(a) = (unsafe { api(handle) }) else { return std::ptr::null_mut() };
+fn text_call(
+    handle: *mut TessBaseAPI,
+    f: impl FnOnce(&mut TessApi) -> tesseroxide::Result<String>,
+) -> *mut c_char {
+    let Some(a) = (unsafe { api(handle) }) else {
+        return std::ptr::null_mut();
+    };
     guard(std::ptr::null_mut(), || match f(&mut a.api) {
         Ok(s) => to_c(s),
         Err(e) => {
@@ -1278,39 +1613,70 @@ fn text_call(handle: *mut TessBaseAPI, f: impl FnOnce(&mut TessApi) -> tesseroxi
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessBaseAPIGetUTF8Text(handle: *mut TessBaseAPI) -> *mut c_char { text_call(handle, |a| a.utf8_text()) }
+pub unsafe extern "C" fn TessBaseAPIGetUTF8Text(handle: *mut TessBaseAPI) -> *mut c_char {
+    text_call(handle, |a| a.utf8_text())
+}
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessBaseAPIGetHOCRText(handle: *mut TessBaseAPI, page_number: c_int) -> *mut c_char {
+pub unsafe extern "C" fn TessBaseAPIGetHOCRText(
+    handle: *mut TessBaseAPI,
+    page_number: c_int,
+) -> *mut c_char {
     text_call(handle, |a| a.hocr_text(page_number.max(0) as usize))
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessBaseAPIGetTsvText(handle: *mut TessBaseAPI, page_number: c_int) -> *mut c_char {
+pub unsafe extern "C" fn TessBaseAPIGetTsvText(
+    handle: *mut TessBaseAPI,
+    page_number: c_int,
+) -> *mut c_char {
     text_call(handle, |a| a.tsv_text(page_number.max(0) as usize))
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessBaseAPIGetBoxText(handle: *mut TessBaseAPI, page_number: c_int) -> *mut c_char {
+pub unsafe extern "C" fn TessBaseAPIGetBoxText(
+    handle: *mut TessBaseAPI,
+    page_number: c_int,
+) -> *mut c_char {
     text_call(handle, |a| a.box_text(page_number.max(0) as usize))
 }
 
 /// ALTO, PAGE, LSTM box, WordStr box, UNLV: NULL + error message until the renderers are wired up.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessBaseAPIGetAltoText(handle: *mut TessBaseAPI, page_number: c_int) -> *mut c_char {
-    text_call(handle, |a| a.render_text(OutputFormat::Alto, page_number.max(0) as usize))
+pub unsafe extern "C" fn TessBaseAPIGetAltoText(
+    handle: *mut TessBaseAPI,
+    page_number: c_int,
+) -> *mut c_char {
+    text_call(handle, |a| {
+        a.render_text(OutputFormat::Alto, page_number.max(0) as usize)
+    })
 }
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessBaseAPIGetPAGEText(handle: *mut TessBaseAPI, page_number: c_int) -> *mut c_char {
-    text_call(handle, |a| a.render_text(OutputFormat::PageXml, page_number.max(0) as usize))
+pub unsafe extern "C" fn TessBaseAPIGetPAGEText(
+    handle: *mut TessBaseAPI,
+    page_number: c_int,
+) -> *mut c_char {
+    text_call(handle, |a| {
+        a.render_text(OutputFormat::PageXml, page_number.max(0) as usize)
+    })
 }
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessBaseAPIGetLSTMBoxText(handle: *mut TessBaseAPI, page_number: c_int) -> *mut c_char {
-    text_call(handle, |a| a.render_text(OutputFormat::LstmBox, page_number.max(0) as usize))
+pub unsafe extern "C" fn TessBaseAPIGetLSTMBoxText(
+    handle: *mut TessBaseAPI,
+    page_number: c_int,
+) -> *mut c_char {
+    text_call(handle, |a| {
+        a.render_text(OutputFormat::LstmBox, page_number.max(0) as usize)
+    })
 }
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessBaseAPIGetWordStrBoxText(handle: *mut TessBaseAPI, page_number: c_int) -> *mut c_char {
-    text_call(handle, |a| a.render_text(OutputFormat::WordStrBox, page_number.max(0) as usize))
+pub unsafe extern "C" fn TessBaseAPIGetWordStrBoxText(
+    handle: *mut TessBaseAPI,
+    page_number: c_int,
+) -> *mut c_char {
+    text_call(handle, |a| {
+        a.render_text(OutputFormat::WordStrBox, page_number.max(0) as usize)
+    })
 }
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn TessBaseAPIGetUNLVText(handle: *mut TessBaseAPI) -> *mut c_char {
@@ -1319,20 +1685,26 @@ pub unsafe extern "C" fn TessBaseAPIGetUNLVText(handle: *mut TessBaseAPI) -> *mu
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn TessBaseAPIMeanTextConf(handle: *mut TessBaseAPI) -> c_int {
-    let Some(a) = (unsafe { api(handle) }) else { return 0 };
+    let Some(a) = (unsafe { api(handle) }) else {
+        return 0;
+    };
     guard(0, || a.api.mean_text_conf().unwrap_or(0))
 }
 
 /// Array terminated by -1; freed with `TessDeleteIntArray`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn TessBaseAPIAllWordConfidences(handle: *mut TessBaseAPI) -> *mut c_int {
-    let Some(a) = (unsafe { api(handle) }) else { return std::ptr::null_mut() };
-    guard(std::ptr::null_mut(), || match a.api.all_word_confidences() {
-        Ok(mut v) => {
-            v.push(-1);
-            Box::into_raw(v.into_boxed_slice()) as *mut c_int
+    let Some(a) = (unsafe { api(handle) }) else {
+        return std::ptr::null_mut();
+    };
+    guard(std::ptr::null_mut(), || {
+        match a.api.all_word_confidences() {
+            Ok(mut v) => {
+                v.push(-1);
+                Box::into_raw(v.into_boxed_slice()) as *mut c_int
+            }
+            Err(_) => std::ptr::null_mut(),
         }
-        Err(_) => std::ptr::null_mut(),
     })
 }
 
@@ -1351,7 +1723,9 @@ pub unsafe extern "C" fn TessBaseAPIEnd(handle: *mut TessBaseAPI) {
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessBaseAPIClearPersistentCache(_handle: *mut TessBaseAPI) { compat::clear_engine_pool() }
+pub unsafe extern "C" fn TessBaseAPIClearPersistentCache(_handle: *mut TessBaseAPI) {
+    compat::clear_engine_pool()
+}
 
 /// tesseroxide extension (not in Tesseract's capi.h): page-level parallel jobs for
 /// `TessBaseAPIProcessPages` on multi-page TIFFs and image lists. 1 = sequential (default, unless the
@@ -1397,8 +1771,13 @@ impl TessResultIterator {
         it.set_preserve_interword_spaces(preserve_interword_spaces);
         // SAFETY: the `page` Arc is stable on the stack and lives together with this struct; by field order `it` is
         // dropped first. 'static only expresses the self-reference and is not leaked outside.
-        let it: ResultIter<'static> = unsafe { std::mem::transmute::<ResultIter<'_>, ResultIter<'static>>(it) };
-        TessResultIterator { it, page, cstr: RefCell::new(vec![]) }
+        let it: ResultIter<'static> =
+            unsafe { std::mem::transmute::<ResultIter<'_>, ResultIter<'static>>(it) };
+        TessResultIterator {
+            it,
+            page,
+            cstr: RefCell::new(vec![]),
+        }
     }
     fn keep(&self, s: &str) -> *const c_char {
         let c = CString::new(s.replace('\0', "")).unwrap_or_default();
@@ -1409,11 +1788,21 @@ impl TessResultIterator {
 }
 
 impl Clone for TessResultIterator {
-    fn clone(&self) -> Self { TessResultIterator { it: self.it.clone(), page: self.page.clone(), cstr: RefCell::new(vec![]) } }
+    fn clone(&self) -> Self {
+        TessResultIterator {
+            it: self.it.clone(),
+            page: self.page.clone(),
+            cstr: RefCell::new(vec![]),
+        }
+    }
 }
 
-unsafe fn it_ref<'a>(h: *const TessResultIterator) -> Option<&'a TessResultIterator> { unsafe { h.as_ref() } }
-unsafe fn it_mut<'a>(h: *mut TessResultIterator) -> Option<&'a mut TessResultIterator> { unsafe { h.as_mut() } }
+unsafe fn it_ref<'a>(h: *const TessResultIterator) -> Option<&'a TessResultIterator> {
+    unsafe { h.as_ref() }
+}
+unsafe fn it_mut<'a>(h: *mut TessResultIterator) -> Option<&'a mut TessResultIterator> {
+    unsafe { h.as_mut() }
+}
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn TessPageIteratorDelete(handle: *mut TessPageIterator) {
@@ -1423,8 +1812,12 @@ pub unsafe extern "C" fn TessPageIteratorDelete(handle: *mut TessPageIterator) {
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessPageIteratorCopy(handle: *const TessPageIterator) -> *mut TessPageIterator {
-    unsafe { it_ref(handle) }.map_or(std::ptr::null_mut(), |it| Box::into_raw(Box::new(it.clone())))
+pub unsafe extern "C" fn TessPageIteratorCopy(
+    handle: *const TessPageIterator,
+) -> *mut TessPageIterator {
+    unsafe { it_ref(handle) }.map_or(std::ptr::null_mut(), |it| {
+        Box::into_raw(Box::new(it.clone()))
+    })
 }
 
 #[unsafe(no_mangle)]
@@ -1435,7 +1828,10 @@ pub unsafe extern "C" fn TessPageIteratorBegin(handle: *mut TessPageIterator) {
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessPageIteratorNext(handle: *mut TessPageIterator, level: TessPageIteratorLevel) -> BOOL {
+pub unsafe extern "C" fn TessPageIteratorNext(
+    handle: *mut TessPageIterator,
+    level: TessPageIteratorLevel,
+) -> BOOL {
     match (unsafe { it_mut(handle) }, self::level(level)) {
         (Some(it), Some(l)) => it.it.next(l) as BOOL,
         _ => FALSE,
@@ -1443,7 +1839,10 @@ pub unsafe extern "C" fn TessPageIteratorNext(handle: *mut TessPageIterator, lev
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessPageIteratorIsAtBeginningOf(handle: *const TessPageIterator, level: TessPageIteratorLevel) -> BOOL {
+pub unsafe extern "C" fn TessPageIteratorIsAtBeginningOf(
+    handle: *const TessPageIterator,
+    level: TessPageIteratorLevel,
+) -> BOOL {
     match (unsafe { it_ref(handle) }, self::level(level)) {
         (Some(it), Some(l)) => it.it.is_at_beginning_of(l) as BOOL,
         _ => FALSE,
@@ -1456,7 +1855,11 @@ pub unsafe extern "C" fn TessPageIteratorIsAtFinalElement(
     level: TessPageIteratorLevel,
     element: TessPageIteratorLevel,
 ) -> BOOL {
-    match (unsafe { it_ref(handle) }, self::level(level), self::level(element)) {
+    match (
+        unsafe { it_ref(handle) },
+        self::level(level),
+        self::level(element),
+    ) {
         (Some(it), Some(l), Some(e)) => it.it.is_at_final_element(l, e) as BOOL,
         _ => FALSE,
     }
@@ -1471,9 +1874,19 @@ pub unsafe extern "C" fn TessPageIteratorBoundingBox(
     right: *mut c_int,
     bottom: *mut c_int,
 ) -> BOOL {
-    let Some(b) = (unsafe { it_ref(handle) }).zip(self::level(level)).and_then(|(it, l)| it.it.bounding_box(l)) else { return FALSE };
+    let Some(b) = (unsafe { it_ref(handle) })
+        .zip(self::level(level))
+        .and_then(|(it, l)| it.it.bounding_box(l))
+    else {
+        return FALSE;
+    };
     unsafe {
-        for (p, v) in [(left, b.left), (top, b.top), (right, b.right), (bottom, b.bottom)] {
+        for (p, v) in [
+            (left, b.left),
+            (top, b.top),
+            (right, b.right),
+            (bottom, b.bottom),
+        ] {
             if !p.is_null() {
                 *p = v;
             }
@@ -1483,7 +1896,9 @@ pub unsafe extern "C" fn TessPageIteratorBoundingBox(
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessPageIteratorBlockType(handle: *const TessPageIterator) -> TessPolyBlockType {
+pub unsafe extern "C" fn TessPageIteratorBlockType(
+    handle: *const TessPageIterator,
+) -> TessPolyBlockType {
     unsafe { it_ref(handle) }.map_or(PT_UNKNOWN, |it| it.it.block_kind().poly_type())
 }
 
@@ -1496,7 +1911,12 @@ pub unsafe extern "C" fn TessPageIteratorBaseline(
     x2: *mut c_int,
     y2: *mut c_int,
 ) -> BOOL {
-    let Some(b) = (unsafe { it_ref(handle) }).zip(self::level(level)).and_then(|(it, l)| it.it.baseline(l)) else { return FALSE };
+    let Some(b) = (unsafe { it_ref(handle) })
+        .zip(self::level(level))
+        .and_then(|(it, l)| it.it.baseline(l))
+    else {
+        return FALSE;
+    };
     unsafe {
         for (p, v) in [(x1, b[0]), (y1, b[1]), (x2, b[2]), (y2, b[3])] {
             if !p.is_null() {
@@ -1515,7 +1935,9 @@ pub unsafe extern "C" fn TessPageIteratorOrientation(
     textline_order: *mut TessTextlineOrder,
     deskew_angle: *mut c_float,
 ) {
-    let Some(it) = (unsafe { it_ref(handle) }) else { return };
+    let Some(it) = (unsafe { it_ref(handle) }) else {
+        return;
+    };
     let (o, w, t, a) = it.it.orientation();
     unsafe {
         if !orientation.is_null() {
@@ -1541,13 +1963,19 @@ pub unsafe extern "C" fn TessPageIteratorParagraphInfo(
     is_crown: *mut BOOL,
     first_line_indent: *mut c_int,
 ) {
-    let Some(it) = (unsafe { it_ref(handle) }) else { return };
+    let Some(it) = (unsafe { it_ref(handle) }) else {
+        return;
+    };
     let p = it.it.paragraph_info();
     unsafe {
         if !justification.is_null() {
             *justification = p.justification as c_int;
         }
-        for (ptr, v) in [(is_list_item, p.is_list_item as c_int), (is_crown, p.is_crown as c_int), (first_line_indent, p.first_line_indent)] {
+        for (ptr, v) in [
+            (is_list_item, p.is_list_item as c_int),
+            (is_crown, p.is_crown as c_int),
+            (first_line_indent, p.first_line_indent),
+        ] {
             if !ptr.is_null() {
                 *ptr = v;
             }
@@ -1561,47 +1989,88 @@ pub unsafe extern "C" fn TessResultIteratorDelete(handle: *mut TessResultIterato
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessResultIteratorCopy(handle: *const TessResultIterator) -> *mut TessResultIterator {
+pub unsafe extern "C" fn TessResultIteratorCopy(
+    handle: *const TessResultIterator,
+) -> *mut TessResultIterator {
     unsafe { TessPageIteratorCopy(handle) }
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessResultIteratorGetPageIterator(handle: *mut TessResultIterator) -> *mut TessPageIterator { handle }
+pub unsafe extern "C" fn TessResultIteratorGetPageIterator(
+    handle: *mut TessResultIterator,
+) -> *mut TessPageIterator {
+    handle
+}
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessResultIteratorGetPageIteratorConst(handle: *const TessResultIterator) -> *const TessPageIterator {
+pub unsafe extern "C" fn TessResultIteratorGetPageIteratorConst(
+    handle: *const TessResultIterator,
+) -> *const TessPageIterator {
     handle
 }
 
 /// Choices of the current symbol (`lstm_choice_mode`); otherwise the symbol itself (the best choice in Tesseract).
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessResultIteratorGetChoiceIterator(handle: *const TessResultIterator) -> *mut TessChoiceIterator {
-    let Some(it) = (unsafe { it_ref(handle) }) else { return std::ptr::null_mut() };
-    let Some(sym) = it.it.symbol() else { return std::ptr::null_mut() };
-    let v: Vec<(String, f32)> = if it.it.choices().is_empty() { vec![(sym.text.clone(), sym.confidence)] } else { it.it.choices().to_vec() };
-    let choices = v.into_iter().map(|(s, c)| (CString::new(s.replace('\0', "")).unwrap_or_default(), c)).collect();
+pub unsafe extern "C" fn TessResultIteratorGetChoiceIterator(
+    handle: *const TessResultIterator,
+) -> *mut TessChoiceIterator {
+    let Some(it) = (unsafe { it_ref(handle) }) else {
+        return std::ptr::null_mut();
+    };
+    let Some(sym) = it.it.symbol() else {
+        return std::ptr::null_mut();
+    };
+    let v: Vec<(String, f32)> = if it.it.choices().is_empty() {
+        vec![(sym.text.clone(), sym.confidence)]
+    } else {
+        it.it.choices().to_vec()
+    };
+    let choices = v
+        .into_iter()
+        .map(|(s, c)| (CString::new(s.replace('\0', "")).unwrap_or_default(), c))
+        .collect();
     Box::into_raw(Box::new(TessChoiceIterator { choices, pos: 0 }))
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessResultIteratorNext(handle: *mut TessResultIterator, level: TessPageIteratorLevel) -> BOOL {
+pub unsafe extern "C" fn TessResultIteratorNext(
+    handle: *mut TessResultIterator,
+    level: TessPageIteratorLevel,
+) -> BOOL {
     unsafe { TessPageIteratorNext(handle, level) }
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessResultIteratorGetUTF8Text(handle: *const TessResultIterator, level: TessPageIteratorLevel) -> *mut c_char {
-    unsafe { it_ref(handle) }.zip(self::level(level)).and_then(|(it, l)| it.it.utf8_text(l)).map_or(std::ptr::null_mut(), to_c)
+pub unsafe extern "C" fn TessResultIteratorGetUTF8Text(
+    handle: *const TessResultIterator,
+    level: TessPageIteratorLevel,
+) -> *mut c_char {
+    unsafe { it_ref(handle) }
+        .zip(self::level(level))
+        .and_then(|(it, l)| it.it.utf8_text(l))
+        .map_or(std::ptr::null_mut(), to_c)
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessResultIteratorConfidence(handle: *const TessResultIterator, level: TessPageIteratorLevel) -> c_float {
-    unsafe { it_ref(handle) }.zip(self::level(level)).map_or(0.0, |(it, l)| it.it.confidence(l))
+pub unsafe extern "C" fn TessResultIteratorConfidence(
+    handle: *const TessResultIterator,
+    level: TessPageIteratorLevel,
+) -> c_float {
+    unsafe { it_ref(handle) }
+        .zip(self::level(level))
+        .map_or(0.0, |(it, l)| it.it.confidence(l))
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessResultIteratorWordRecognitionLanguage(handle: *const TessResultIterator) -> *const c_char {
-    let Some(it) = (unsafe { it_ref(handle) }) else { return std::ptr::null() };
-    it.it.word_recognition_language().map_or(std::ptr::null(), |l| it.keep(l))
+pub unsafe extern "C" fn TessResultIteratorWordRecognitionLanguage(
+    handle: *const TessResultIterator,
+) -> *const c_char {
+    let Some(it) = (unsafe { it_ref(handle) }) else {
+        return std::ptr::null();
+    };
+    it.it
+        .word_recognition_language()
+        .map_or(std::ptr::null(), |l| it.keep(l))
 }
 
 #[unsafe(no_mangle)]
@@ -1616,7 +2085,9 @@ pub unsafe extern "C" fn TessResultIteratorWordFontAttributes(
     pointsize: *mut c_int,
     font_id: *mut c_int,
 ) -> *const c_char {
-    let Some(it) = (unsafe { it_ref(handle) }) else { return std::ptr::null() };
+    let Some(it) = (unsafe { it_ref(handle) }) else {
+        return std::ptr::null();
+    };
     let f = it.it.word_font_attributes();
     unsafe {
         for (p, v) in [
@@ -1638,25 +2109,35 @@ pub unsafe extern "C" fn TessResultIteratorWordFontAttributes(
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessResultIteratorWordIsFromDictionary(handle: *const TessResultIterator) -> BOOL {
+pub unsafe extern "C" fn TessResultIteratorWordIsFromDictionary(
+    handle: *const TessResultIterator,
+) -> BOOL {
     unsafe { it_ref(handle) }.is_some_and(|it| it.it.word_is_from_dictionary()) as BOOL
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessResultIteratorWordIsNumeric(handle: *const TessResultIterator) -> BOOL {
+pub unsafe extern "C" fn TessResultIteratorWordIsNumeric(
+    handle: *const TessResultIterator,
+) -> BOOL {
     unsafe { it_ref(handle) }.is_some_and(|it| it.it.word_is_numeric()) as BOOL
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessResultIteratorSymbolIsSuperscript(handle: *const TessResultIterator) -> BOOL {
+pub unsafe extern "C" fn TessResultIteratorSymbolIsSuperscript(
+    handle: *const TessResultIterator,
+) -> BOOL {
     unsafe { it_ref(handle) }.is_some_and(|it| it.it.symbol_is_superscript()) as BOOL
 }
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessResultIteratorSymbolIsSubscript(handle: *const TessResultIterator) -> BOOL {
+pub unsafe extern "C" fn TessResultIteratorSymbolIsSubscript(
+    handle: *const TessResultIterator,
+) -> BOOL {
     unsafe { it_ref(handle) }.is_some_and(|it| it.it.symbol_is_subscript()) as BOOL
 }
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessResultIteratorSymbolIsDropcap(handle: *const TessResultIterator) -> BOOL {
+pub unsafe extern "C" fn TessResultIteratorSymbolIsDropcap(
+    handle: *const TessResultIterator,
+) -> BOOL {
     unsafe { it_ref(handle) }.is_some_and(|it| it.it.symbol_is_dropcap()) as BOOL
 }
 
@@ -1669,7 +2150,9 @@ pub unsafe extern "C" fn TessChoiceIteratorDelete(handle: *mut TessChoiceIterato
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn TessChoiceIteratorNext(handle: *mut TessChoiceIterator) -> BOOL {
-    let Some(c) = (unsafe { handle.as_mut() }) else { return FALSE };
+    let Some(c) = (unsafe { handle.as_mut() }) else {
+        return FALSE;
+    };
     if c.pos + 1 < c.choices.len() {
         c.pos += 1;
         TRUE
@@ -1679,20 +2162,34 @@ pub unsafe extern "C" fn TessChoiceIteratorNext(handle: *mut TessChoiceIterator)
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessChoiceIteratorGetUTF8Text(handle: *const TessChoiceIterator) -> *const c_char {
-    unsafe { handle.as_ref() }.and_then(|c| c.choices.get(c.pos)).map_or(std::ptr::null(), |(s, _)| s.as_ptr())
+pub unsafe extern "C" fn TessChoiceIteratorGetUTF8Text(
+    handle: *const TessChoiceIterator,
+) -> *const c_char {
+    unsafe { handle.as_ref() }
+        .and_then(|c| c.choices.get(c.pos))
+        .map_or(std::ptr::null(), |(s, _)| s.as_ptr())
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessChoiceIteratorConfidence(handle: *const TessChoiceIterator) -> c_float {
-    unsafe { handle.as_ref() }.and_then(|c| c.choices.get(c.pos)).map_or(0.0, |(_, v)| *v)
+pub unsafe extern "C" fn TessChoiceIteratorConfidence(
+    handle: *const TessChoiceIterator,
+) -> c_float {
+    unsafe { handle.as_ref() }
+        .and_then(|c| c.choices.get(c.pos))
+        .map_or(0.0, |(_, v)| *v)
 }
 
 // ============================================================ progress monitor
 
 #[unsafe(no_mangle)]
 pub extern "C" fn TessMonitorCreate() -> *mut ETEXT_DESC {
-    Box::into_raw(Box::new(ETEXT_DESC { cancel: None, cancel_this: std::ptr::null_mut(), progress_fn: None, progress: 0, deadline_ms: 0 }))
+    Box::into_raw(Box::new(ETEXT_DESC {
+        cancel: None,
+        cancel_this: std::ptr::null_mut(),
+        progress_fn: None,
+        progress: 0,
+        deadline_ms: 0,
+    }))
 }
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn TessMonitorDelete(monitor: *mut ETEXT_DESC) {
@@ -1701,13 +2198,19 @@ pub unsafe extern "C" fn TessMonitorDelete(monitor: *mut ETEXT_DESC) {
     }
 }
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessMonitorSetCancelFunc(monitor: *mut ETEXT_DESC, cancel_func: TessCancelFunc) {
+pub unsafe extern "C" fn TessMonitorSetCancelFunc(
+    monitor: *mut ETEXT_DESC,
+    cancel_func: TessCancelFunc,
+) {
     if let Some(m) = unsafe { monitor.as_mut() } {
         m.cancel = cancel_func;
     }
 }
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessMonitorSetCancelThis(monitor: *mut ETEXT_DESC, cancel_this: *mut c_void) {
+pub unsafe extern "C" fn TessMonitorSetCancelThis(
+    monitor: *mut ETEXT_DESC,
+    cancel_this: *mut c_void,
+) {
     if let Some(m) = unsafe { monitor.as_mut() } {
         m.cancel_this = cancel_this;
     }
@@ -1717,7 +2220,10 @@ pub unsafe extern "C" fn TessMonitorGetCancelThis(monitor: *mut ETEXT_DESC) -> *
     unsafe { monitor.as_ref() }.map_or(std::ptr::null_mut(), |m| m.cancel_this)
 }
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn TessMonitorSetProgressFunc(monitor: *mut ETEXT_DESC, progress_func: TessProgressFunc) {
+pub unsafe extern "C" fn TessMonitorSetProgressFunc(
+    monitor: *mut ETEXT_DESC,
+    progress_func: TessProgressFunc,
+) {
     if let Some(m) = unsafe { monitor.as_mut() } {
         m.progress_fn = progress_func;
     }
@@ -1782,7 +2288,10 @@ mod tests {
             assert!(TessBaseAPIGetTextlines1(h, TRUE, 0, &mut pixa, &mut ids, &mut ids2).is_null());
             assert!(pixa.is_null() && ids.is_null() && ids2.is_null());
             ids = 1usize as *mut c_int;
-            assert!(TessBaseAPIGetComponentImages(h, 3, TRUE, std::ptr::null_mut(), &mut ids).is_null() && ids.is_null());
+            assert!(
+                TessBaseAPIGetComponentImages(h, 3, TRUE, std::ptr::null_mut(), &mut ids).is_null()
+                    && ids.is_null()
+            );
             assert!(TessBaseAPIGetThresholdedImage(h).is_null());
             assert!(TessBaseAPIGetInputImage(h).is_null());
             assert_eq!(TessBaseAPIAdaptToWordStr(h, 7, c"x".as_ptr()), FALSE);
@@ -1791,7 +2300,17 @@ mod tests {
             TessBaseGetBlockTextOrientations(h, &mut bo, &mut vw);
             assert!(bo.is_null() && vw.is_null());
             let (mut l, mut t) = (5, 5);
-            assert!(TessPageIteratorGetImage(std::ptr::null(), 3, 0, std::ptr::null_mut(), &mut l, &mut t).is_null());
+            assert!(
+                TessPageIteratorGetImage(
+                    std::ptr::null(),
+                    3,
+                    0,
+                    std::ptr::null_mut(),
+                    &mut l,
+                    &mut t
+                )
+                .is_null()
+            );
             assert_eq!((l, t), (0, 0));
             // no model loaded
             assert_eq!(TessBaseAPIIsValidWord(h, c"the".as_ptr()), 0);
@@ -1819,11 +2338,20 @@ mod tests {
         unsafe {
             fflush(stderr);
             setvbuf(stderr, buf.as_mut_ptr(), IOFBF, buf.len());
-            assert_eq!(TessBaseAPIInit3(h, dir.as_ptr(), c"undefined-language".as_ptr()), -1);
+            assert_eq!(
+                TessBaseAPIInit3(h, dir.as_ptr(), c"undefined-language".as_ptr()),
+                -1
+            );
             let got = CStr::from_ptr(buf.as_ptr()).to_string_lossy().into_owned();
             setvbuf(stderr, std::ptr::null_mut(), IONBF, 0);
-            assert!(got.contains("Failed loading language 'undefined-language'"), "{got:?}");
-            assert!(got.contains("Tesseract couldn't load any languages!"), "{got:?}");
+            assert!(
+                got.contains("Failed loading language 'undefined-language'"),
+                "{got:?}"
+            );
+            assert!(
+                got.contains("Tesseract couldn't load any languages!"),
+                "{got:?}"
+            );
             TessBaseAPIDelete(h);
         }
     }
@@ -1839,7 +2367,15 @@ mod tests {
                 TessBaseAPIDelete(h);
                 return;
             }
-            for (w, want) in [(c"the", 8), (c"The", 8), (c"hello!", 8), (c"don't", 8), (c"xqzv", 0), (c"123", 0), (c"", 0)] {
+            for (w, want) in [
+                (c"the", 8),
+                (c"The", 8),
+                (c"hello!", 8),
+                (c"don't", 8),
+                (c"xqzv", 0),
+                (c"123", 0),
+                (c"", 0),
+            ] {
                 assert_eq!(TessBaseAPIIsValidWord(h, w.as_ptr()), want, "{w:?}");
             }
             TessBaseAPIDelete(h);

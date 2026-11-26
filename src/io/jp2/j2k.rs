@@ -68,7 +68,9 @@ pub(super) struct Stream<'a> {
 }
 
 impl<'a> Stream<'a> {
-    pub fn left(&self) -> usize { self.d.len().saturating_sub(self.pos) }
+    pub fn left(&self) -> usize {
+        self.d.len().saturating_sub(self.pos)
+    }
     /// Reads at most n bytes (may be a short read).
     pub fn read(&mut self, n: usize) -> &'a [u8] {
         let s = self.pos.min(self.d.len());
@@ -80,7 +82,10 @@ impl<'a> Stream<'a> {
         let r = self.read(n);
         if r.len() == n { Some(r) } else { None }
     }
-    pub fn read_u16(&mut self) -> Option<u32> { self.read_exact(2).map(|b| u16::from_be_bytes([b[0], b[1]]) as u32) }
+    pub fn read_u16(&mut self) -> Option<u32> {
+        self.read_exact(2)
+            .map(|b| u16::from_be_bytes([b[0], b[1]]) as u32)
+    }
     /// `opj_stream_read_skip`: if it would go past the end, goes to the end and returns the number of bytes skipped (-1 if 0).
     pub fn skip(&mut self, n: usize) -> i64 {
         let left = self.left();
@@ -93,13 +98,17 @@ impl<'a> Stream<'a> {
     }
 }
 
-fn be(d: &[u8], n: usize) -> u32 { d[..n].iter().fold(0u32, |a, &b| (a << 8) | b as u32) }
+fn be(d: &[u8], n: usize) -> u32 {
+    d[..n].iter().fold(0u32, |a, &b| (a << 8) | b as u32)
+}
 
 /// Marker handler: in which states it is valid.
 fn marker_states(id: u32) -> Option<u32> {
     Some(match id {
         MS_SOT => ST_MH | ST_TPHSOT,
-        MS_COD | MS_COC | MS_RGN | MS_QCD | MS_QCC | MS_POC | MS_COM | MS_MCT | MS_MCC | MS_MCO => ST_MH | ST_TPH,
+        MS_COD | MS_COC | MS_RGN | MS_QCD | MS_QCC | MS_POC | MS_COM | MS_MCT | MS_MCC | MS_MCO => {
+            ST_MH | ST_TPH
+        }
         MS_SIZ => ST_MHSIZ,
         MS_TLM | MS_PLM | MS_PPM | MS_CRG | MS_CBD | MS_CAP | MS_CPF => ST_MH,
         MS_PLT | MS_PPT => ST_TPH,
@@ -260,7 +269,11 @@ impl J2k {
                         len = 0;
                     }
                 }
-                if len != 0 { Err("PLT could not be read".into()) } else { Ok(()) }
+                if len != 0 {
+                    Err("PLT could not be read".into())
+                } else {
+                    Ok(())
+                }
             }
             MS_PPM => self.read_ppm(d),
             MS_PPT => self.read_ppt(d),
@@ -272,7 +285,9 @@ impl J2k {
             }
             MS_COM | MS_CAP | MS_CPF => Ok(()),
             MS_CBD => self.read_cbd(d),
-            MS_MCT | MS_MCC | MS_MCO => Err("Part 2 multi-component transform (MCT/MCC/MCO) not supported".into()),
+            MS_MCT | MS_MCC | MS_MCO => {
+                Err("Part 2 multi-component transform (MCT/MCC/MCO) not supported".into())
+            }
             MS_SOT => self.read_sot(d),
             _ => Err("no marker handler".into()),
         }
@@ -320,7 +335,13 @@ impl J2k {
         for i in 0..nb_comp {
             let o = 36 + 3 * i;
             let t = d[o] as u32;
-            let c = ImageComp { prec: (t & 0x7f) + 1, sgnd: t >> 7, dx: d[o + 1] as u32, dy: d[o + 2] as u32, ..Default::default() };
+            let c = ImageComp {
+                prec: (t & 0x7f) + 1,
+                sgnd: t >> 7,
+                dx: d[o + 1] as u32,
+                dy: d[o + 2] as u32,
+                ..Default::default()
+            };
             if c.dx < 1 || c.dy < 1 {
                 return Err("SIZ: invalid subsampling".into());
             }
@@ -346,8 +367,16 @@ impl J2k {
         // opj_image_comp_header_update
         let x0 = cp.tx0.max(im.x0);
         let y0 = cp.ty0.max(im.y0);
-        let x1 = cp.tx0.wrapping_add((cp.tw - 1).wrapping_mul(cp.tdx)).saturating_add(cp.tdx).min(im.x1);
-        let y1 = cp.ty0.wrapping_add((cp.th - 1).wrapping_mul(cp.tdy)).saturating_add(cp.tdy).min(im.y1);
+        let x1 = cp
+            .tx0
+            .wrapping_add((cp.tw - 1).wrapping_mul(cp.tdx))
+            .saturating_add(cp.tdx)
+            .min(im.x1);
+        let y1 = cp
+            .ty0
+            .wrapping_add((cp.th - 1).wrapping_mul(cp.tdy))
+            .saturating_add(cp.tdy)
+            .min(im.y1);
         for c in im.comps.iter_mut() {
             let cx0 = (x0 as u64).div_ceil(c.dx as u64) as u32;
             let cy0 = (y0 as u64).div_ceil(c.dy as u64) as u32;
@@ -449,13 +478,17 @@ impl J2k {
             t.cblkh = r.cblkh;
             t.cblksty = r.cblksty;
             t.qmfbid = r.qmfbid;
-            t.prcw[..r.numresolutions as usize].copy_from_slice(&r.prcw[..r.numresolutions as usize]);
-            t.prch[..r.numresolutions as usize].copy_from_slice(&r.prch[..r.numresolutions as usize]);
+            t.prcw[..r.numresolutions as usize]
+                .copy_from_slice(&r.prcw[..r.numresolutions as usize]);
+            t.prch[..r.numresolutions as usize]
+                .copy_from_slice(&r.prch[..r.numresolutions as usize]);
         }
         Ok(())
     }
 
-    fn comp_room(&self) -> usize { if self.image.comps.len() <= 256 { 1 } else { 2 } }
+    fn comp_room(&self) -> usize {
+        if self.image.comps.len() <= 256 { 1 } else { 2 }
+    }
 
     fn read_coc(&mut self, d: &[u8]) -> R<()> {
         let room = self.comp_room();
@@ -495,7 +528,10 @@ impl J2k {
             for b in 0..num_band {
                 let v = d[1 + b] as i32;
                 if b < 97 {
-                    tccp.stepsizes[b] = StepSize { expn: v >> 3, mant: 0 };
+                    tccp.stepsizes[b] = StepSize {
+                        expn: v >> 3,
+                        mant: 0,
+                    };
                 }
             }
             if size < num_band {
@@ -508,16 +544,26 @@ impl J2k {
             for b in 0..num_band {
                 let v = be(&d[1 + 2 * b..], 2) as i32;
                 if b < 97 {
-                    tccp.stepsizes[b] = StepSize { expn: v >> 11, mant: v & 0x7ff };
+                    tccp.stepsizes[b] = StepSize {
+                        expn: v >> 11,
+                        mant: v & 0x7ff,
+                    };
                 }
             }
         }
-        let rest = if tccp.qntsty == 0 { size - num_band } else { size - 2 * num_band };
+        let rest = if tccp.qntsty == 0 {
+            size - num_band
+        } else {
+            size - 2 * num_band
+        };
         if tccp.qntsty == 1 {
             let s0 = tccp.stepsizes[0];
             for b in 1..97 {
                 let e = s0.expn - ((b as i32 - 1) / 3);
-                tccp.stepsizes[b] = StepSize { expn: if e > 0 { e } else { 0 }, mant: s0.mant };
+                tccp.stepsizes[b] = StepSize {
+                    expn: if e > 0 { e } else { 0 },
+                    mant: s0.mant,
+                };
             }
         }
         Ok(rest)
@@ -595,7 +641,14 @@ impl J2k {
             let compno1 = be(p, room).min(nc);
             p = &p[room..];
             let prg = p[0] as i32;
-            tcp.pocs[old + i] = Poc { resno0, compno0, layno1, resno1, compno1, prg };
+            tcp.pocs[old + i] = Poc {
+                resno0,
+                compno0,
+                layno1,
+                resno1,
+                compno1,
+                prg,
+            };
         }
         tcp.numpocs = total as u32 - 1;
         Ok(())
@@ -705,7 +758,12 @@ impl J2k {
         if !tcp.ppt {
             return Ok(());
         }
-        let out: Vec<u8> = tcp.ppt_markers.iter().flatten().flat_map(|m| m.iter().copied()).collect();
+        let out: Vec<u8> = tcp
+            .ppt_markers
+            .iter()
+            .flatten()
+            .flat_map(|m| m.iter().copied())
+            .collect();
         tcp.ppt_len = out.len() as u32;
         tcp.ppt_data = Some(out);
         tcp.ppt_pos = 0;
@@ -757,7 +815,11 @@ impl J2k {
         if tcp.nb_tile_parts != 0 && tcp.nb_tile_parts == current_part + 1 {
             self.can_decode = true;
         }
-        self.sot_length = if !self.last_tile_part { tot_len.wrapping_sub(12) } else { 0 };
+        self.sot_length = if !self.last_tile_part {
+            tot_len.wrapping_sub(12)
+        } else {
+            0
+        };
         self.state = ST_TPH;
         Ok(())
     }
@@ -792,7 +854,9 @@ impl J2k {
     fn need_correction(&self, s: &Stream, tile_no: u32) -> R<bool> {
         let mut t = Stream { d: s.d, pos: s.pos };
         loop {
-            let Some(m) = t.read_u16() else { return Ok(false) };
+            let Some(m) = t.read_u16() else {
+                return Ok(false);
+            };
             if m != MS_SOT {
                 return Ok(false);
             }
@@ -884,7 +948,9 @@ impl J2k {
                     Some(m) => marker = m,
                     None => {
                         if self.current_tile_number + 1 == nt {
-                            let found = self.cp.tcps.iter().position(|t| t.current_tile_part_number == 0 && t.nb_tile_parts == 0);
+                            let found = self.cp.tcps.iter().position(|t| {
+                                t.current_tile_part_number == 0 && t.nb_tile_parts == 0
+                            });
                             if let Some(t) = found {
                                 self.current_tile_number = t as u32;
                                 marker = MS_EOC;
@@ -902,7 +968,11 @@ impl J2k {
             self.state = ST_EOC;
         }
         if !self.can_decode {
-            while self.current_tile_number < nt && self.cp.tcps[self.current_tile_number as usize].data.is_none() {
+            while self.current_tile_number < nt
+                && self.cp.tcps[self.current_tile_number as usize]
+                    .data
+                    .is_none()
+            {
                 self.current_tile_number += 1;
             }
             if self.current_tile_number == nt {
@@ -922,7 +992,9 @@ impl J2k {
             return Ok(());
         }
         if self.state != ST_EOC {
-            let Some(m) = s.read_u16() else { return Err("stream too short".into()) };
+            let Some(m) = s.read_u16() else {
+                return Err("stream too short".into());
+            };
             if m == MS_EOC {
                 self.current_tile_number = 0;
                 self.state = ST_EOC;
@@ -938,22 +1010,45 @@ impl J2k {
     }
 
     fn decode_one(&mut self, tileno: u32) -> R<tcd::Tile> {
-        let data = self.cp.tcps[tileno as usize].data.take().ok_or("missing tile data")?;
+        let data = self.cp.tcps[tileno as usize]
+            .data
+            .take()
+            .ok_or("missing tile data")?;
         let mut tile = tcd::init_tile(&self.cp, &mut self.image, tileno)?;
-        let mut dec = TileDecoder { cp: &mut self.cp, image: &mut self.image, tileno, strict: true };
+        let mut dec = TileDecoder {
+            cp: &mut self.cp,
+            image: &mut self.image,
+            tileno,
+            strict: true,
+        };
         dec.decode(&mut tile, &data)?;
         Ok(tile)
     }
 
     /// `opj_j2k_decode_tiles` + `opj_j2k_update_image_data`: component data into `image.comps[*].data`.
     pub fn decode(&mut self, s: &mut Stream) -> R<()> {
-        let total: u64 = self.image.comps.iter().map(|c| c.w as u64 * c.h as u64).sum();
+        let total: u64 = self
+            .image
+            .comps
+            .iter()
+            .map(|c| c.w as u64 * c.h as u64)
+            .sum();
         if total > MAX_IMAGE_SAMPLES {
             return Err("image too large".into());
         }
         let (x0, y0, x1, y1) = (self.image.x0, self.image.y0, self.image.x1, self.image.y1);
-        if self.cp.tw == 1 && self.cp.th == 1 && self.cp.tx0 == 0 && self.cp.ty0 == 0 && x0 == 0 && y0 == 0 && x1 == self.cp.tdx && y1 == self.cp.tdy {
-            let t = self.read_tile_header(s)?.ok_or("tile 1/1 could not be decoded")?;
+        if self.cp.tw == 1
+            && self.cp.th == 1
+            && self.cp.tx0 == 0
+            && self.cp.ty0 == 0
+            && x0 == 0
+            && y0 == 0
+            && x1 == self.cp.tdx
+            && y1 == self.cp.tdy
+        {
+            let t = self
+                .read_tile_header(s)?
+                .ok_or("tile 1/1 could not be decoded")?;
             let mut tile = self.decode_one(t)?;
             self.after_tile(s)?;
             for i in 0..self.image.comps.len() {
@@ -1052,7 +1147,14 @@ impl J2k {
             let dw = ic.w as usize;
             let doff = sxd as usize + syd as usize * dw;
             let n = dw * ic.h as usize;
-            if ic.data.is_none() && so == 0 && doff == 0 && stride == dw && wd as usize == dw && hd == ic.h && src.len() >= n {
+            if ic.data.is_none()
+                && so == 0
+                && doff == 0
+                && stride == dw
+                && wd as usize == dw
+                && hd == ic.h
+                && src.len() >= n
+            {
                 // the tile covers the whole component with the same row layout: the copy would reproduce its
                 // first `n` samples, so the tile's buffer is moved instead (no second full-size buffer)
                 let mut d = tile.take_data(i);

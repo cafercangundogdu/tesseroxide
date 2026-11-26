@@ -14,9 +14,9 @@
 //! For color images Leptonica's 32 bpp scaling functions perform per channel the same
 //! arithmetic as these 8 bpp functions (`netinput::Pix::scale` uses this).
 use crate::act::TRand;
-use crate::netinput::{self, Pix};
 use crate::error::{Error, Result};
 use crate::forward::Tensor;
+use crate::netinput::{self, Pix};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Gray {
@@ -25,15 +25,36 @@ pub struct Gray {
     pub data: Vec<u8>,
 }
 impl Gray {
-    pub fn new(w: usize, h: usize) -> Self { Gray { w, h, data: vec![0; w * h] } }
-    #[inline] pub fn at(&self, x: usize, y: usize) -> u8 { self.data[y * self.w + x] }
-    #[inline] fn set(&mut self, x: usize, y: usize, v: u8) { self.data[y * self.w + x] = v }
+    pub fn new(w: usize, h: usize) -> Self {
+        Gray {
+            w,
+            h,
+            data: vec![0; w * h],
+        }
+    }
+    #[inline]
+    pub fn at(&self, x: usize, y: usize) -> u8 {
+        self.data[y * self.w + x]
+    }
+    #[inline]
+    fn set(&mut self, x: usize, y: usize, v: u8) {
+        self.data[y * self.w + x] = v
+    }
     pub fn crop(&self, x0: usize, y0: usize, w: usize, h: usize) -> Gray {
         let mut g = Gray::new(w, h);
-        for y in 0..h { g.data[y * w..(y + 1) * w].copy_from_slice(&self.data[(y0 + y) * self.w + x0..(y0 + y) * self.w + x0 + w]); }
+        for y in 0..h {
+            g.data[y * w..(y + 1) * w]
+                .copy_from_slice(&self.data[(y0 + y) * self.w + x0..(y0 + y) * self.w + x0 + w]);
+        }
         g
     }
-    pub fn invert(&self) -> Gray { Gray { w: self.w, h: self.h, data: self.data.iter().map(|v| 255 - v).collect() } }
+    pub fn invert(&self) -> Gray {
+        Gray {
+            w: self.w,
+            h: self.h,
+            data: self.data.iter().map(|v| 255 - v).collect(),
+        }
+    }
 }
 
 // ------------------------------------------------------------------ Leptonica pixScale (8 bpp)
@@ -51,7 +72,11 @@ fn scale_general(src: &Gray, sx: f32, sy: f32, sharpfract: f32, sharpwidth: usiz
     let maxscale = sx.max(sy);
     let minscale = sx.min(sy);
     if (maxscale as f64) < 0.7 {
-        let p2 = if (minscale as f64) < 0.02 { scale_smooth(src, sx, sy) } else { scale_area_map(src, sx, sy) };
+        let p2 = if (minscale as f64) < 0.02 {
+            scale_smooth(src, sx, sy)
+        } else {
+            scale_area_map(src, sx, sy)
+        };
         if (maxscale as f64) > 0.2 && sharpfract > 0.0 && sharpwidth > 0 {
             unsharp_2d(&p2, sharpwidth, sharpfract)
         } else {
@@ -68,9 +93,15 @@ fn scale_general(src: &Gray, sx: f32, sy: f32, sharpfract: f32, sharpwidth: usiz
 }
 
 fn scale_gray_li(src: &Gray, sx: f32, sy: f32) -> Gray {
-    if sx == 1.0 && sy == 1.0 { return src.clone(); }
-    if sx == 2.0 && sy == 2.0 { return scale_nx_li(src, 2); }
-    if sx == 4.0 && sy == 4.0 { return scale_nx_li(src, 4); }
+    if sx == 1.0 && sy == 1.0 {
+        return src.clone();
+    }
+    if sx == 2.0 && sy == 2.0 {
+        return scale_nx_li(src, 2);
+    }
+    if sx == 4.0 && sy == 4.0 {
+        return scale_nx_li(src, 4);
+    }
     let (ws, hs) = (src.w as i32, src.h as i32);
     let wd = ((sx * ws as f32) as f64 + 0.5) as i32;
     let hd = ((sy * hs as f32) as f64 + 0.5) as i32;
@@ -96,20 +127,32 @@ fn scale_gray_li(src: &Gray, sx: f32, sy: f32) -> Gray {
             let (v01v, v10v, v11v);
             if xp > wm2 || yp > hm2 {
                 if yp > hm2 && xp <= wm2 {
-                    v01v = v00v; v10v = g(xp + 1, yp); v11v = v10v;
+                    v01v = v00v;
+                    v10v = g(xp + 1, yp);
+                    v11v = v10v;
                 } else if xp > wm2 && yp <= hm2 {
-                    v01v = g(xp, yp + 1); v10v = v00v; v11v = v01v;
+                    v01v = g(xp, yp + 1);
+                    v10v = v00v;
+                    v11v = v01v;
                 } else {
-                    v10v = v00v; v01v = v00v; v11v = v00v;
+                    v10v = v00v;
+                    v01v = v00v;
+                    v11v = v00v;
                 }
             } else {
-                v10v = g(xp + 1, yp); v01v = g(xp, yp + 1); v11v = g(xp + 1, yp + 1);
+                v10v = g(xp + 1, yp);
+                v01v = g(xp, yp + 1);
+                v11v = g(xp + 1, yp + 1);
             }
             let v00 = (16 - xf) * (16 - yf) * v00v;
             let v10 = xf * (16 - yf) * v10v;
             let v01 = (16 - xf) * yf * v01v;
             let v11 = xf * yf * v11v;
-            d.set(j as usize, i as usize, ((v00 + v01 + v10 + v11 + 128) / 256) as u8);
+            d.set(
+                j as usize,
+                i as usize,
+                ((v00 + v01 + v10 + v11 + 128) / 256) as u8,
+            );
         }
     }
     d
@@ -123,10 +166,21 @@ fn scale_nx_li(src: &Gray, n: usize) -> Gray {
     for i in 0..hs {
         for j in 0..ws {
             let s1 = src.at(j, i) as u32;
-            let s2 = if j + 1 < ws { src.at(j + 1, i) as u32 } else { s1 };
+            let s2 = if j + 1 < ws {
+                src.at(j + 1, i) as u32
+            } else {
+                s1
+            };
             let (s3, s4) = if i + 1 < hs {
                 let s3 = src.at(j, i + 1) as u32;
-                (s3, if j + 1 < ws { src.at(j + 1, i + 1) as u32 } else { s3 })
+                (
+                    s3,
+                    if j + 1 < ws {
+                        src.at(j + 1, i + 1) as u32
+                    } else {
+                        s3
+                    },
+                )
             } else {
                 (s1, s2)
             };
@@ -134,8 +188,13 @@ fn scale_nx_li(src: &Gray, n: usize) -> Gray {
                 for b in 0..n {
                     let (a, b) = (a as u32, b as u32);
                     let n = n as u32;
-                    let v = (n - b) * (n - a) * s1 + b * (n - a) * s2 + (n - b) * a * s3 + b * a * s4;
-                    d.set(j * n as usize + b as usize, i * n as usize + a as usize, (v / nn) as u8);
+                    let v =
+                        (n - b) * (n - a) * s1 + b * (n - a) * s2 + (n - b) * a * s3 + b * a * s4;
+                    d.set(
+                        j * n as usize + b as usize,
+                        i * n as usize + a as usize,
+                        (v / nn) as u8,
+                    );
                 }
             }
         }
@@ -144,10 +203,18 @@ fn scale_nx_li(src: &Gray, n: usize) -> Gray {
 }
 
 fn scale_area_map(src: &Gray, sx: f32, sy: f32) -> Gray {
-    if sx == 0.5 && sy == 0.5 { return area_map2(src); }
-    if sx == 0.25 && sy == 0.25 { return area_map2(&area_map2(src)); }
-    if sx == 0.125 && sy == 0.125 { return area_map2(&area_map2(&area_map2(src))); }
-    if sx == 0.0625 && sy == 0.0625 { return area_map2(&area_map2(&area_map2(&area_map2(src)))); }
+    if sx == 0.5 && sy == 0.5 {
+        return area_map2(src);
+    }
+    if sx == 0.25 && sy == 0.25 {
+        return area_map2(&area_map2(src));
+    }
+    if sx == 0.125 && sy == 0.125 {
+        return area_map2(&area_map2(&area_map2(src)));
+    }
+    if sx == 0.0625 && sy == 0.0625 {
+        return area_map2(&area_map2(&area_map2(&area_map2(src))));
+    }
     let (ws, hs) = (src.w as i32, src.h as i32);
     let wd = ((sx * ws as f32) as f64 + 0.5) as i32;
     let hd = ((sy * hs as f32) as f64 + 0.5) as i32;
@@ -181,12 +248,24 @@ fn scale_area_map(src: &Gray, sx: f32, sy: f32) -> Gray {
             let v01 = (16 - xuf) * ylf * g(xup, yup + dely);
             let v11 = xlf * ylf * g(xlp, yup + dely);
             let mut vin = 0;
-            for k in 1..dely { for m in 1..delx { vin += 256 * g(xup + m, yup + k); } }
+            for k in 1..dely {
+                for m in 1..delx {
+                    vin += 256 * g(xup + m, yup + k);
+                }
+            }
             let mut vmid = 0;
-            for k in 1..dely { vmid += (16 - xuf) * 16 * g(xup, yup + k); }
-            for k in 1..dely { vmid += xlf * 16 * g(xlp, yup + k); }
-            for m in 1..delx { vmid += 16 * (16 - yuf) * g(xup + m, yup); }
-            for m in 1..delx { vmid += 16 * ylf * g(xup + m, yup + dely); }
+            for k in 1..dely {
+                vmid += (16 - xuf) * 16 * g(xup, yup + k);
+            }
+            for k in 1..dely {
+                vmid += xlf * 16 * g(xlp, yup + k);
+            }
+            for m in 1..delx {
+                vmid += 16 * (16 - yuf) * g(xup + m, yup);
+            }
+            for m in 1..delx {
+                vmid += 16 * ylf * g(xup + m, yup + dely);
+            }
             let val = (v00 + v01 + v10 + v11 + vin + vmid + 128) / area;
             d.set(j as usize, i as usize, val as u8);
         }
@@ -212,8 +291,12 @@ fn scale_smooth(src: &Gray, sx: f32, sy: f32) -> Gray {
     let norm = 1.0f32 / (isize * isize) as f32;
     let wratio = ws as f32 / wd as f32;
     let hratio = hs as f32 / hd as f32;
-    let srow: Vec<usize> = (0..hd).map(|i| ((hratio * i as f32) as usize).min(hs - isize)).collect();
-    let scol: Vec<usize> = (0..wd).map(|j| ((wratio * j as f32) as usize).min(ws - isize)).collect();
+    let srow: Vec<usize> = (0..hd)
+        .map(|i| ((hratio * i as f32) as usize).min(hs - isize))
+        .collect();
+    let scol: Vec<usize> = (0..wd)
+        .map(|j| ((wratio * j as f32) as usize).min(ws - isize))
+        .collect();
     let mut d = Gray::new(wd, hd);
     for (i, &y0) in srow.iter().enumerate() {
         for (j, &x0) in scol.iter().enumerate() {
@@ -234,8 +317,10 @@ fn area_map2(src: &Gray) -> Gray {
     let mut d = Gray::new(wd, hd);
     for i in 0..hd {
         for j in 0..wd {
-            let v = src.at(2 * j, 2 * i) as u32 + src.at(2 * j + 1, 2 * i) as u32
-                + src.at(2 * j, 2 * i + 1) as u32 + src.at(2 * j + 1, 2 * i + 1) as u32;
+            let v = src.at(2 * j, 2 * i) as u32
+                + src.at(2 * j + 1, 2 * i) as u32
+                + src.at(2 * j, 2 * i + 1) as u32
+                + src.at(2 * j + 1, 2 * i + 1) as u32;
             d.set(j, i, (v >> 2) as u8);
         }
     }
@@ -250,7 +335,10 @@ fn unsharp_2d(src: &Gray, hw: usize, fract: f32) -> Gray {
     // pixCopyBorder: template zeroed + border strips from the source
     let mut d = Gray::new(w, h);
     for y in 0..h {
-        let (s, o) = (&src.data[y * w..(y + 1) * w], &mut d.data[y * w..(y + 1) * w]);
+        let (s, o) = (
+            &src.data[y * w..(y + 1) * w],
+            &mut d.data[y * w..(y + 1) * w],
+        );
         if y < hw || y + hw >= h {
             o.copy_from_slice(s);
         } else {
@@ -277,9 +365,15 @@ fn unsharp_2d(src: &Gray, hw: usize, fract: f32) -> Gray {
             }
         }
     }
-    let norm: f32 = if hw == 1 { (1.0f64 / 9.0) as f32 } else { (1.0f64 / 25.0) as f32 };
+    let norm: f32 = if hw == 1 {
+        (1.0f64 / 9.0) as f32
+    } else {
+        (1.0f64 / 25.0) as f32
+    };
     for i in hw..h - hw {
-        let rows: Vec<&[f32]> = (0..=2 * hw).map(|k| &f[(i + k - hw) * w + hw..(i + k - hw) * w + w - hw]).collect();
+        let rows: Vec<&[f32]> = (0..=2 * hw)
+            .map(|k| &f[(i + k - hw) * w + hw..(i + k - hw) * w + w - hw])
+            .collect();
         let s = &src.data[i * w + hw..i * w + w - hw];
         let o = &mut d.data[i * w + hw..i * w + w - hw];
         for j in 0..w - 2 * hw {
@@ -317,15 +411,23 @@ fn unsharp_2d_ref(src: &Gray, hw: usize, fract: f32) -> Gray {
     for i in 0..h {
         for j in hw..w - hw {
             let mut s = 0i32;
-            for k in 0..=2 * hw { s += src.at(j + k - hw, i) as i32; }
+            for k in 0..=2 * hw {
+                s += src.at(j + k - hw, i) as i32;
+            }
             f[i * w + j] = s as f32;
         }
     }
-    let norm: f32 = if hw == 1 { (1.0f64 / 9.0) as f32 } else { (1.0f64 / 25.0) as f32 };
+    let norm: f32 = if hw == 1 {
+        (1.0f64 / 9.0) as f32
+    } else {
+        (1.0f64 / 25.0) as f32
+    };
     for i in hw..h - hw {
         for j in hw..w - hw {
             let mut acc = f[(i - hw) * w + j];
-            for k in 1..=2 * hw { acc += f[(i + k - hw) * w + j]; }
+            for k in 1..=2 * hw {
+                acc += f[(i + k - hw) * w + j];
+            }
             let val = norm * acc;
             let sval = src.at(j, i) as i32;
             let t = sval as f32 + fract * (sval as f32 - val);
@@ -336,7 +438,6 @@ fn unsharp_2d_ref(src: &Gray, hw: usize, fract: f32) -> Gray {
     d
 }
 
-
 // ------------------------------------------------------------------ Tesseract side
 pub struct Prepared {
     pub input: Tensor,
@@ -346,13 +447,24 @@ pub struct Prepared {
 
 /// Input::PrepareLSTMInputs (PreScale + minimum size check) + PreparePixInput + NetworkIO::FromPix,
 /// for the 2D grayscale network (height `target_height`, variable width); the general shapes are in `netinput`.
-pub fn prepare(img: &Gray, target_height: usize, min_width: usize, int_mode: bool, rng: &mut TRand) -> Result<Prepared> {
+pub fn prepare(
+    img: &Gray,
+    target_height: usize,
+    min_width: usize,
+    int_mode: bool,
+    rng: &mut TRand,
+) -> Result<Prepared> {
     if img.w == 0 || img.h == 0 {
         return Err(Error::EmptyImage { w: img.w, h: img.h });
     }
     let (scaled, scale) = netinput::pre_scale(&Pix::Gray(img.clone()), target_height);
     if scaled.w() < min_width || scaled.h() < min_width {
-        return Err(Error::ImageTooSmall { w: img.w, h: img.h, scaled_w: scaled.w(), min_width });
+        return Err(Error::ImageTooSmall {
+            w: img.w,
+            h: img.h,
+            scaled_w: scaled.w(),
+            min_width,
+        });
     }
     let input = netinput::prepare_pix_input(&scaled, (target_height, 0, 1), int_mode, rng)?;
     Ok(Prepared { input, scale })
@@ -365,7 +477,16 @@ mod tests {
     #[test]
     fn unsharp_matches_previous() {
         let mut st = 0x2545_f491_4f6c_dd1du64;
-        for (w, h) in [(1, 1), (3, 3), (4, 7), (5, 5), (6, 2), (17, 9), (64, 33), (131, 40)] {
+        for (w, h) in [
+            (1, 1),
+            (3, 3),
+            (4, 7),
+            (5, 5),
+            (6, 2),
+            (17, 9),
+            (64, 33),
+            (131, 40),
+        ] {
             let data: Vec<u8> = (0..w * h)
                 .map(|_| {
                     st ^= st << 13;
@@ -377,7 +498,11 @@ mod tests {
             let g = Gray { w, h, data };
             for hw in [1, 2] {
                 for fract in [0.1f32, 0.2, 0.3, 0.5, 0.7] {
-                    assert_eq!(unsharp_2d(&g, hw, fract).data, unsharp_2d_ref(&g, hw, fract).data, "{w}x{h} hw={hw} f={fract}");
+                    assert_eq!(
+                        unsharp_2d(&g, hw, fract).data,
+                        unsharp_2d_ref(&g, hw, fract).data,
+                        "{w}x{h} hw={hw} f={fract}"
+                    );
                 }
             }
         }
@@ -386,20 +511,38 @@ mod tests {
     #[test]
     fn scaling_three_cases() {
         // < 0.02 scale: pixScaleSmooth (no panic); a very large image shrinks to 36 px
-        let g = Gray { w: 200, h: 2000, data: (0..400_000).map(|i| (i % 251) as u8).collect() };
+        let g = Gray {
+            w: 200,
+            h: 2000,
+            data: (0..400_000).map(|i| (i % 251) as u8).collect(),
+        };
         let f = 36.0 / 2000.0;
         let s = pix_scale(&g, f, f);
         assert_eq!((s.w, s.h), (4, 36));
         // image narrower than the filter: Leptonica 1x1 ("ridiculously small")
-        let n = Gray { w: 40, h: 2000, data: vec![9; 80_000] };
+        let n = Gray {
+            w: 40,
+            h: 2000,
+            data: vec![9; 80_000],
+        };
         assert_eq!(pix_scale(&n, f, f).data, vec![9]);
         // 1-pixel width shrinks to width 0 under extreme downscaling: not a panic, an empty image
-        let g = Gray { w: 1, h: 100, data: vec![7; 100] };
+        let g = Gray {
+            w: 1,
+            h: 100,
+            data: vec![7; 100],
+        };
         let s = pix_scale(&g, 0.36, 0.36);
         assert_eq!(s.w, 0);
         // prepare: empty and very small inputs return an error
         let mut rng = TRand::new(0);
-        assert!(matches!(prepare(&Gray::new(0, 3), 36, 4, true, &mut rng), Err(Error::EmptyImage { .. })));
-        assert!(matches!(prepare(&g, 36, 4, true, &mut rng), Err(Error::ImageTooSmall { .. })));
+        assert!(matches!(
+            prepare(&Gray::new(0, 3), 36, 4, true, &mut rng),
+            Err(Error::EmptyImage { .. })
+        ));
+        assert!(matches!(
+            prepare(&g, 36, 4, true, &mut rng),
+            Err(Error::ImageTooSmall { .. })
+        ));
     }
 }

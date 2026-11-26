@@ -20,9 +20,13 @@ use crate::io::{self, ImageFormat};
 /// Leptonica/library lines (bytes: file names may not be UTF-8).
 pub(crate) type Lines = Vec<Vec<u8>>;
 
-fn line(out: &mut Lines, s: impl AsRef<[u8]>) { out.push(s.as_ref().to_vec()); }
+fn line(out: &mut Lines, s: impl AsRef<[u8]>) {
+    out.push(s.as_ref().to_vec());
+}
 
-fn cat(parts: &[&[u8]]) -> Vec<u8> { parts.concat() }
+fn cat(parts: &[&[u8]]) -> Vec<u8> {
+    parts.concat()
+}
 
 /// `findFileFormatBuffer` (+ `findTiffCompression` on files): unrecognized format is `Unknown`. If `data` is
 /// shorter than 12 bytes (in memory), the trailing zeros of the C string are read.
@@ -54,7 +58,9 @@ pub(crate) fn find_format_stream(data: &[u8], out: &mut Lines) -> ImageFormat {
 
 /// Whether libtiff `TIFFClientOpen` (header + first directory) succeeds: `io`'s TIFF reader reports only in
 /// these two cases that the TIFF header is invalid / the directory could not be read.
-pub(crate) fn tiff_opens(data: &[u8]) -> bool { io::tiff_opens(data) }
+pub(crate) fn tiff_opens(data: &[u8]) -> bool {
+    io::tiff_opens(data)
+}
 
 /// `fopenReadStream(filename)`: first the path, otherwise (as in Leptonica) only the file name (tail) in the working directory.
 pub(crate) fn fopen_read_stream(name: &[u8], out: &mut Lines) -> Option<Vec<u8>> {
@@ -69,7 +75,15 @@ pub(crate) fn fopen_read_stream(name: &[u8], out: &mut Lines) -> Option<Vec<u8>>
     if let Ok(d) = std::fs::read(bytes_path(tail)) {
         return Some(d);
     }
-    line(out, cat(&[b"Error in fopenReadStream: failed to open locally with tail ", tail, b" for filename ", name]));
+    line(
+        out,
+        cat(&[
+            b"Error in fopenReadStream: failed to open locally with tail ",
+            tail,
+            b" for filename ",
+            name,
+        ]),
+    );
     None
 }
 
@@ -79,18 +93,26 @@ fn bytes_path(b: &[u8]) -> std::path::PathBuf {
     std::path::PathBuf::from(std::ffi::OsStr::from_bytes(b))
 }
 #[cfg(not(unix))]
-fn bytes_path(b: &[u8]) -> std::path::PathBuf { std::path::PathBuf::from(String::from_utf8_lossy(b).into_owned()) }
+fn bytes_path(b: &[u8]) -> std::path::PathBuf {
+    std::path::PathBuf::from(String::from_utf8_lossy(b).into_owned())
+}
 
 /// `pixRead(filename)`: single page (first page for TIFF). On failure, Leptonica lines go to `out`.
 pub(crate) fn pix_read(name: &[u8], out: &mut Lines) -> Option<(io::Image, Vec<u8>)> {
     let Some(data) = fopen_read_stream(name, out) else {
-        line(out, cat(&[b"Leptonica Error in pixRead: image file not found: ", name]));
+        line(
+            out,
+            cat(&[b"Leptonica Error in pixRead: image file not found: ", name]),
+        );
         return None;
     };
     match pix_read_stream(&data, out) {
         Some(img) => Some((img, data)),
         None => {
-            line(out, cat(&[b"Leptonica Error in pixRead: pix not read: ", name]));
+            line(
+                out,
+                cat(&[b"Leptonica Error in pixRead: pix not read: ", name]),
+            );
             None
         }
     }
@@ -137,15 +159,24 @@ fn read_as(f: ImageFormat, data: &[u8], mem: bool, out: &mut Lines) -> Option<io
     let func = if mem { "pixReadMem" } else { "pixReadStream" };
     match f {
         ImageFormat::Ps => {
-            line(out, format!("Error in {func}: PostScript reading is not supported"));
+            line(
+                out,
+                format!("Error in {func}: PostScript reading is not supported"),
+            );
             return None;
         }
         ImageFormat::Pdf => {
-            line(out, format!("Error in {func}: Pdf reading is not supported"));
+            line(
+                out,
+                format!("Error in {func}: Pdf reading is not supported"),
+            );
             return None;
         }
         ImageFormat::Unknown => {
-            line(out, format!("Error in {func}: Unknown format: no pix returned"));
+            line(
+                out,
+                format!("Error in {func}: Unknown format: no pix returned"),
+            );
             return None;
         }
         _ => {}
@@ -172,7 +203,10 @@ fn read_as(f: ImageFormat, data: &[u8], mem: bool, out: &mut Lines) -> Option<io
         Ok(img) => Some(img),
         Err(lines) => {
             out.extend(lines);
-            line(out, format!("Error in {func}: {}: no pix returned", fmt_name(f, mem)));
+            line(
+                out,
+                format!("Error in {func}: {}: no pix returned", fmt_name(f, mem)),
+            );
             None
         }
     }
@@ -192,10 +226,24 @@ fn strict_failure(f: ImageFormat, data: &[u8], mem: bool) -> Option<Lines> {
 }
 
 /// When reading from memory (Leptonica `memio_png_read_data`) the truncated-data message differs.
-fn png_mem_msg(m: String, mem: bool) -> String { if mem && m == "Read Error" { "read error in memio_png_read_data".into() } else { m } }
+fn png_mem_msg(m: String, mem: bool) -> String {
+    if mem && m == "Read Error" {
+        "read error in memio_png_read_data".into()
+    } else {
+        m
+    }
+}
 
 fn png_internal(mem: bool) -> Vec<u8> {
-    format!("Error in {}: internal png error", if mem { "pixReadMemPng" } else { "pixReadStreamPng" }).into_bytes()
+    format!(
+        "Error in {}: internal png error",
+        if mem {
+            "pixReadMemPng"
+        } else {
+            "pixReadStreamPng"
+        }
+    )
+    .into_bytes()
 }
 
 // ------------------------------------------------------------ PNG
@@ -205,7 +253,11 @@ fn crc32(d: &[u8]) -> u32 {
     for &b in d {
         c ^= b as u32;
         for _ in 0..8 {
-            c = if c & 1 != 0 { 0xedb8_8320 ^ (c >> 1) } else { c >> 1 };
+            c = if c & 1 != 0 {
+                0xedb8_8320 ^ (c >> 1)
+            } else {
+                c >> 1
+            };
         }
     }
     !c
@@ -238,7 +290,9 @@ fn png_check(d: &[u8]) -> Option<String> {
     }
 }
 
-fn png_lines(libpng: &str) -> Lines { vec![format!("libpng error: {libpng}").into_bytes()] }
+fn png_lines(libpng: &str) -> Lines {
+    vec![format!("libpng error: {libpng}").into_bytes()]
+}
 
 // ------------------------------------------------------------ per-format internal messages
 
@@ -264,17 +318,33 @@ fn inner_messages(f: ImageFormat, data: &[u8], err: &str, mem: bool) -> Lines {
             }
         }
         ImageFormat::Gif => {
-            if let Some(n) = err.strip_prefix("gif: ").and_then(|m| m.split(' ').next()).and_then(|n| n.parse::<u32>().ok()) {
-                line(&mut out, format!("Error in gifToPix: There are {n} images in the file; gifanim is not supported"));
+            if let Some(n) = err
+                .strip_prefix("gif: ")
+                .and_then(|m| m.split(' ').next())
+                .and_then(|n| n.parse::<u32>().ok())
+            {
+                line(
+                    &mut out,
+                    format!(
+                        "Error in gifToPix: There are {n} images in the file; gifanim is not supported"
+                    ),
+                );
             } else {
                 line(&mut out, "Error in gifToPix: failed to read GIF data");
             }
             if !mem {
-                line(&mut out, "Error in pixReadStreamGif: failed to read gif from file data");
+                line(
+                    &mut out,
+                    "Error in pixReadStreamGif: failed to read gif from file data",
+                );
             }
         }
         ImageFormat::WebP => {
-            let m = if webp_get_info(data) { "WebP decode failed" } else { "Invalid WebP file" };
+            let m = if webp_get_info(data) {
+                "WebP decode failed"
+            } else {
+                "Invalid WebP file"
+            };
             line(&mut out, format!("Error in pixReadMemWebP: {m}"));
         }
         ImageFormat::Jp2 => out.extend(jp2_messages(data)),
@@ -319,18 +389,25 @@ fn bmp_check(d: &[u8]) -> Option<String> {
     }
     height = height.abs();
     if ihbytes != 40 && ihbytes != 108 && ihbytes != 124 {
-        return Some(format!("Error in pixReadMemBmp: invalid ihbytes = {}; not in {{40, 108, 124}}", ihbytes as i32));
+        return Some(format!(
+            "Error in pixReadMemBmp: invalid ihbytes = {}; not in {{40, 108, 124}}",
+            ihbytes as i32
+        ));
     }
     if width as i64 * height as i64 > 400_000_000 {
         return e("npixels too large");
     }
     if ![1, 2, 4, 8, 16, 24, 32].contains(&depth) {
-        return Some(format!("Error in pixReadMemBmp: invalid depth = {depth}; not in {{1, 2, 4, 8, 16, 24, 32}}"));
+        return Some(format!(
+            "Error in pixReadMemBmp: invalid depth = {depth}; not in {{1, 2, 4, 8, 16, 24, 32}}"
+        ));
     }
     let fdatabpl = (4 * ((width as i64 * depth as i64 + 31) / 32)) as i32;
     let fdatabytes = fdatabpl.wrapping_mul(height);
     if imagebytes != 0 && imagebytes != fdatabytes {
-        return Some(format!("Error in pixReadMemBmp: invalid imagebytes = {imagebytes}; not equal to fdatabytes = {fdatabytes}"));
+        return Some(format!(
+            "Error in pixReadMemBmp: invalid imagebytes = {imagebytes}; not equal to fdatabytes = {fdatabytes}"
+        ));
     }
     let cmapbytes = offset.wrapping_sub(14).wrapping_sub(ihbytes as i32);
     let ncolors = cmapbytes / 4;
@@ -342,7 +419,9 @@ fn bmp_check(d: &[u8]) -> Option<String> {
     }
     let maxcolors = if depth <= 8 { 1 << depth } else { 0 };
     if ncolors > maxcolors {
-        return Some(format!("Error in pixReadMemBmp: cmap too large for depth {depth}: ncolors = {ncolors} > maxcolors = {maxcolors}"));
+        return Some(format!(
+            "Error in pixReadMemBmp: cmap too large for depth {depth}: ncolors = {ncolors} > maxcolors = {maxcolors}"
+        ));
     }
     if d.len() as i64 != offset as i64 + fdatabytes as i64 {
         return e("size incommensurate with image data");
@@ -355,7 +434,12 @@ fn pnm_messages(d: &[u8], err: &str) -> Lines {
     let mut out = Lines::new();
     let m = err.strip_prefix("pnm: ").unwrap_or(err);
     let ty = d.get(1).map_or(0, |c| c.wrapping_sub(b'0'));
-    let header = |msg: &str| -> Lines { vec![format!("Error in freadHeaderPnm: {msg}").into_bytes(), b"Error in pixReadStreamPnm: header read failed".to_vec()] };
+    let header = |msg: &str| -> Lines {
+        vec![
+            format!("Error in freadHeaderPnm: {msg}").into_bytes(),
+            b"Error in pixReadStreamPnm: header read failed".to_vec(),
+        ]
+    };
     let h = match m {
         "P missing" | "type could not be read" => Some("invalid read for type"),
         "invalid pnm type" => Some("invalid pnm file"),
@@ -368,7 +452,11 @@ fn pnm_messages(d: &[u8], err: &str) -> Lines {
         "tuple type" => Some("failed reading tuple type"),
         "missing LF after ENDHDR" => Some("missing LF after ENDHDR"),
         "w,h could not be read" => Some("invalid read for w,h"),
-        "maxval could not be read" => Some(if ty == 2 || ty == 5 { "invalid read for maxval (2,5)" } else { "invalid read for maxval (3,6)" }),
+        "maxval could not be read" => Some(if ty == 2 || ty == 5 {
+            "invalid read for maxval (2,5)"
+        } else {
+            "invalid read for maxval (3,6)"
+        }),
         "invalid maxval" | "unexpected maxval" => Some("invalid maxval"),
         _ => None,
     };
@@ -399,7 +487,9 @@ fn pnm_maxval(d: &[u8]) -> Option<u32> {
         .flat_map(|l| l.split(|c| c.is_ascii_whitespace()))
         .filter(|t| !t.is_empty())
         .collect();
-    text.get(3).and_then(|t| std::str::from_utf8(t).ok()).and_then(|s| s.parse().ok())
+    text.get(3)
+        .and_then(|t| std::str::from_utf8(t).ok())
+        .and_then(|s| s.parse().ok())
 }
 
 /// libwebp `WebPGetInfo`: whether the RIFF + first chunk header (VP8/VP8L/VP8X) sizes can be read.
@@ -426,14 +516,26 @@ fn jp2_messages(d: &[u8]) -> Lines {
     let mut out = Lines::new();
     let (bps, codec_ok) = read_header_mem_jp2k(d, &mut out);
     if !codec_ok {
-        line(&mut out, "Error in pixReadMemJp2kCore: valid codec not identified");
+        line(
+            &mut out,
+            "Error in pixReadMemJp2kCore: valid codec not identified",
+        );
     } else if bps != 8 {
-        line(&mut out, format!("Error in pixReadMemJp2kCore: found {bps} bps; can only handle 8 bps"));
+        line(
+            &mut out,
+            format!("Error in pixReadMemJp2kCore: found {bps} bps; can only handle 8 bps"),
+        );
     } else if !jp2_has_sot(d) {
         // main header (up to the first SOT) could not be read
-        line(&mut out, "Error in pixReadMemJp2kCore: failed to read the header");
+        line(
+            &mut out,
+            "Error in pixReadMemJp2kCore: failed to read the header",
+        );
     } else {
-        line(&mut out, "Error in pixReadMemJp2kCore: failed to decode the image");
+        line(
+            &mut out,
+            "Error in pixReadMemJp2kCore: failed to decode the image",
+        );
     }
     line(&mut out, "Error in pixReadMemJp2k: pix not read");
     out
@@ -500,8 +602,15 @@ fn read_header_mem_jp2k(d: &[u8], out: &mut Lines) -> (i32, bool) {
 
 /// Whether the first tile part (SOT, FF 90) is present in the codestream.
 fn jp2_has_sot(d: &[u8]) -> bool {
-    let start = if d.starts_with(&[0xff, 0x4f]) { 0 } else { d.windows(4).position(|w| w == b"jp2c").map_or(d.len(), |p| p + 4) };
-    d.get(start..).is_some_and(|s| s.windows(2).any(|w| w == [0xff, 0x90]))
+    let start = if d.starts_with(&[0xff, 0x4f]) {
+        0
+    } else {
+        d.windows(4)
+            .position(|w| w == b"jp2c")
+            .map_or(d.len(), |p| p + 4)
+    };
+    d.get(start..)
+        .is_some_and(|s| s.windows(2).any(|w| w == [0xff, 0x90]))
 }
 
 // ------------------------------------------------------------ JPEG (libjpeg marker reader)
@@ -523,20 +632,25 @@ impl JSrc<'_> {
         }
         self.warn("Premature end of JPEG file".into());
         self.fake += 1;
-        if self.fake % 2 == 1 {
-            0xff
-        } else {
-            0xd9
-        }
+        if self.fake % 2 == 1 { 0xff } else { 0xd9 }
     }
-    fn two(&mut self) -> i64 { ((self.byte() as i64) << 8) | self.byte() as i64 }
-    fn warn(&mut self, m: String) { self.first_warning.get_or_insert(m); }
+    fn two(&mut self) -> i64 {
+        ((self.byte() as i64) << 8) | self.byte() as i64
+    }
+    fn warn(&mut self, m: String) {
+        self.first_warning.get_or_insert(m);
+    }
 }
 
 /// libjpeg `read_markers` (jpeg_read_header) errors; `None`: header read (reached SOS). The second
 /// value: the (first) warning written.
 fn jpeg_header_error(d: &[u8]) -> (Option<String>, Option<String>) {
-    let mut s = JSrc { d, p: 2, first_warning: None, fake: 0 };
+    let mut s = JSrc {
+        d,
+        p: 2,
+        first_warning: None,
+        fake: 0,
+    };
     let mut saw_sof = false;
     let mut comps: Vec<u8> = vec![];
     loop {
@@ -560,7 +674,9 @@ fn jpeg_header_error(d: &[u8]) -> (Option<String>, Option<String>) {
             discarded += 2;
         };
         if discarded != 0 {
-            s.warn(format!("Corrupt JPEG data: {discarded} extraneous bytes before marker 0x{c:02x}"));
+            s.warn(format!(
+                "Corrupt JPEG data: {discarded} extraneous bytes before marker 0x{c:02x}"
+            ));
         }
         let r: std::result::Result<bool, String> = (|| match c {
             0xc0 | 0xc1 | 0xc2 | 0xc9 | 0xca | 0xc3 | 0xc5..=0xc7 | 0xcb | 0xcd..=0xcf => {
@@ -611,7 +727,12 @@ fn jpeg_header_error(d: &[u8]) -> (Option<String>, Option<String>) {
                 Ok(true)
             }
             // jdinput.c consume_markers: JERR_SOF_NO_SOS if SOF was seen, otherwise jpeg_read_header JERR_NO_IMAGE
-            0xd9 => Err(if saw_sof { "Invalid JPEG file structure: missing SOS marker" } else { "JPEG datastream contains no image" }.into()),
+            0xd9 => Err(if saw_sof {
+                "Invalid JPEG file structure: missing SOS marker"
+            } else {
+                "JPEG datastream contains no image"
+            }
+            .into()),
             0xd8 => Err("Invalid JPEG file structure: two SOI markers".into()),
             0xc4 => {
                 let mut length = s.two() - 2;
@@ -714,7 +835,10 @@ fn jpeg_messages(d: &[u8], mem: bool) -> Lines {
                 line(&mut out, "Premature end of JPEG file");
             }
             if let Some((scanline, nwarn)) = io::jpeg::leptonica_abort(d) {
-                line(&mut out, format!("Error in {func}: read error at scanline {scanline}; nwarn = {nwarn}"));
+                line(
+                    &mut out,
+                    format!("Error in {func}: read error at scanline {scanline}; nwarn = {nwarn}"),
+                );
             }
             line(&mut out, format!("Error in {func}: bad data"));
         }
@@ -731,12 +855,19 @@ pub(crate) fn tiff_mem_open_failure(d: &[u8]) -> Lines {
     let mut out = Lines::new();
     if d.len() >= 8 {
         let le = d[0] == b'I';
-        let off = if le { u32::from_le_bytes([d[4], d[5], d[6], d[7]]) } else { u32::from_be_bytes([d[4], d[5], d[6], d[7]]) } as usize;
+        let off = if le {
+            u32::from_le_bytes([d[4], d[5], d[6], d[7]])
+        } else {
+            u32::from_be_bytes([d[4], d[5], d[6], d[7]])
+        } as usize;
         if off + 2 > d.len() {
             line(&mut out, "Bad file: amount too big: 2");
         }
     }
-    line(&mut out, "Error in pixReadMemFromMultipageTiff: tiff stream not opened");
+    line(
+        &mut out,
+        "Error in pixReadMemFromMultipageTiff: tiff stream not opened",
+    );
     out
 }
 
@@ -746,7 +877,10 @@ mod tests {
 
     #[test]
     fn png_truncated() {
-        assert_eq!(png_check(&[137, 80, 78, 71, 13, 10, 26, 10, 0, 0]).as_deref(), Some("Read Error"));
+        assert_eq!(
+            png_check(&[137, 80, 78, 71, 13, 10, 26, 10, 0, 0]).as_deref(),
+            Some("Read Error")
+        );
         let mut ok = vec![137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 0];
         ok.extend_from_slice(b"IEND");
         ok.extend_from_slice(&crc32(b"IEND").to_be_bytes());

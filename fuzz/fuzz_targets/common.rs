@@ -25,7 +25,9 @@ pub fn model_path() -> PathBuf {
 
 pub fn model_bytes() -> &'static [u8] {
     static B: OnceLock<Vec<u8>> = OnceLock::new();
-    B.get_or_init(|| std::fs::read(model_path()).expect("could not read fuzz model (TESSEROXIDE_FUZZ_MODEL)"))
+    B.get_or_init(|| {
+        std::fs::read(model_path()).expect("could not read fuzz model (TESSEROXIDE_FUZZ_MODEL)")
+    })
 }
 
 pub fn engine() -> &'static Engine {
@@ -49,5 +51,10 @@ pub fn probe_image() -> Gray {
 
 /// Tight limits so the run time stays bounded on malicious inputs.
 pub fn tight_opts(tight_crop: bool) -> Options {
-    Options { tight_crop, max_scaled_width: 4096, max_input_pixels: 1 << 20, ..Options::default() }
+    Options {
+        tight_crop,
+        max_scaled_width: 4096,
+        max_input_pixels: 1 << 20,
+        ..Options::default()
+    }
 }

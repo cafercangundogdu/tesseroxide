@@ -250,7 +250,11 @@ impl TagTree {
         if node < nn {
             parent[node] = NO_PARENT;
         }
-        Some(TagTree { parent, value: vec![999; nn], low: vec![0; nn] })
+        Some(TagTree {
+            parent,
+            value: vec![999; nn],
+            low: vec![0; nn],
+        })
     }
     fn reset(&mut self) {
         self.value.iter_mut().for_each(|v| *v = 999);
@@ -306,7 +310,14 @@ struct Bio<'a> {
 }
 
 impl<'a> Bio<'a> {
-    fn new(d: &'a [u8]) -> Bio<'a> { Bio { d, bp: 0, buf: 0, ct: 0 } }
+    fn new(d: &'a [u8]) -> Bio<'a> {
+        Bio {
+            d,
+            bp: 0,
+            buf: 0,
+            ct: 0,
+        }
+    }
     fn bytein(&mut self) -> bool {
         self.buf = (self.buf << 8) & 0xffff;
         self.ct = if self.buf == 0xff00 { 7 } else { 8 };
@@ -362,7 +373,9 @@ struct Band {
 }
 
 impl Band {
-    fn is_empty(&self) -> bool { self.x1 - self.x0 == 0 || self.y1 - self.y0 == 0 }
+    fn is_empty(&self) -> bool {
+        self.x1 - self.x0 == 0 || self.y1 - self.y0 == 0
+    }
 }
 
 struct Resolution {
@@ -394,15 +407,25 @@ const MAX_TILE_SAMPLES: u64 = 1 << 27;
 const MAX_CBLKS: u64 = 1 << 22;
 
 #[inline]
-fn ceildivpow2_i(a: i32, b: u32) -> i32 { ((a as i64 + (1i64 << b) - 1) >> b) as i32 }
+fn ceildivpow2_i(a: i32, b: u32) -> i32 {
+    ((a as i64 + (1i64 << b) - 1) >> b) as i32
+}
 #[inline]
-fn ceildivpow2_i64(a: i64, b: u32) -> i32 { ((a + (1i64 << b) - 1) >> b) as i32 }
+fn ceildivpow2_i64(a: i64, b: u32) -> i32 {
+    ((a + (1i64 << b) - 1) >> b) as i32
+}
 #[inline]
-fn ceildiv_u(a: u32, b: u32) -> u32 { ((a as u64 + b as u64 - 1) / b as u64) as u32 }
+fn ceildiv_u(a: u32, b: u32) -> u32 {
+    ((a as u64 + b as u64 - 1) / b as u64) as u32
+}
 #[inline]
-fn ceildiv_i(a: i32, b: i32) -> i32 { ((a as i64 + b as i64 - 1) / b as i64) as i32 }
+fn ceildiv_i(a: i32, b: i32) -> i32 {
+    ((a as i64 + b as i64 - 1) / b as i64) as i32
+}
 #[inline]
-fn ceildivpow2_u(a: u32, b: u32) -> u32 { ((a as u64 + (1u64 << b) - 1) >> b) as u32 }
+fn ceildivpow2_u(a: u32, b: u32) -> u32 {
+    ((a as u64 + (1u64 << b) - 1) >> b) as u32
+}
 
 /// `opj_tcd_init_tile` (decoder): sets up the tile structure.
 pub(super) fn init_tile(cp: &Cp, image: &mut ImageHdr, tileno: u32) -> Result<Tile, String> {
@@ -461,8 +484,16 @@ pub(super) fn init_tile(cp: &Cp, image: &mut ImageHdr, tileno: u32) -> Result<Ti
             if br_y > i32::MAX as u32 {
                 return Err("integer overflow".into());
             }
-            let pw = if rx0 == rx1 { 0 } else { ((br_x as i32 - tl_prc_x_start) >> pdx) as u32 };
-            let ph = if ry0 == ry1 { 0 } else { ((br_y as i32 - tl_prc_y_start) >> pdy) as u32 };
+            let pw = if rx0 == rx1 {
+                0
+            } else {
+                ((br_x as i32 - tl_prc_x_start) >> pdx) as u32
+            };
+            let ph = if ry0 == ry1 {
+                0
+            } else {
+                ((br_y as i32 - tl_prc_y_start) >> pdy) as u32
+            };
             let nprec = pw as u64 * ph as u64;
             if nprec > MAX_CBLKS {
                 return Err("too many precincts".into());
@@ -470,7 +501,13 @@ pub(super) fn init_tile(cp: &Cp, image: &mut ImageHdr, tileno: u32) -> Result<Ti
             let (tlcbgxstart, tlcbgystart, cbgw, cbgh, numbands) = if resno == 0 {
                 (tl_prc_x_start, tl_prc_y_start, pdx, pdy, 1)
             } else {
-                (ceildivpow2_i(tl_prc_x_start, 1), ceildivpow2_i(tl_prc_y_start, 1), pdx.wrapping_sub(1), pdy.wrapping_sub(1), 3)
+                (
+                    ceildivpow2_i(tl_prc_x_start, 1),
+                    ceildivpow2_i(tl_prc_y_start, 1),
+                    pdx.wrapping_sub(1),
+                    pdy.wrapping_sub(1),
+                    3,
+                )
             };
             let cblkwexpn = tccp.cblkw.min(cbgw);
             let cblkhexpn = tccp.cblkh.min(cbgh);
@@ -479,7 +516,13 @@ pub(super) fn init_tile(cp: &Cp, image: &mut ImageHdr, tileno: u32) -> Result<Ti
                 let ss = tccp.stepsizes.get(step).copied().unwrap_or_default();
                 step += 1;
                 let (bno, bx0, by0, bx1, by1) = if resno == 0 {
-                    (0u32, ceildivpow2_i(tc_x0, level_no), ceildivpow2_i(tc_y0, level_no), ceildivpow2_i(tc_x1, level_no), ceildivpow2_i(tc_y1, level_no))
+                    (
+                        0u32,
+                        ceildivpow2_i(tc_x0, level_no),
+                        ceildivpow2_i(tc_y0, level_no),
+                        ceildivpow2_i(tc_x1, level_no),
+                        ceildivpow2_i(tc_y1, level_no),
+                    )
                 } else {
                     let bno = bandno as u32 + 1;
                     let x0b = (bno & 1) as i64;
@@ -503,12 +546,15 @@ pub(super) fn init_tile(cp: &Cp, image: &mut ImageHdr, tileno: u32) -> Result<Ti
                     1
                 };
                 let rb = ic.prec as i32 + log2_gain;
-                let stepsize = ((1.0 + ss.mant as f64 / 2048.0) * 2f64.powf((rb - ss.expn) as f64)) as f32;
+                let stepsize =
+                    ((1.0 + ss.mant as f64 / 2048.0) * 2f64.powf((rb - ss.expn) as f64)) as f32;
                 let numbps = ss.expn + tccp.numgbits as i32 - 1;
                 let mut precincts = Vec::with_capacity(nprec as usize);
                 for precno in 0..nprec as u32 {
-                    let cbgxstart = tlcbgxstart.wrapping_add(((precno % pw) as i32).wrapping_mul(1i32.wrapping_shl(cbgw)));
-                    let cbgystart = tlcbgystart.wrapping_add(((precno / pw) as i32).wrapping_mul(1i32.wrapping_shl(cbgh)));
+                    let cbgxstart = tlcbgxstart
+                        .wrapping_add(((precno % pw) as i32).wrapping_mul(1i32.wrapping_shl(cbgw)));
+                    let cbgystart = tlcbgystart
+                        .wrapping_add(((precno / pw) as i32).wrapping_mul(1i32.wrapping_shl(cbgh)));
                     let cbgxend = cbgxstart.wrapping_add(1i32.wrapping_shl(cbgw));
                     let cbgyend = cbgystart.wrapping_add(1i32.wrapping_shl(cbgh));
                     let px0 = cbgxstart.max(bx0);
@@ -548,9 +594,24 @@ pub(super) fn init_tile(cp: &Cp, image: &mut ImageHdr, tileno: u32) -> Result<Ti
                         imsbtree: TagTree::new(cw, ch),
                     });
                 }
-                bands.push(Band { bandno: bno, x0: bx0, y0: by0, x1: bx1, y1: by1, numbps, stepsize, precincts });
+                bands.push(Band {
+                    bandno: bno,
+                    x0: bx0,
+                    y0: by0,
+                    x1: bx1,
+                    y1: by1,
+                    numbps,
+                    stepsize,
+                    precincts,
+                });
             }
-            resolutions.push(Resolution { x0: rx0, y0: ry0, x1: rx1, y1: ry1, bands });
+            resolutions.push(Resolution {
+                x0: rx0,
+                y0: ry0,
+                x1: rx1,
+                y1: ry1,
+                bands,
+            });
         }
         comps.push(TileComp {
             x0: tc_x0,
@@ -641,12 +702,24 @@ fn packet_lists(cp: &Cp, image: &ImageHdr, tileno: u32) -> Result<Vec<Vec<Packet
             let py0 = (ry0 >> pdy) << pdy;
             let px1 = ceildivpow2_u(rx1, pdx).wrapping_shl(pdx);
             let py1 = ceildivpow2_u(ry1, pdy).wrapping_shl(pdy);
-            let pw = if rx0 == rx1 { 0 } else { px1.wrapping_sub(px0) >> pdx };
-            let ph = if ry0 == ry1 { 0 } else { py1.wrapping_sub(py0) >> pdy };
+            let pw = if rx0 == rx1 {
+                0
+            } else {
+                px1.wrapping_sub(px0) >> pdx
+            };
+            let ph = if ry0 == ry1 {
+                0
+            } else {
+                py1.wrapping_sub(py0) >> pdy
+            };
             max_prec = max_prec.max(pw.wrapping_mul(ph));
             res.push(PiRes { pdx, pdy, pw, ph });
         }
-        comps.push(PiComp { dx: ic.dx, dy: ic.dy, res });
+        comps.push(PiComp {
+            dx: ic.dx,
+            dy: ic.dy,
+            res,
+        });
     }
     let step_p = 1u32;
     let step_c = max_prec.wrapping_mul(step_p);
@@ -659,18 +732,44 @@ fn packet_lists(cp: &Cp, image: &ImageHdr, tileno: u32) -> Result<Vec<Vec<Packet
     if include_size as u64 > MAX_INCLUDE_BITS {
         return Err("packet count too large".into());
     }
-    let mut include = Include { bits: vec![0; (include_size as usize).div_ceil(64)], size: include_size };
+    let mut include = Include {
+        bits: vec![0; (include_size as usize).div_ceil(64)],
+        size: include_size,
+    };
 
     let mut lists = Vec::new();
     for pino in 0..=tcp.numpocs {
         let (prg, resno0, compno0, resno1, compno1, layno1) = if tcp.poc {
             let pc = tcp.pocs[pino as usize];
-            (pc.prg, pc.resno0, pc.compno0, pc.resno1, pc.compno1, pc.layno1.min(tcp.numlayers))
+            (
+                pc.prg,
+                pc.resno0,
+                pc.compno0,
+                pc.resno1,
+                pc.compno1,
+                pc.layno1.min(tcp.numlayers),
+            )
         } else {
             (tcp.prg, 0, 0, max_res, numcomps, tcp.numlayers)
         };
         let mut out = Vec::new();
-        let ctx = PiCtx { comps: &comps, numcomps, tx0, ty0, tx1, ty1, step_l, step_r, step_c, step_p, resno0, compno0, resno1, compno1, layno1 };
+        let ctx = PiCtx {
+            comps: &comps,
+            numcomps,
+            tx0,
+            ty0,
+            tx1,
+            ty1,
+            step_l,
+            step_r,
+            step_c,
+            step_p,
+            resno0,
+            compno0,
+            resno1,
+            compno1,
+            layno1,
+        };
         if prg == -1 {
             lists.push(None);
             continue;
@@ -682,7 +781,10 @@ fn packet_lists(cp: &Cp, image: &ImageHdr, tileno: u32) -> Result<Vec<Vec<Packet
         lists.push(Some(out));
     }
     // unknown progression order (COD) -> OpenJPEG errors out without decoding packets
-    lists.into_iter().map(|l| l.ok_or_else(|| "unknown progression order".to_string())).collect()
+    lists
+        .into_iter()
+        .map(|l| l.ok_or_else(|| "unknown progression order".to_string()))
+        .collect()
 }
 
 struct PiCtx<'a> {
@@ -743,7 +845,10 @@ impl PiCtx<'_> {
         let res = &comp.res[resno as usize];
         let levelno = comp.res.len() as u32 - 1 - resno;
         let (cdx, cdy) = (comp.dx as u64, comp.dy as u64);
-        if levelno >= 64 || ((cdx << levelno) >> levelno) as u32 != comp.dx || ((cdy << levelno) >> levelno) as u32 != comp.dy {
+        if levelno >= 64
+            || ((cdx << levelno) >> levelno) as u32 != comp.dx
+            || ((cdy << levelno) >> levelno) as u32 != comp.dy
+        {
             return None;
         }
         let cd = |a: u64, b: u64| ((a + b - 1) / b) as u32;
@@ -753,13 +858,21 @@ impl PiCtx<'_> {
         let try1 = cd(self.ty1 as u64, cdy << levelno);
         let rpx = res.pdx + levelno;
         let rpy = res.pdy + levelno;
-        if rpx >= 64 || rpy >= 64 || ((cdx << rpx) >> rpx) as u32 != comp.dx || ((cdy << rpy) >> rpy) as u32 != comp.dy {
+        if rpx >= 64
+            || rpy >= 64
+            || ((cdx << rpx) >> rpx) as u32 != comp.dx
+            || ((cdy << rpy) >> rpy) as u32 != comp.dy
+        {
             return None;
         }
-        if !(y % (cdy << rpy) == 0 || (y == self.ty0 as u64 && ((try0 as u64) << levelno) % (1u64 << rpy) != 0)) {
+        if !(y % (cdy << rpy) == 0
+            || (y == self.ty0 as u64 && ((try0 as u64) << levelno) % (1u64 << rpy) != 0))
+        {
             return None;
         }
-        if !(x % (cdx << rpx) == 0 || (x == self.tx0 as u64 && ((trx0 as u64) << levelno) % (1u64 << rpx) != 0)) {
+        if !(x % (cdx << rpx) == 0
+            || (x == self.tx0 as u64 && ((trx0 as u64) << levelno) % (1u64 << rpx) != 0))
+        {
             return None;
         }
         if res.pw == 0 || res.ph == 0 {
@@ -775,7 +888,15 @@ impl PiCtx<'_> {
 
     /// Marks and appends a packet; false: the iterator must stop (index out of bounds).
     #[inline]
-    fn emit(&self, inc: &mut Include, out: &mut Vec<Packet>, c: u32, r: u32, p: u32, l: u32) -> bool {
+    fn emit(
+        &self,
+        inc: &mut Include,
+        out: &mut Vec<Packet>,
+        c: u32,
+        r: u32,
+        p: u32,
+        l: u32,
+    ) -> bool {
         match inc.take(self.index(l, r, c, p)) {
             None => false,
             Some(true) => {
@@ -794,8 +915,16 @@ impl PiCtx<'_> {
             0 | 1 => {
                 // LRCP / RLCP
                 let lr = prg == 0;
-                let (o1, o2) = if lr { (self.layno1, self.resno1) } else { (self.resno1, self.layno1) };
-                let (s1, s2) = if lr { (0, self.resno0) } else { (self.resno0, 0) };
+                let (o1, o2) = if lr {
+                    (self.layno1, self.resno1)
+                } else {
+                    (self.resno1, self.layno1)
+                };
+                let (s1, s2) = if lr {
+                    (0, self.resno0)
+                } else {
+                    (self.resno0, 0)
+                };
                 for a in s1..o1 {
                     for b in s2..o2 {
                         let (layno, resno) = if lr { (a, b) } else { (b, a) };
@@ -910,13 +1039,25 @@ impl PiCtx<'_> {
 
 /// `opj_tcd_is_subband_area_of_interest` (window = image area)
 #[allow(clippy::too_many_arguments)]
-fn subband_of_interest(win: (u32, u32, u32, u32), tilec: &TileComp, ic: &ImageComp, qmfbid: u32, resno: u32, bandno: u32, b: (i32, i32, i32, i32)) -> bool {
+fn subband_of_interest(
+    win: (u32, u32, u32, u32),
+    tilec: &TileComp,
+    ic: &ImageComp,
+    qmfbid: u32,
+    resno: u32,
+    bandno: u32,
+    b: (i32, i32, i32, i32),
+) -> bool {
     let margin = if qmfbid == 1 { 2u32 } else { 3 };
     let tcx0 = (tilec.x0 as u32).max(ceildiv_u(win.0, ic.dx));
     let tcy0 = (tilec.y0 as u32).max(ceildiv_u(win.1, ic.dy));
     let tcx1 = (tilec.x1 as u32).min(ceildiv_u(win.2, ic.dx));
     let tcy1 = (tilec.y1 as u32).min(ceildiv_u(win.3, ic.dy));
-    let nb = if resno == 0 { tilec.numresolutions - 1 } else { tilec.numresolutions - resno };
+    let nb = if resno == 0 {
+        tilec.numresolutions - 1
+    } else {
+        tilec.numresolutions - resno
+    };
     let x0b = bandno & 1;
     let y0b = bandno >> 1;
     let map = |t: u32, o: u32| -> u32 {
@@ -924,7 +1065,11 @@ fn subband_of_interest(win: (u32, u32, u32, u32), tilec: &TileComp, ic: &ImageCo
             t
         } else {
             let off = (1u64 << (nb - 1)) * o as u64;
-            if t as u64 <= off { 0 } else { ceildivpow2_u((t as u64 - off) as u32, nb) }
+            if t as u64 <= off {
+                0
+            } else {
+                ceildivpow2_u((t as u64 - off) as u32, nb)
+            }
         }
     };
     let mut tbx0 = map(tcx0, x0b);
@@ -975,7 +1120,13 @@ fn init_seg(cblk: &mut Cblk, index: u32, cblksty: u32, first: bool) {
     seg.maxpasses = if cblksty & CBLKSTY_TERMALL != 0 {
         1
     } else if cblksty & CBLKSTY_LAZY != 0 {
-        if first { 10 } else if prev == 1 || prev == 10 { 2 } else { 1 }
+        if first {
+            10
+        } else if prev == 1 || prev == 10 {
+            2
+        } else {
+            1
+        }
     } else {
         109
     };
@@ -998,7 +1149,14 @@ pub(super) struct TileDecoder<'a> {
 
 impl TileDecoder<'_> {
     /// `opj_t2_read_packet_header`: (whether there is data, bytes read)
-    fn read_packet_header(&mut self, tile: &mut Tile, pk: Packet, src: &[u8], pos: usize, max_len: usize) -> Result<(bool, usize), String> {
+    fn read_packet_header(
+        &mut self,
+        tile: &mut Tile,
+        pk: Packet,
+        src: &[u8],
+        pos: usize,
+        max_len: usize,
+    ) -> Result<(bool, usize), String> {
         let (compno, resno, precno, layno) = pk;
         let tcp_csty = self.cp.tcps[self.tileno as usize].csty;
         let cblksty = self.cp.tcps[self.tileno as usize].tccps[compno as usize].cblksty;
@@ -1008,7 +1166,9 @@ impl TileDecoder<'_> {
                 if band.is_empty() {
                     continue;
                 }
-                let Some(prc) = band.precincts.get_mut(precno as usize) else { return Err("invalid precinct".into()) };
+                let Some(prc) = band.precincts.get_mut(precno as usize) else {
+                    return Err("invalid precinct".into());
+                };
                 if let Some(t) = prc.incltree.as_mut() {
                     t.reset();
                 }
@@ -1023,7 +1183,11 @@ impl TileDecoder<'_> {
         }
         let mut cur = pos;
         let end = pos + max_len;
-        if tcp_csty & CP_CSTY_SOP != 0 && max_len >= 6 && src.get(cur) == Some(&0xff) && src.get(cur + 1) == Some(&0x91) {
+        if tcp_csty & CP_CSTY_SOP != 0
+            && max_len >= 6
+            && src.get(cur) == Some(&0xff)
+            && src.get(cur + 1) == Some(&0x91)
+        {
             cur += 6;
         }
         let hsrc = if self.cp.ppm {
@@ -1035,10 +1199,18 @@ impl TileDecoder<'_> {
         };
         // header data: (buffer, start, length)
         let (hbuf, hstart, hlen): (&[u8], usize, usize) = match hsrc {
-            HdrSrc::Ppm => (self.cp.ppm_data.as_deref().unwrap_or(&[]), self.cp.ppm_pos, self.cp.ppm_len as usize),
+            HdrSrc::Ppm => (
+                self.cp.ppm_data.as_deref().unwrap_or(&[]),
+                self.cp.ppm_pos,
+                self.cp.ppm_len as usize,
+            ),
             HdrSrc::Ppt => {
                 let t = &self.cp.tcps[self.tileno as usize];
-                (t.ppt_data.as_deref().unwrap_or(&[]), t.ppt_pos, t.ppt_len as usize)
+                (
+                    t.ppt_data.as_deref().unwrap_or(&[]),
+                    t.ppt_pos,
+                    t.ppt_len as usize,
+                )
             }
             HdrSrc::Stream => (src, cur, end.saturating_sub(cur)),
         };
@@ -1052,7 +1224,9 @@ impl TileDecoder<'_> {
                     continue;
                 }
                 let bnumbps = band.numbps;
-                let Some(prc) = band.precincts.get_mut(precno as usize) else { return Err("invalid precinct".into()) };
+                let Some(prc) = band.precincts.get_mut(precno as usize) else {
+                    return Err("invalid precinct".into());
+                };
                 let ncb = prc.cblks.len();
                 for cblkno in 0..ncb {
                     let cblk = &mut prc.cblks[cblkno];
@@ -1100,7 +1274,9 @@ impl TileDecoder<'_> {
                         init_seg(cblk, 0, cblksty, true);
                     } else {
                         segno = cblk.numsegs - 1;
-                        if cblk.segs[segno as usize].numpasses == cblk.segs[segno as usize].maxpasses {
+                        if cblk.segs[segno as usize].numpasses
+                            == cblk.segs[segno as usize].maxpasses
+                        {
                             segno += 1;
                             init_seg(cblk, segno, cblksty, false);
                         }
@@ -1170,7 +1346,14 @@ impl TileDecoder<'_> {
     }
 
     /// `opj_t2_read_packet_data` (`skip`: `opj_t2_skip_packet_data`)
-    fn read_packet_data(&mut self, tile: &mut Tile, pk: Packet, pos: usize, max_len: usize, skip: bool) -> Result<usize, String> {
+    fn read_packet_data(
+        &mut self,
+        tile: &mut Tile,
+        pk: Packet,
+        pos: usize,
+        max_len: usize,
+        skip: bool,
+    ) -> Result<usize, String> {
         let (compno, resno, precno, _) = pk;
         let res = &mut tile.comps[compno as usize].resolutions[resno as usize];
         let mut cur = 0usize;
@@ -1179,7 +1362,9 @@ impl TileDecoder<'_> {
             if band.is_empty() {
                 continue;
             }
-            let Some(prc) = band.precincts.get_mut(precno as usize) else { continue };
+            let Some(prc) = band.precincts.get_mut(precno as usize) else {
+                continue;
+            };
             for cblk in prc.cblks.iter_mut() {
                 if cblk.numnewpasses == 0 {
                     continue;
@@ -1263,7 +1448,15 @@ impl TileDecoder<'_> {
                     let res = &tilec.resolutions[resno as usize];
                     !res.bands.iter().any(|b| {
                         b.precincts.get(precno as usize).is_some_and(|p| {
-                            subband_of_interest(win, tilec, &self.image.comps[compno as usize], qmfbid, resno, b.bandno, (p.x0, p.y0, p.x1, p.y1))
+                            subband_of_interest(
+                                win,
+                                tilec,
+                                &self.image.comps[compno as usize],
+                                qmfbid,
+                                resno,
+                                b.bandno,
+                                (p.x0, p.y0, p.x1, p.y1),
+                            )
                         })
                     })
                 };
@@ -1312,9 +1505,17 @@ impl TileDecoder<'_> {
                 let r = &tc.resolutions[tc.minimum_num_resolutions as usize - 1];
                 (r.x1 - r.x0) as usize
             };
-            let tcv = TileCompView { x0: tc.x0, y0: tc.y0, x1: tc.x1, y1: tc.y1, numresolutions: tc.numresolutions };
+            let tcv = TileCompView {
+                x0: tc.x0,
+                y0: tc.y0,
+                x1: tc.x1,
+                y1: tc.y1,
+                numresolutions: tc.numresolutions,
+            };
             let min_res = tc.minimum_num_resolutions as usize;
-            let TileComp { resolutions, data, .. } = tc;
+            let TileComp {
+                resolutions, data, ..
+            } = tc;
             // (block, band, width/height of the previous resolution)
             let mut jobs: Vec<(&Cblk, &Band, i32, i32)> = Vec::new();
             for resno in 0..min_res {
@@ -1327,11 +1528,25 @@ impl TileDecoder<'_> {
                 let res = &resolutions[resno];
                 for band in &res.bands {
                     for prc in &band.precincts {
-                        if !tcv.interest(win, ic, tccp.qmfbid, resno as u32, band.bandno, (prc.x0, prc.y0, prc.x1, prc.y1)) {
+                        if !tcv.interest(
+                            win,
+                            ic,
+                            tccp.qmfbid,
+                            resno as u32,
+                            band.bandno,
+                            (prc.x0, prc.y0, prc.x1, prc.y1),
+                        ) {
                             continue;
                         }
                         for cblk in &prc.cblks {
-                            if !tcv.interest(win, ic, tccp.qmfbid, resno as u32, band.bandno, (cblk.x0, cblk.y0, cblk.x1, cblk.y1)) {
+                            if !tcv.interest(
+                                win,
+                                ic,
+                                tccp.qmfbid,
+                                resno as u32,
+                                band.bandno,
+                                (cblk.x0, cblk.y0, cblk.x1, cblk.y1),
+                            ) {
                                 continue;
                             }
                             jobs.push((cblk, band, prev_w, prev_h));
@@ -1340,7 +1555,9 @@ impl TileDecoder<'_> {
                 }
             }
             // Decodes one block; the result is in `w.t1.data` (block-sized).
-            let run = |w: &mut Cblk1, (cblk, band, _, _): (&Cblk, &Band, i32, i32)| -> Result<(), String> {
+            let run = |w: &mut Cblk1,
+                       (cblk, band, _, _): (&Cblk, &Band, i32, i32)|
+             -> Result<(), String> {
                 let Cblk1 { t1, segbuf, cdata } = w;
                 segbuf.clear();
                 cdata.clear();
@@ -1378,7 +1595,13 @@ impl TileDecoder<'_> {
                     };
                     ht::decode_cblk(&inp, tccp.roishift as u32, &mut t1.data)?;
                 } else {
-                    let inp = CblkInput { data: cdata, segs: segbuf, numbps: cblk.numbps, w: cw, h: ch };
+                    let inp = CblkInput {
+                        data: cdata,
+                        segs: segbuf,
+                        numbps: cblk.numbps,
+                        w: cw,
+                        h: ch,
+                    };
                     if !t1.decode_cblk(&inp, band.bandno, tccp.roishift as u32, tccp.cblksty) {
                         return Err("code block could not be decoded (bpno >= 31)".into());
                     }
@@ -1401,7 +1624,10 @@ impl TileDecoder<'_> {
                 Ok(())
             };
             // Places the decoded block into the tile data (inverse quantization).
-            let place = |data: &mut [i32], vals: &[i32], (cblk, band, prev_w, prev_h): (&Cblk, &Band, i32, i32)| -> Result<(), String> {
+            let place = |data: &mut [i32],
+                         vals: &[i32],
+                         (cblk, band, prev_w, prev_h): (&Cblk, &Band, i32, i32)|
+             -> Result<(), String> {
                 let cw = (cblk.x1 - cblk.x0).max(0) as usize;
                 let ch = (cblk.y1 - cblk.y0).max(0) as usize;
                 let mut x = (cblk.x0 - band.x0).max(0) as usize;
@@ -1433,7 +1659,10 @@ impl TileDecoder<'_> {
                 }
                 Ok(())
             };
-            let area: usize = jobs.iter().map(|(c, ..)| (c.x1 - c.x0).max(0) as usize * (c.y1 - c.y0).max(0) as usize).sum();
+            let area: usize = jobs
+                .iter()
+                .map(|(c, ..)| (c.x1 - c.x0).max(0) as usize * (c.y1 - c.y0).max(0) as usize)
+                .sum();
             let threads = t1_threads(jobs.len(), area);
             if threads <= 1 {
                 let mut w = Cblk1::default();
@@ -1455,15 +1684,22 @@ impl TileDecoder<'_> {
                                     if i >= jobs.len() {
                                         break;
                                     }
-                                    out.push((i, run(&mut w, jobs[i]).map(|_| std::mem::take(&mut w.t1.data))));
+                                    out.push((
+                                        i,
+                                        run(&mut w, jobs[i])
+                                            .map(|_| std::mem::take(&mut w.t1.data)),
+                                    ));
                                 }
                                 out
                             })
                         })
                         .collect();
-                    hs.into_iter().map(|h| h.join().expect("code block thread")).collect()
+                    hs.into_iter()
+                        .map(|h| h.join().expect("code block thread"))
+                        .collect()
                 });
-                let mut res: Vec<Option<Result<Vec<i32>, String>>> = (0..jobs.len()).map(|_| None).collect();
+                let mut res: Vec<Option<Result<Vec<i32>, String>>> =
+                    (0..jobs.len()).map(|_| None).collect();
                 for (i, r) in parts.into_iter().flatten() {
                     res[i] = Some(r);
                 }
@@ -1479,7 +1715,11 @@ impl TileDecoder<'_> {
         let image = &self.image;
         let idwt = |compno: usize, tc: &mut TileComp| {
             let numres = image.comps[compno].resno_decoded as usize + 1;
-            let boxes: Vec<dwt::ResBox> = tc.resolutions.iter().map(|r| (r.x0, r.y0, r.x1, r.y1)).collect();
+            let boxes: Vec<dwt::ResBox> = tc
+                .resolutions
+                .iter()
+                .map(|r| (r.x0, r.y0, r.x1, r.y1))
+                .collect();
             let r = &tc.resolutions[tc.minimum_num_resolutions as usize - 1];
             let w = (r.x1 - r.x0) as usize;
             let numres = numres.min(boxes.len());
@@ -1489,7 +1729,11 @@ impl TileDecoder<'_> {
                 dwt::decode_97_mode(&mut tc.data, &boxes, numres, w, fused);
             }
         };
-        let big = tile.comps.iter().filter(|c| c.data.len() >= 256 * 1024).count();
+        let big = tile
+            .comps
+            .iter()
+            .filter(|c| c.data.len() >= 256 * 1024)
+            .count();
         if big >= 2 && crate::compat::adapter::page_threads() > 1 {
             std::thread::scope(|sc| {
                 for (compno, tc) in tile.comps.iter_mut().enumerate() {
@@ -1510,7 +1754,9 @@ impl TileDecoder<'_> {
             let nc = tile.comps.len();
             if nc >= 3 {
                 let mnr = tile.comps[0].minimum_num_resolutions;
-                if tile.comps[1].minimum_num_resolutions != mnr || tile.comps[2].minimum_num_resolutions != mnr {
+                if tile.comps[1].minimum_num_resolutions != mnr
+                    || tile.comps[2].minimum_num_resolutions != mnr
+                {
                     return Err("tile component sizes differ (MCT)".into());
                 }
                 let area = |c: &TileComp| {
@@ -1519,16 +1765,28 @@ impl TileDecoder<'_> {
                 };
                 let n = area(&tile.comps[0]);
                 let rd = |i: usize| self.image.comps[i].resno_decoded;
-                if rd(0) != rd(1) || rd(0) != rd(2) || area(&tile.comps[1]) != n || area(&tile.comps[2]) != n {
+                if rd(0) != rd(1)
+                    || rd(0) != rd(2)
+                    || area(&tile.comps[1]) != n
+                    || area(&tile.comps[2]) != n
+                {
                     return Err("tile component sizes differ (MCT)".into());
                 }
                 let (a, rest) = tile.comps.split_at_mut(1);
                 let (b, c) = rest.split_at_mut(1);
                 let n = n as usize;
                 if tcp.tccps[0].qmfbid == 1 {
-                    dwt::rct(&mut a[0].data[..n], &mut b[0].data[..n], &mut c[0].data[..n]);
+                    dwt::rct(
+                        &mut a[0].data[..n],
+                        &mut b[0].data[..n],
+                        &mut c[0].data[..n],
+                    );
                 } else {
-                    dwt::ict(&mut a[0].data[..n], &mut b[0].data[..n], &mut c[0].data[..n]);
+                    dwt::ict(
+                        &mut a[0].data[..n],
+                        &mut b[0].data[..n],
+                        &mut c[0].data[..n],
+                    );
                 }
             }
         }
@@ -1603,7 +1861,9 @@ fn t1_threads(nblocks: usize, area: usize) -> usize {
     if nblocks < 8 || area < 64 * 1024 {
         return 1;
     }
-    crate::compat::adapter::page_threads().min(nblocks / 4).max(1)
+    crate::compat::adapter::page_threads()
+        .min(nblocks / 4)
+        .max(1)
 }
 
 struct TileCompView {
@@ -1615,19 +1875,46 @@ struct TileCompView {
 }
 
 impl TileCompView {
-    fn interest(&self, win: (u32, u32, u32, u32), ic: &ImageComp, qmfbid: u32, resno: u32, bandno: u32, b: (i32, i32, i32, i32)) -> bool {
-        let tc = TileComp { x0: self.x0, y0: self.y0, x1: self.x1, y1: self.y1, numresolutions: self.numresolutions, minimum_num_resolutions: 0, resolutions: Vec::new(), data: Vec::new() };
+    fn interest(
+        &self,
+        win: (u32, u32, u32, u32),
+        ic: &ImageComp,
+        qmfbid: u32,
+        resno: u32,
+        bandno: u32,
+        b: (i32, i32, i32, i32),
+    ) -> bool {
+        let tc = TileComp {
+            x0: self.x0,
+            y0: self.y0,
+            x1: self.x1,
+            y1: self.y1,
+            numresolutions: self.numresolutions,
+            minimum_num_resolutions: 0,
+            resolutions: Vec::new(),
+            data: Vec::new(),
+        };
         subband_of_interest(win, &tc, ic, qmfbid, resno, bandno, b)
     }
 }
 
 impl Tile {
     /// (x0, y0, x1, y1) at the decoded resolution, row stride and data (input of `opj_j2k_update_image_data`).
-    pub fn comp_output(&self, compno: usize, resno_decoded: u32) -> ((i32, i32, i32, i32), usize, &[i32]) {
+    pub fn comp_output(
+        &self,
+        compno: usize,
+        resno_decoded: u32,
+    ) -> ((i32, i32, i32, i32), usize, &[i32]) {
         let tc = &self.comps[compno];
         let r = &tc.resolutions[(resno_decoded as usize).min(tc.resolutions.len() - 1)];
         let full = &tc.resolutions[tc.minimum_num_resolutions as usize - 1];
-        ((r.x0, r.y0, r.x1, r.y1), (full.x1 - full.x0) as usize, &tc.data)
+        (
+            (r.x0, r.y0, r.x1, r.y1),
+            (full.x1 - full.x0) as usize,
+            &tc.data,
+        )
     }
-    pub fn take_data(&mut self, compno: usize) -> Vec<i32> { std::mem::take(&mut self.comps[compno].data) }
+    pub fn take_data(&mut self, compno: usize) -> Vec<i32> {
+        std::mem::take(&mut self.comps[compno].data)
+    }
 }

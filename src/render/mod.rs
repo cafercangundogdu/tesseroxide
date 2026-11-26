@@ -21,7 +21,11 @@
 //!   [`TextRenderer`], [`TsvRenderer`], [`HocrRenderer`], [`AltoRenderer`], [`PageXmlRenderer`],
 //!   [`BoxRenderer`], [`LstmBoxRenderer`], [`WordStrBoxRenderer`], [`pdf::PdfRenderer`].
 // The structure of the C/C++ source (indexed loops, do-while conditions) is deliberately preserved.
-#![allow(clippy::needless_range_loop, clippy::nonminimal_bool, clippy::type_complexity)]
+#![allow(
+    clippy::needless_range_loop,
+    clippy::nonminimal_bool,
+    clippy::type_complexity
+)]
 use crate::result::Page;
 use std::io::Write;
 
@@ -29,24 +33,26 @@ mod alto;
 mod boxes;
 pub mod fmt;
 pub(crate) mod g4;
-pub(crate) mod jpegenc;
 mod hocr;
+pub(crate) mod jpegenc;
 mod pagexml;
 pub mod pdf;
 mod text;
 mod tsv;
 pub mod zlib;
 
-pub use alto::{alto_text, AltoRenderer};
-pub use boxes::{box_text, lstm_box_text, wordstr_box_text, BoxRenderer, LstmBoxRenderer, WordStrBoxRenderer};
-pub use hocr::{hocr_text, HocrRenderer};
-pub use pagexml::{page_xml_text, PageXmlRenderer};
-pub use text::{utf8_text, TextRenderer};
-pub use tsv::{tsv_text, TsvRenderer};
+pub use alto::{AltoRenderer, alto_text};
+pub use boxes::{
+    BoxRenderer, LstmBoxRenderer, WordStrBoxRenderer, box_text, lstm_box_text, wordstr_box_text,
+};
+pub use hocr::{HocrRenderer, hocr_text};
 /// JPEG encoder entry point for benchmarks (`examples/iobench.rs`)
 #[cfg(feature = "dev-tools")]
 #[doc(hidden)]
 pub use jpegenc::encode_pix as bench_jpeg_encode;
+pub use pagexml::{PageXmlRenderer, page_xml_text};
+pub use text::{TextRenderer, utf8_text};
+pub use tsv::{TsvRenderer, tsv_text};
 
 /// Tesseract version string (`TessBaseAPI::Version()` / `TESSERACT_VERSION_STR`).
 pub const TESSERACT_VERSION: &str = "5.5.4";
@@ -138,7 +144,13 @@ pub struct PageInput<'a> {
 }
 
 impl<'a> PageInput<'a> {
-    pub fn new(page: &'a Page) -> Self { PageInput { page, input_name: None, image: None } }
+    pub fn new(page: &'a Page) -> Self {
+        PageInput {
+            page,
+            input_name: None,
+            image: None,
+        }
+    }
 }
 
 /// Tesseract `TessResultRenderer`: document begin, page add, document end.
@@ -158,15 +170,25 @@ pub struct RendererChain<'r> {
 }
 
 impl<'r> RendererChain<'r> {
-    pub fn push(&mut self, r: impl Renderer + 'r) { self.renderers.push(Box::new(r)); }
+    pub fn push(&mut self, r: impl Renderer + 'r) {
+        self.renderers.push(Box::new(r));
+    }
 }
 
 impl Renderer for RendererChain<'_> {
     fn begin_document(&mut self, title: &str) -> std::io::Result<()> {
-        self.renderers.iter_mut().try_for_each(|r| r.begin_document(title))
+        self.renderers
+            .iter_mut()
+            .try_for_each(|r| r.begin_document(title))
     }
-    fn add_page(&mut self, input: &PageInput) -> std::io::Result<()> { self.renderers.iter_mut().try_for_each(|r| r.add_page(input)) }
-    fn end_document(&mut self) -> std::io::Result<()> { self.renderers.iter_mut().try_for_each(|r| r.end_document()) }
+    fn add_page(&mut self, input: &PageInput) -> std::io::Result<()> {
+        self.renderers
+            .iter_mut()
+            .try_for_each(|r| r.add_page(input))
+    }
+    fn end_document(&mut self) -> std::io::Result<()> {
+        self.renderers.iter_mut().try_for_each(|r| r.end_document())
+    }
 }
 
 /// Output format (Tesseract CLI config names: txt, tsv, hocr, alto, page, pdf, makebox, lstmbox,
@@ -200,7 +222,12 @@ impl Format {
 }
 
 /// Renderer for the given format (`datadir`: `pdf.ttf` lookup for PDF).
-pub fn renderer<'w, W: Write + 'w>(fmt: Format, out: W, opts: &RenderOptions, datadir: Option<&std::path::Path>) -> Box<dyn Renderer + 'w> {
+pub fn renderer<'w, W: Write + 'w>(
+    fmt: Format,
+    out: W,
+    opts: &RenderOptions,
+    datadir: Option<&std::path::Path>,
+) -> Box<dyn Renderer + 'w> {
     let o = opts.clone();
     match fmt {
         Format::Txt => Box::new(TextRenderer::new(out, o)),
@@ -216,7 +243,13 @@ pub fn renderer<'w, W: Write + 'w>(fmt: Format, out: W, opts: &RenderOptions, da
 }
 
 /// Renders the whole document in a single format (`BeginDocument` + `AddImage`* + `EndDocument`).
-pub fn render_document(fmt: Format, pages: &[PageInput], title: &str, opts: &RenderOptions, datadir: Option<&std::path::Path>) -> std::io::Result<Vec<u8>> {
+pub fn render_document(
+    fmt: Format,
+    pages: &[PageInput],
+    title: &str,
+    opts: &RenderOptions,
+    datadir: Option<&std::path::Path>,
+) -> std::io::Result<Vec<u8>> {
     let mut buf = Vec::new();
     {
         let mut r = renderer(fmt, &mut buf, opts, datadir);
@@ -231,7 +264,12 @@ pub fn render_document(fmt: Format, pages: &[PageInput], title: &str, opts: &Ren
 
 /// API text of a single page (`GetUTF8Text`, `GetTSVText(n)`, `GetHOCRText(n)`, `GetAltoText(n)`,
 /// `GetPAGEText(n)`, `GetBoxText(n)`, `GetLSTMBoxText(n)`, `GetWordStrBoxText(n)`); `None` for PDF.
-pub fn page_text(fmt: Format, input: &PageInput, page_number: i32, opts: &RenderOptions) -> Option<String> {
+pub fn page_text(
+    fmt: Format,
+    input: &PageInput,
+    page_number: i32,
+    opts: &RenderOptions,
+) -> Option<String> {
     let p = input.page;
     Some(match fmt {
         Format::Txt => utf8_text(p, opts),
@@ -254,8 +292,16 @@ pub(crate) struct Doc<W: Write> {
 }
 
 impl<W: Write> Doc<W> {
-    pub fn new(out: W) -> Self { Doc { out, imagenum: -1, title: String::new() } }
-    pub fn put(&mut self, s: &str) -> std::io::Result<()> { self.out.write_all(s.as_bytes()) }
+    pub fn new(out: W) -> Self {
+        Doc {
+            out,
+            imagenum: -1,
+            title: String::new(),
+        }
+    }
+    pub fn put(&mut self, s: &str) -> std::io::Result<()> {
+        self.out.write_all(s.as_bytes())
+    }
 }
 
 /// Tesseract `HOcrEscape`: `< > & " '` escapes.

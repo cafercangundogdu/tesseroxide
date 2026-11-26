@@ -6,8 +6,8 @@
 
 //! Plain text: `TessBaseAPI::GetUTF8Text` + `TessTextRenderer`.
 use super::{Doc, PageInput, RenderOptions, Renderer};
-use crate::result::iter::{Level, ResultIter};
 use crate::result::Page;
+use crate::result::iter::{Level, ResultIter};
 use std::io::Write;
 
 /// `GetUTF8Text()`: text in paragraph-by-paragraph reading order (image/line blocks skipped).
@@ -36,8 +36,15 @@ pub struct TextRenderer<W: Write> {
 }
 
 impl<W: Write> TextRenderer<W> {
-    pub fn new(out: W, opts: RenderOptions) -> Self { TextRenderer { doc: Doc::new(out), opts } }
-    pub fn into_inner(self) -> W { self.doc.out }
+    pub fn new(out: W, opts: RenderOptions) -> Self {
+        TextRenderer {
+            doc: Doc::new(out),
+            opts,
+        }
+    }
+    pub fn into_inner(self) -> W {
+        self.doc.out
+    }
 }
 
 impl<W: Write> Renderer for TextRenderer<W> {
@@ -55,5 +62,7 @@ impl<W: Write> Renderer for TextRenderer<W> {
         }
         self.doc.put(&t)
     }
-    fn end_document(&mut self) -> std::io::Result<()> { self.doc.out.flush() }
+    fn end_document(&mut self) -> std::io::Result<()> {
+        self.doc.out.flush()
+    }
 }

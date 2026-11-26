@@ -23,7 +23,11 @@ pub fn ref_dir(test: &str) -> Option<PathBuf> {
     match std::env::var_os("TESSEROXIDE_REF") {
         Some(p) if !p.is_empty() => {
             let p = PathBuf::from(p);
-            assert!(p.is_dir(), "TESSEROXIDE_REF={} is not a directory", p.display());
+            assert!(
+                p.is_dir(),
+                "TESSEROXIDE_REF={} is not a directory",
+                p.display()
+            );
             Some(p)
         }
         _ => {
@@ -35,12 +39,16 @@ pub fn ref_dir(test: &str) -> Option<PathBuf> {
 
 /// Dump directory: `TESSEROXIDE_REF_DUMPS` or `$TESSEROXIDE_REF/dumps`.
 pub fn dumps_dir(r: &Path) -> PathBuf {
-    std::env::var_os("TESSEROXIDE_REF_DUMPS").map(PathBuf::from).unwrap_or_else(|| r.join("dumps"))
+    std::env::var_os("TESSEROXIDE_REF_DUMPS")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| r.join("dumps"))
 }
 
 /// Model path: `$TESSEROXIDE_REF/tessdata/<fast|best>/<lang>.traineddata` (or `TESSEROXIDE_TD`).
 pub fn model_path(r: &Path, kind: &str, lang: &str) -> PathBuf {
-    let td = std::env::var_os("TESSEROXIDE_TD").map(PathBuf::from).unwrap_or_else(|| r.join("tessdata"));
+    let td = std::env::var_os("TESSEROXIDE_TD")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| r.join("tessdata"));
     td.join(kind).join(format!("{lang}.traineddata"))
 }
 
@@ -59,7 +67,9 @@ pub fn system_tessdata(lang: &str) -> Option<PathBuf> {
     ] {
         c.push(PathBuf::from(p));
     }
-    c.into_iter().map(|d| d.join(format!("{lang}.traineddata"))).find(|p| p.is_file())
+    c.into_iter()
+        .map(|d| d.join(format!("{lang}.traineddata")))
+        .find(|p| p.is_file())
 }
 
 /// (model, language, set) triples in the dump directory: those with `<dumps>/<m>/<lang>/<set>/list.txt`.
@@ -67,11 +77,21 @@ pub fn combos(dumps: &Path) -> Vec<(String, String, String, PathBuf)> {
     let mut v = vec![];
     for m in ["fast", "best"] {
         for l in ["eng", "tur"] {
-            let Ok(rd) = std::fs::read_dir(dumps.join(m).join(l)) else { continue };
-            let mut sets: Vec<_> = rd.flatten().filter(|e| e.path().join("list.txt").is_file()).collect();
+            let Ok(rd) = std::fs::read_dir(dumps.join(m).join(l)) else {
+                continue;
+            };
+            let mut sets: Vec<_> = rd
+                .flatten()
+                .filter(|e| e.path().join("list.txt").is_file())
+                .collect();
             sets.sort_by_key(|e| e.file_name());
             for e in sets {
-                v.push((m.to_string(), l.to_string(), e.file_name().to_string_lossy().into_owned(), e.path()));
+                v.push((
+                    m.to_string(),
+                    l.to_string(),
+                    e.file_name().to_string_lossy().into_owned(),
+                    e.path(),
+                ));
             }
         }
     }
@@ -85,7 +105,11 @@ pub fn image_list(dir: &Path, r: &Path) -> Vec<PathBuf> {
         .filter(|l| !l.is_empty())
         .map(|l| {
             let p = PathBuf::from(l);
-            if p.is_file() { p } else { r.join("data").join(p.file_name().unwrap()) }
+            if p.is_file() {
+                p
+            } else {
+                r.join("data").join(p.file_name().unwrap())
+            }
         })
         .collect()
 }
@@ -108,18 +132,34 @@ pub fn load_gray(p: &Path) -> Gray {
 
 /// Recognize a single line; `tight=false` is for comparison with Tesseract PSM 13. Empty text if it cannot be recognized.
 pub fn ocr_text(e: &Engine, img: &Gray, tight: bool) -> String {
-    let opt = Options { tight_crop: tight, ..Options::default() };
+    let opt = Options {
+        tight_crop: tight,
+        ..Options::default()
+    };
     let mut s = e.session();
-    s.recognize_line(img, &opt).map(|r| r.text).unwrap_or_default()
+    s.recognize_line(img, &opt)
+        .map(|r| r.text)
+        .unwrap_or_default()
 }
 
 /// End-to-end raw result (no crop, with dictionary): (words joined by "|", dict certs, whether inverted).
 pub fn e2e_raw(e: &Engine, img: &Gray, invert_threshold: f32) -> (String, Vec<f32>, bool) {
-    let opt = Options { invert_threshold, use_dict: true, tight_crop: false, ..Options::default() };
+    let opt = Options {
+        invert_threshold,
+        use_dict: true,
+        tight_crop: false,
+        ..Options::default()
+    };
     let mut s = e.session();
     match s.recognize_line(img, &opt) {
         Ok(r) => {
-            let w = r.raw.words.iter().map(|w| w.text.as_str()).collect::<Vec<_>>().join("|");
+            let w = r
+                .raw
+                .words
+                .iter()
+                .map(|w| w.text.as_str())
+                .collect::<Vec<_>>()
+                .join("|");
             (w, r.raw.certs.clone(), r.inverted)
         }
         Err(_) => (String::new(), vec![], false),
@@ -164,7 +204,15 @@ impl Fwd {
 /// Preprocessing (PreScale + pixScale + FromPix), with TRand(0) as in Tesseract.
 pub fn preprocess(m: &Model, img: &Gray) -> Option<Tensor> {
     let mut rng = TRand::new(0);
-    preprocess::prepare(img, m.input_height(), m.x_scale_factor(), m.int_mode, &mut rng).ok().map(|p| p.input)
+    preprocess::prepare(
+        img,
+        m.input_height(),
+        m.x_scale_factor(),
+        m.int_mode,
+        &mut rng,
+    )
+    .ok()
+    .map(|p| p.input)
 }
 
 /// Beam search (with / without dictionary) over a softmax matrix.
@@ -179,10 +227,16 @@ pub fn recoder(m: &Model) -> Recoder {
 }
 
 pub fn tensor_int(t: &Tensor) -> Option<&[i8]> {
-    match &t.d { Data::I(v) => Some(v), _ => None }
+    match &t.d {
+        Data::I(v) => Some(v),
+        _ => None,
+    }
 }
 pub fn tensor_f32(t: &Tensor) -> Option<&[f32]> {
-    match &t.d { Data::F(v) => Some(v), _ => None }
+    match &t.d {
+        Data::F(v) => Some(v),
+        _ => None,
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -190,32 +244,53 @@ pub fn tensor_f32(t: &Tensor) -> Option<&[f32]> {
 // ---------------------------------------------------------------------------
 
 fn i32s(b: &[u8], n: usize) -> Vec<i32> {
-    (0..n).map(|i| i32::from_le_bytes(b[i * 4..i * 4 + 4].try_into().unwrap())).collect()
+    (0..n)
+        .map(|i| i32::from_le_bytes(b[i * 4..i * 4 + 4].try_into().unwrap()))
+        .collect()
 }
 
 /// `.in`: [h, w, c, int_mode] i32 + body (int8 or f32).
 pub fn read_in(p: &Path) -> Tensor {
-    let b = std::fs::read(p.with_extension("in")).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
+    let b =
+        std::fs::read(p.with_extension("in")).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
     let h = i32s(&b, 4);
     let body = &b[16..];
     let d = if h[3] != 0 {
         Data::I(body.iter().map(|&x| x as i8).collect())
     } else {
-        Data::F(body.chunks(4).map(|c| f32::from_le_bytes(c.try_into().unwrap())).collect())
+        Data::F(
+            body.chunks(4)
+                .map(|c| f32::from_le_bytes(c.try_into().unwrap()))
+                .collect(),
+        )
     };
-    Tensor { h: h[0] as usize, w: h[1] as usize, c: h[2] as usize, d }
+    Tensor {
+        h: h[0] as usize,
+        w: h[1] as usize,
+        c: h[2] as usize,
+        d,
+    }
 }
 
 /// `.out`: [width, class] i32 + f32 softmax.
 pub fn read_out(p: &Path) -> (usize, usize, Vec<f32>) {
-    let b = std::fs::read(p.with_extension("out")).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
+    let b =
+        std::fs::read(p.with_extension("out")).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
     let h = i32s(&b, 2);
-    (h[0] as usize, h[1] as usize, b[8..].chunks(4).map(|c| f32::from_le_bytes(c.try_into().unwrap())).collect())
+    (
+        h[0] as usize,
+        h[1] as usize,
+        b[8..]
+            .chunks(4)
+            .map(|c| f32::from_le_bytes(c.try_into().unwrap()))
+            .collect(),
+    )
 }
 
 /// `.beam`: "key value..." lines. The "words" value is stored raw in the `words` key.
 pub fn read_beam(p: &Path) -> HashMap<String, String> {
-    let t = std::fs::read_to_string(p.with_extension("beam")).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
+    let t = std::fs::read_to_string(p.with_extension("beam"))
+        .unwrap_or_else(|e| panic!("{}: {e}", p.display()));
     t.lines()
         .map(|l| {
             let (k, v) = l.split_once(' ').unwrap_or((l, ""));
@@ -244,6 +319,10 @@ pub fn finish(name: &str, checked: usize, fails: &[String]) {
     eprintln!("{name}: {} / {checked} passed", checked - fails.len());
     if !fails.is_empty() {
         let shown: Vec<_> = fails.iter().take(40).cloned().collect();
-        panic!("{name}: {} / {checked} failed\n{}", fails.len(), shown.join("\n"));
+        panic!(
+            "{name}: {} / {checked} failed\n{}",
+            fails.len(),
+            shown.join("\n")
+        );
     }
 }

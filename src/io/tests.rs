@@ -36,7 +36,10 @@ fn corpus(fsub: &str, sub: &str, f: fn(&Image) -> Image) {
         eprintln!("ref/io/{fsub} missing, skipped ({dir})");
         return;
     };
-    let mut names: Vec<_> = rd.filter_map(|e| e.ok()).map(|e| e.file_name().to_string_lossy().to_string()).collect();
+    let mut names: Vec<_> = rd
+        .filter_map(|e| e.ok())
+        .map(|e| e.file_name().to_string_lossy().to_string())
+        .collect();
     names.sort();
     let only = std::env::var("TESSEROXIDE_IO_ONLY").ok();
     let (mut ok, mut bad) = (0, Vec::new());
@@ -44,21 +47,34 @@ fn corpus(fsub: &str, sub: &str, f: fn(&Image) -> Image) {
         if only.as_ref().is_some_and(|o| !n.contains(o.as_str())) {
             continue;
         }
-        let pages: usize = std::fs::read_to_string(dumps.join(format!("{n}.pages"))).map(|s| s.trim().parse().unwrap_or(0)).unwrap_or(0);
+        let pages: usize = std::fs::read_to_string(dumps.join(format!("{n}.pages")))
+            .map(|s| s.trim().parse().unwrap_or(0))
+            .unwrap_or(0);
         let got = read_images(files.join(n));
         let res = match (&got, pages) {
             (Err(_), 0) => Ok(()),
             (Err(e), _) => Err(format!("error: {e}")),
-            (Ok(v), 0) => Err(format!("Leptonica could not read, we read {} pages", v.len())),
+            (Ok(v), 0) => Err(format!(
+                "Leptonica could not read, we read {} pages",
+                v.len()
+            )),
             (Ok(v), p) if v.len() != p => Err(format!("page count {} != {p}", v.len())),
-            (Ok(v), _) => v.iter().enumerate().map(|(i, img)| compare(&f(img), &dumps.join(format!("{n}.{i}.dump")))).collect::<Result<Vec<_>, _>>().map(|_| ()),
+            (Ok(v), _) => v
+                .iter()
+                .enumerate()
+                .map(|(i, img)| compare(&f(img), &dumps.join(format!("{n}.{i}.dump"))))
+                .collect::<Result<Vec<_>, _>>()
+                .map(|_| ()),
         };
         match res {
             Ok(()) => ok += 1,
             Err(e) => bad.push(format!("{n}: {e}")),
         }
     }
-    eprintln!("io corpus ({fsub}/{sub}): {ok} same, {} different", bad.len());
+    eprintln!(
+        "io corpus ({fsub}/{sub}): {ok} same, {} different",
+        bad.len()
+    );
     for b in &bad {
         eprintln!("  DIFF {b}");
     }
@@ -68,24 +84,47 @@ fn corpus(fsub: &str, sub: &str, f: fn(&Image) -> Image) {
 fn compare(img: &Image, dump: &std::path::Path) -> Result<(), String> {
     let d = std::fs::read(dump).map_err(|e| e.to_string())?;
     let nl = d.iter().position(|&b| b == b'\n').unwrap();
-    let hdr: Vec<i64> = std::str::from_utf8(&d[..nl]).unwrap().split_whitespace().map(|s| s.parse().unwrap()).collect();
+    let hdr: Vec<i64> = std::str::from_utf8(&d[..nl])
+        .unwrap()
+        .split_whitespace()
+        .map(|s| s.parse().unwrap())
+        .collect();
     let mut p = nl + 1;
     let mut cmap = Vec::new();
     for _ in 0..hdr[7] {
         let e = p + d[p..].iter().position(|&b| b == b'\n').unwrap();
-        let c: Vec<u8> = std::str::from_utf8(&d[p..e]).unwrap().split_whitespace().map(|s| s.parse().unwrap()).collect();
+        let c: Vec<u8> = std::str::from_utf8(&d[p..e])
+            .unwrap()
+            .split_whitespace()
+            .map(|s| s.parse().unwrap())
+            .collect();
         cmap.push([c[0], c[1], c[2], c[3]]);
         p = e + 1;
     }
-    let mine = [img.w as i64, img.h as i64, img.depth as i64, img.spp as i64, img.xres as i64, img.yres as i64, img.format.iff() as i64];
+    let mine = [
+        img.w as i64,
+        img.h as i64,
+        img.depth as i64,
+        img.spp as i64,
+        img.xres as i64,
+        img.yres as i64,
+        img.format.iff() as i64,
+    ];
     if mine[..] != hdr[..7] {
         return Err(format!("header {mine:?} != {:?}", &hdr[..7]));
     }
     let cm = img.cmap.clone().unwrap_or_default();
     if cm != cmap {
-        return Err(format!("palette differs ({} / {} colors)", cm.len(), cmap.len()));
+        return Err(format!(
+            "palette differs ({} / {} colors)",
+            cm.len(),
+            cmap.len()
+        ));
     }
-    let px: Vec<u32> = d[p..].chunks_exact(4).map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
+    let px: Vec<u32> = d[p..]
+        .chunks_exact(4)
+        .map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]]))
+        .collect();
     padding_is_zero(img)?;
     let vals = img.values();
     if px.len() != vals.len() {
@@ -96,7 +135,14 @@ fn compare(img: &Image, dump: &std::path::Path) -> Result<(), String> {
         let i = diffs[0];
         let maxd = diffs
             .iter()
-            .map(|&i| (0..4).map(|k| ((px[i] >> (8 * k)) as u8 as i32 - (vals[i] >> (8 * k)) as u8 as i32).abs()).max().unwrap())
+            .map(|&i| {
+                (0..4)
+                    .map(|k| {
+                        ((px[i] >> (8 * k)) as u8 as i32 - (vals[i] >> (8 * k)) as u8 as i32).abs()
+                    })
+                    .max()
+                    .unwrap()
+            })
             .max()
             .unwrap();
         return Err(format!(
@@ -133,7 +179,13 @@ fn detect() {
     assert_eq!(detect_format(b"RIFF\0\0\0\0WEBPVP8 "), ImageFormat::WebP);
     assert_eq!(detect_format(b"%PDF-1.4"), ImageFormat::Pdf);
     assert_eq!(detect_format(b"hello"), ImageFormat::Unknown);
-    assert_eq!(ImageFormat::Tiff { compression: TiffCompression::G4 }.iff(), 8);
+    assert_eq!(
+        ImageFormat::Tiff {
+            compression: TiffCompression::G4
+        }
+        .iff(),
+        8
+    );
 }
 
 #[test]
@@ -172,7 +224,13 @@ fn bmp_small() {
 #[test]
 fn png_matches_decode_png() {
     // Image::to_pix must be identical to Pix::decode_png for PNG
-    let enc = |w: u32, h: u32, ct: ::png::ColorType, bd: ::png::BitDepth, data: &[u8], pal: Option<&[u8]>, trns: Option<&[u8]>| {
+    let enc = |w: u32,
+               h: u32,
+               ct: ::png::ColorType,
+               bd: ::png::BitDepth,
+               data: &[u8],
+               pal: Option<&[u8]>,
+               trns: Option<&[u8]>| {
         let mut out = Vec::new();
         {
             let mut e = ::png::Encoder::new(&mut out, w, h);
@@ -194,19 +252,75 @@ fn png_matches_decode_png() {
         enc(8, 1, C::Grayscale, B::One, &[0b1010_0000], None, None),
         enc(4, 1, C::Grayscale, B::Two, &[0b00_01_10_11], None, None),
         enc(2, 1, C::Grayscale, B::Four, &[0x3f], None, None),
-        enc(2, 1, C::Grayscale, B::Sixteen, &[0x12, 0xff, 0xab, 0x01], None, None),
+        enc(
+            2,
+            1,
+            C::Grayscale,
+            B::Sixteen,
+            &[0x12, 0xff, 0xab, 0x01],
+            None,
+            None,
+        ),
         enc(2, 1, C::Grayscale, B::Eight, &[0, 10], None, Some(&[0, 0])),
-        enc(2, 1, C::GrayscaleAlpha, B::Eight, &[0, 128, 50, 255], None, None),
+        enc(
+            2,
+            1,
+            C::GrayscaleAlpha,
+            B::Eight,
+            &[0, 128, 50, 255],
+            None,
+            None,
+        ),
         enc(1, 1, C::Rgb, B::Eight, &[255, 0, 0], None, None),
         enc(1, 1, C::Rgb, B::Eight, &[7, 7, 7], None, None),
-        enc(2, 1, C::Rgba, B::Eight, &[0, 0, 0, 0, 10, 20, 30, 99], None, None),
+        enc(
+            2,
+            1,
+            C::Rgba,
+            B::Eight,
+            &[0, 0, 0, 0, 10, 20, 30, 99],
+            None,
+            None,
+        ),
         enc(2, 1, C::Indexed, B::Eight, &[0, 1], Some(&pal[..6]), None),
         enc(2, 1, C::Indexed, B::Eight, &[1, 0], Some(&pal[6..]), None),
         enc(2, 1, C::Indexed, B::Four, &[0x01], Some(&pal[..6]), None),
-        enc(4, 1, C::Indexed, B::Two, &[0b00_01_10_11], Some(&pal), Some(&[128])),
-        enc(8, 1, C::Indexed, B::One, &[0b1010_0000], Some(&pal[..6]), None),
-        enc(8, 1, C::Indexed, B::One, &[0b1010_0000], Some(&[0, 0, 0, 255, 255, 255]), None),
-        enc(8, 1, C::Indexed, B::One, &[0b1010_0000], Some(&[40, 40, 40, 255, 255, 255]), None),
+        enc(
+            4,
+            1,
+            C::Indexed,
+            B::Two,
+            &[0b00_01_10_11],
+            Some(&pal),
+            Some(&[128]),
+        ),
+        enc(
+            8,
+            1,
+            C::Indexed,
+            B::One,
+            &[0b1010_0000],
+            Some(&pal[..6]),
+            None,
+        ),
+        enc(
+            8,
+            1,
+            C::Indexed,
+            B::One,
+            &[0b1010_0000],
+            Some(&[0, 0, 0, 255, 255, 255]),
+            None,
+        ),
+        enc(
+            8,
+            1,
+            C::Indexed,
+            B::One,
+            &[0b1010_0000],
+            Some(&[40, 40, 40, 255, 255, 255]),
+            None,
+        ),
     ];
     for (i, c) in cases.iter().enumerate() {
         let a = decode(c).unwrap()[0].to_pix();
@@ -234,12 +348,29 @@ fn orientation_helpers() {
         assert_eq!(img.values(), vec![6, 5, 4, 3, 2, 1]);
     }
     // 1 bpp: invert keeps the row padding 0, flips work on bits
-    let mut img = Image::from_values(11, 2, 1, &[1, 0, 0, 1, 1, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1]);
+    let mut img = Image::from_values(
+        11,
+        2,
+        1,
+        &[
+            1, 0, 0, 1, 1, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1,
+        ],
+    );
     img.invert();
-    assert_eq!(img.values(), vec![0, 1, 1, 0, 0, 1, 0, 1, 1, 1, 0, 1, 0, 0, 1, 1, 1, 1, 1, 1, 1, 0]);
+    assert_eq!(
+        img.values(),
+        vec![
+            0, 1, 1, 0, 0, 1, 0, 1, 1, 1, 0, 1, 0, 0, 1, 1, 1, 1, 1, 1, 1, 0
+        ]
+    );
     padding_is_zero(&img).unwrap();
     img.flip_lr();
-    assert_eq!(img.values(), vec![0, 1, 1, 1, 0, 1, 0, 0, 1, 1, 0, 0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 1]);
+    assert_eq!(
+        img.values(),
+        vec![
+            0, 1, 1, 1, 0, 1, 0, 0, 1, 1, 0, 0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 1
+        ]
+    );
     padding_is_zero(&img).unwrap();
 }
 
@@ -251,7 +382,11 @@ fn png_header(w: u32, h: u32, depth: u8, color: u8) -> Vec<u8> {
         for &b in d {
             c ^= b as u32;
             for _ in 0..8 {
-                c = if c & 1 != 0 { 0xedb8_8320 ^ (c >> 1) } else { c >> 1 };
+                c = if c & 1 != 0 {
+                    0xedb8_8320 ^ (c >> 1)
+                } else {
+                    c >> 1
+                };
             }
         }
         !c
@@ -279,11 +414,16 @@ fn png_size_limits_before_alloc() {
     let m = msg(&png_header(160, 0x0025_000d, 8, 2));
     assert!(m.contains("Image height exceeds user limit in IHDR"), "{m}");
     let m = msg(&png_header(0x9f, 0xfff7_0012, 8, 6));
-    assert!(m.contains("PNG unsigned integer out of range") || m.contains("Invalid"), "{m}");
+    assert!(
+        m.contains("PNG unsigned integer out of range") || m.contains("Invalid"),
+        "{m}"
+    );
     // below the libpng limit, above the Leptonica pixCreate limit (2^31 bytes)
     let m = msg(&png_header(30000, 30000, 8, 2));
     assert!(m.contains("requested bytes >= 2^31"), "{m}");
-    let e = decode(&png_header(30000, 30000, 8, 6)).unwrap_err().to_string();
+    let e = decode(&png_header(30000, 30000, 8, 6))
+        .unwrap_err()
+        .to_string();
     assert!(e.contains("requested bytes >= 2^31"), "{e}");
     // the same size at 1 bpp fits in Leptonica: the header passes, the failure is missing data
     let m = msg(&png_header(30000, 30000, 1, 0));
@@ -304,7 +444,13 @@ fn old_to_pix(img: &Image) -> Pix {
     let t = img.tesseract_input();
     let (w, h) = (t.w, t.h);
     let tv = t.values();
-    let gray = |f: &dyn Fn(u32) -> u8| Pix::Gray(Gray { w, h, data: tv.iter().map(|&v| f(v)).collect() });
+    let gray = |f: &dyn Fn(u32) -> u8| {
+        Pix::Gray(Gray {
+            w,
+            h,
+            data: tv.iter().map(|&v| f(v)).collect(),
+        })
+    };
     match t.depth {
         1 => gray(&|v| if v & 1 != 0 { 0 } else { 255 }),
         2 | 4 | 8 => match &t.cmap {
@@ -338,7 +484,11 @@ fn old_to_pix(img: &Image) -> Pix {
                 data.extend_from_slice(&[(v >> 24) as u8, (v >> 16) as u8, (v >> 8) as u8]);
             }
             if data.chunks_exact(3).all(|p| p[0] == p[1] && p[1] == p[2]) {
-                Pix::Gray(Gray { w, h, data: data.iter().step_by(3).copied().collect() })
+                Pix::Gray(Gray {
+                    w,
+                    h,
+                    data: data.iter().step_by(3).copied().collect(),
+                })
             } else {
                 Pix::Rgb(Rgb { w, h, data })
             }
@@ -361,21 +511,54 @@ fn to_pix_matches_previous() {
         let mut i = Image::from_values(5, 3, d, &vals);
         imgs.push(i.clone());
         if d <= 8 {
-            i.cmap = Some((0..n.min(256)).map(|c| [c as u8, (c * 3) as u8, if d == 8 { 9 } else { c as u8 }, 255]).collect());
+            i.cmap = Some(
+                (0..n.min(256))
+                    .map(|c| {
+                        [
+                            c as u8,
+                            (c * 3) as u8,
+                            if d == 8 { 9 } else { c as u8 },
+                            255,
+                        ]
+                    })
+                    .collect(),
+            );
             imgs.push(i);
         }
     }
-    let mut c = Image::from_words(4, 2, vec![0x1122_3300, 0x4444_4400, 0x0102_03ff, 0xffff_ff00, 0, 7, 0x8080_8000, 0x0101_0100]);
+    let mut c = Image::from_words(
+        4,
+        2,
+        vec![
+            0x1122_3300,
+            0x4444_4400,
+            0x0102_03ff,
+            0xffff_ff00,
+            0,
+            7,
+            0x8080_8000,
+            0x0101_0100,
+        ],
+    );
     imgs.push(c.clone());
-    c.words_mut().iter_mut().for_each(|v| *v = (*v >> 24) * 0x0101_0100);
+    c.words_mut()
+        .iter_mut()
+        .for_each(|v| *v = (*v >> 24) * 0x0101_0100);
     imgs.push(c.clone());
     c.spp = 4;
     c.format = ImageFormat::Png;
     imgs.push(c);
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().map(|a| a.join("ref/io")).find(|p| p.join("files").is_dir());
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .map(|a| a.join("ref/io"))
+        .find(|p| p.join("files").is_dir());
     if let Some(dir) = dir {
         for sub in ["files", "files2"] {
-            for e in std::fs::read_dir(dir.join(sub)).into_iter().flatten().flatten() {
+            for e in std::fs::read_dir(dir.join(sub))
+                .into_iter()
+                .flatten()
+                .flatten()
+            {
                 if let Ok(v) = read_images(e.path()) {
                     imgs.extend(v);
                 }
@@ -383,6 +566,11 @@ fn to_pix_matches_previous() {
         }
     }
     for (k, i) in imgs.iter().enumerate() {
-        assert!(same(&i.to_pix(), &old_to_pix(i)), "image {k}: depth {} cmap {}", i.depth, i.cmap.is_some());
+        assert!(
+            same(&i.to_pix(), &old_to_pix(i)),
+            "image {k}: depth {} cmap {}",
+            i.depth,
+            i.cmap.is_some()
+        );
     }
 }

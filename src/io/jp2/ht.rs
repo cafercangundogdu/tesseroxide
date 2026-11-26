@@ -27,16 +27,32 @@ struct Mel<'a> {
 }
 
 impl<'a> Mel<'a> {
-    fn byte(&self, i: usize) -> u32 { self.d.get(i).copied().unwrap_or(0) as u32 }
+    fn byte(&self, i: usize) -> u32 {
+        self.d.get(i).copied().unwrap_or(0) as u32
+    }
 
     /// `mel_init` (4-byte aligned start is assumed)
     fn new(d: &'a [u8], lcup: usize, scup: usize) -> Option<Mel<'a>> {
-        let mut m = Mel { d, pos: lcup - scup, tmp: 0, bits: 0, size: scup as i32 - 1, unstuff: false, k: 0, num_runs: 0, runs: 0 };
+        let mut m = Mel {
+            d,
+            pos: lcup - scup,
+            tmp: 0,
+            bits: 0,
+            size: scup as i32 - 1,
+            unstuff: false,
+            k: 0,
+            num_runs: 0,
+            runs: 0,
+        };
         for _ in 0..4 {
             if m.unstuff && m.byte(m.pos) > 0x8f {
                 return None;
             }
-            let mut v = if m.size > 0 { m.byte(m.pos) as u64 } else { 0xff };
+            let mut v = if m.size > 0 {
+                m.byte(m.pos) as u64
+            } else {
+                0xff
+            };
             if m.size == 1 {
                 v |= 0xf;
             }
@@ -136,7 +152,11 @@ struct Rev<'a> {
 impl<'a> Rev<'a> {
     fn next(&mut self) -> u64 {
         if self.size > 0 {
-            let b = if self.pos >= 0 { self.d.get(self.pos as usize).copied().unwrap_or(0) } else { 0 };
+            let b = if self.pos >= 0 {
+                self.d.get(self.pos as usize).copied().unwrap_or(0)
+            } else {
+                0
+            };
             self.pos -= 1;
             self.size -= 1;
             b as u64
@@ -161,13 +181,27 @@ impl<'a> Rev<'a> {
         // carried over bit-exactly. Since the low nibble is already 0xF before the comparison, the result
         // is identical to `first > 0x8f`; that is why clippy::ineffective_bit_mask gives a false positive.
         #[allow(clippy::ineffective_bit_mask)]
-        let mut r = Rev { d, pos: p - 1, tmp, bits: 4 - ((tmp & 7) == 7) as u32, size: scup as i32 - 2, unstuff: (first | 0xf) > 0x8f };
+        let mut r = Rev {
+            d,
+            pos: p - 1,
+            tmp,
+            bits: 4 - ((tmp & 7) == 7) as u32,
+            size: scup as i32 - 2,
+            unstuff: (first | 0xf) > 0x8f,
+        };
         r.fill();
         r
     }
     /// `rev_init_mrp`
     fn mrp(d: &'a [u8], lcup: usize, len2: usize) -> Rev<'a> {
-        let mut r = Rev { d, pos: (lcup + len2) as isize - 1, tmp: 0, bits: 0, size: len2 as i32, unstuff: true };
+        let mut r = Rev {
+            d,
+            pos: (lcup + len2) as isize - 1,
+            tmp: 0,
+            bits: 0,
+            size: len2 as i32,
+            unstuff: true,
+        };
         r.fill();
         r
     }
@@ -214,7 +248,15 @@ struct Frwd<'a> {
 
 impl<'a> Frwd<'a> {
     fn new(d: &'a [u8], start: usize, size: i32, x: u64) -> Frwd<'a> {
-        let mut f = Frwd { d, pos: start, tmp: 0, bits: 0, unstuff: false, size, x };
+        let mut f = Frwd {
+            d,
+            pos: start,
+            tmp: 0,
+            bits: 0,
+            unstuff: false,
+            size,
+            x,
+        };
         f.fill();
         f
     }
@@ -269,7 +311,9 @@ const DEC: [u8; 8] = [
 ];
 
 #[inline]
-fn mask(n: u32) -> u32 { 1u32.wrapping_shl(n).wrapping_sub(1) }
+fn mask(n: u32) -> u32 {
+    1u32.wrapping_shl(n).wrapping_sub(1)
+}
 
 /// `decode_init_uvlc`
 fn decode_init_uvlc(mut vlc: u32, mode: u32, u: &mut [u32; 2]) -> u32 {
@@ -394,7 +438,10 @@ fn magsgn(ms: &mut Frwd, u_q: u32, qinf: u32, e_bit: u32, emb_bit: u32, p: u32) 
     let mut v_n = ms_val & mask(m_n);
     v_n |= ((qinf & (1 << emb_bit)) >> emb_bit).wrapping_shl(m_n);
     v_n |= 1;
-    (val | v_n.wrapping_add(2).wrapping_shl(p.wrapping_sub(1)), v_n)
+    (
+        val | v_n.wrapping_add(2).wrapping_shl(p.wrapping_sub(1)),
+        v_n,
+    )
 }
 
 /// `opj_t1_ht_decode_cblk`: `out` holds signed coefficients, block-sized (w*h, row stride w).
@@ -418,8 +465,16 @@ pub(super) fn decode_cblk(inp: &HtInput, roishift: u32, out: &mut Vec<i32>) -> R
     let stride = width;
     let mut num_passes = inp.segs.first().map_or(0, |s| s.1);
     num_passes += inp.segs.get(1).map_or(0, |s| s.1);
-    let lengths1 = if num_passes > 0 { inp.segs.first().map_or(0, |s| s.0) } else { 0 };
-    let lengths2 = if num_passes > 1 { inp.segs.get(1).map_or(0, |s| s.0) } else { 0 };
+    let lengths1 = if num_passes > 0 {
+        inp.segs.first().map_or(0, |s| s.0)
+    } else {
+        0
+    };
+    let lengths2 = if num_passes > 1 {
+        inp.segs.get(1).map_or(0, |s| s.0)
+    } else {
+        0
+    };
     let mut sigma1 = [0u32; 132];
     let mut sigma2 = [0u32; 132];
     let mut mbr1 = [0u32; 132];
@@ -452,8 +507,16 @@ pub(super) fn decode_cblk(inp: &HtInput, roishift: u32, out: &mut Vec<i32>) -> R
     let mut mel = Mel::new(coded, lcup, scup).ok_or("HT: invalid MEL")?;
     let mut vlc = Rev::vlc(coded, lcup, scup);
     let mut magsgn_s = Frwd::new(coded, 0, (lcup - scup) as i32, 0xff);
-    let mut sigprop = if num_passes > 1 { Some(Frwd::new(coded, lengths1 as usize, lengths2 as i32, 0)) } else { None };
-    let mut magref = if num_passes > 2 { Some(Rev::mrp(coded, lengths1 as usize, lengths2 as usize)) } else { None };
+    let mut sigprop = if num_passes > 1 {
+        Some(Frwd::new(coded, lengths1 as usize, lengths2 as i32, 0))
+    } else {
+        None
+    };
+    let mut magref = if num_passes > 2 {
+        Some(Rev::mrp(coded, lengths1 as usize, lengths2 as usize))
+    } else {
+        None
+    };
     let stripe_causal = inp.cblksty & VSC != 0;
 
     // output: u32 sign-magnitude
@@ -470,7 +533,11 @@ pub(super) fn decode_cblk(inp: &HtInput, roishift: u32, out: &mut Vec<i32>) -> R
     macro_rules! get {
         ($i:expr) => {{
             let i = $i as i64;
-            if i >= 0 && i < n_total { dd[i as usize] as u32 } else { 0 }
+            if i >= 0 && i < n_total {
+                dd[i as usize] as u32
+            } else {
+                0
+            }
         }};
     }
 
@@ -664,7 +731,8 @@ pub(super) fn decode_cblk(inp: &HtInput, roishift: u32, out: &mut Vec<i32>) -> R
                 u_q[0] += if e > 2 { e - 2 } else { 0 };
             }
             if (qinf[1] & 0xf0) & (qinf[1] & 0xf0).wrapping_sub(1) != 0 {
-                let e = ((line_state[lsp + 1] & 0x7f) as u32).max((line_state[lsp + 2] & 0x7f) as u32);
+                let e =
+                    ((line_state[lsp + 1] & 0x7f) as u32).max((line_state[lsp + 2] & 0x7f) as u32);
                 u_q[1] += if e > 2 { e - 2 } else { 0 };
             }
             if u_q[0] > zero_bplanes_p1 || u_q[1] > zero_bplanes_p1 {
@@ -770,7 +838,9 @@ pub(super) fn decode_cblk(inp: &HtInput, roishift: u32, out: &mut Vec<i32>) -> R
                                     if sig & sample_mask != 0 {
                                         let sym = cwd & 1;
                                         let idx = dp + r * stride as i64;
-                                        let v = (get!(idx) ^ (1 - sym).wrapping_shl(p.wrapping_sub(1))) | half;
+                                        let v = (get!(idx)
+                                            ^ (1 - sym).wrapping_shl(p.wrapping_sub(1)))
+                                            | half;
                                         put!(idx, v);
                                         cwd >>= 1;
                                     }
@@ -786,7 +856,11 @@ pub(super) fn decode_cblk(inp: &HtInput, roishift: u32, out: &mut Vec<i32>) -> R
                 }
             }
             if y >= 4 {
-                let (sig, mbr): (&[u32; 132], &mut [u32; 132]) = if y & 4 != 0 { (&sigma1, &mut mbr1) } else { (&sigma2, &mut mbr2) };
+                let (sig, mbr): (&[u32; 132], &mut [u32; 132]) = if y & 4 != 0 {
+                    (&sigma1, &mut mbr1)
+                } else {
+                    (&sigma2, &mut mbr2)
+                };
                 integrate_mbr(sig, mbr, width);
             }
             if y >= 8 {
@@ -837,7 +911,8 @@ pub(super) fn decode_cblk(inp: &HtInput, roishift: u32, out: &mut Vec<i32>) -> R
                                 if sig & sample_mask != 0 {
                                     let sym = cwd & 1;
                                     let idx = dp + r * stride as i64;
-                                    let v = (get!(idx) ^ (1 - sym).wrapping_shl(p.wrapping_sub(1))) | half;
+                                    let v = (get!(idx) ^ (1 - sym).wrapping_shl(p.wrapping_sub(1)))
+                                        | half;
                                     put!(idx, v);
                                     cwd >>= 1;
                                 }
@@ -853,11 +928,19 @@ pub(super) fn decode_cblk(inp: &HtInput, roishift: u32, out: &mut Vec<i32>) -> R
             }
         }
         if (height & 3) == 1 || (height & 3) == 2 {
-            let (sig, mbr): (&[u32; 132], &mut [u32; 132]) = if height & 4 != 0 { (&sigma2, &mut mbr2) } else { (&sigma1, &mut mbr1) };
+            let (sig, mbr): (&[u32; 132], &mut [u32; 132]) = if height & 4 != 0 {
+                (&sigma2, &mut mbr2)
+            } else {
+                (&sigma1, &mut mbr1)
+            };
             integrate_mbr(sig, mbr, width);
         }
         let mut st = height;
-        st -= if height > 6 { ((height + 1) & 3) + 3 } else { height };
+        st -= if height > 6 {
+            ((height + 1) & 3) + 3
+        } else {
+            height
+        };
         let mut y = st;
         while y < height {
             let pattern = match height - y {
@@ -889,7 +972,11 @@ pub(super) fn decode_cblk(inp: &HtInput, roishift: u32, out: &mut Vec<i32>) -> R
     // sign-magnitude -> two's complement
     for v in dd.iter_mut() {
         let val = *v & 0x7FFF_FFFF;
-        *v = if (*v as u32) & 0x8000_0000 != 0 { -val } else { val };
+        *v = if (*v as u32) & 0x8000_0000 != 0 {
+            -val
+        } else {
+            val
+        };
     }
     Ok(())
 }
@@ -936,8 +1023,16 @@ fn spp_stripe(
     dd: &mut [i32],
 ) {
     // y & 4 ? (sigma2, mbr2 | sigma1, mbr1) : (sigma1, mbr1 | sigma2, mbr2)
-    let (cur_sig, nxt_sig, cur_mbr, nxt_mbr): (&mut [u32; 132], &mut [u32; 132], &mut [u32; 132], &mut [u32; 132]) =
-        if y4 { (sigma2, sigma1, mbr2, mbr1) } else { (sigma1, sigma2, mbr1, mbr2) };
+    let (cur_sig, nxt_sig, cur_mbr, nxt_mbr): (
+        &mut [u32; 132],
+        &mut [u32; 132],
+        &mut [u32; 132],
+        &mut [u32; 132],
+    ) = if y4 {
+        (sigma2, sigma1, mbr2, mbr1)
+    } else {
+        (sigma1, sigma2, mbr1, mbr2)
+    };
     let n_total = dd.len() as i64;
     if add_next {
         let mut prev = 0u32;

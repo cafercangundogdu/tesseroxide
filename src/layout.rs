@@ -83,7 +83,8 @@ pub fn otsu_threshold(planes: &[&Gray]) -> Vec<(i32, i32)> {
 /// [`otsu_threshold`] from the channels' histograms.
 pub fn otsu_threshold_hist(hists: &[[i32; 256]]) -> Vec<(i32, i32)> {
     let mut out = vec![(-1, -1); hists.len()];
-    let (mut best_hi_value, mut best_hi_index, mut any_good, mut best_hi_dist) = (1, 0, false, 0f64);
+    let (mut best_hi_value, mut best_hi_index, mut any_good, mut best_hi_dist) =
+        (1, 0, false, 0f64);
     for (ch, hist) in hists.iter().enumerate() {
         let (t, h, omega0) = otsu_stats(hist);
         if omega0 == 0 || omega0 == h {
@@ -98,7 +99,11 @@ pub fn otsu_threshold_hist(hists: &[[i32; 256]]) -> Vec<(i32, i32)> {
             any_good = true;
             out[ch].1 = 1;
         } else {
-            let dist = if hi_value != 0 { (h - omega0) as f64 } else { omega0 as f64 };
+            let dist = if hi_value != 0 {
+                (h - omega0) as f64
+            } else {
+                omega0 as f64
+            };
             if dist > best_hi_dist {
                 best_hi_dist = dist;
                 best_hi_value = hi_value;
@@ -137,13 +142,21 @@ pub fn binarize(planes: &[&Gray]) -> Vec<bool> {
 /// cleanup; the word box is extended to baseline + descender/x-height + ascender (`LSTMRecognizeWord`,
 /// int16 truncation), expanded by `kImagePadding` and clipped to the image (`GetRectImage`). (x, y, w, h) top-down.
 /// In Tesseract, while the base language's PSM is 8/13, sub-languages with a different PSM recognize this box.
-pub fn raw_line_word_box(planes: &[&Gray]) -> Rect { single_word_box(planes, 13) }
+pub fn raw_line_word_box(planes: &[&Gray]) -> Rect {
+    single_word_box(planes, 13)
+}
 
 /// PSM 8 (single word) / 13 (raw line) / 10 (single character) word crop box; see [`raw_line_word_box`].
-pub fn single_word_box(planes: &[&Gray], psm: i32) -> Rect { single_word_box_lp(planes, psm, &crate::page::lparams::LayoutParams::default()) }
+pub fn single_word_box(planes: &[&Gray], psm: i32) -> Rect {
+    single_word_box_lp(planes, psm, &crate::page::lparams::LayoutParams::default())
+}
 
 /// [`single_word_box`], with the language's (base language) layout parameters ([`crate::page::lparams::LayoutParams`]).
-pub fn single_word_box_lp(planes: &[&Gray], psm: i32, lp: &crate::page::lparams::LayoutParams) -> Rect {
+pub fn single_word_box_lp(
+    planes: &[&Gray],
+    psm: i32,
+    lp: &crate::page::lparams::LayoutParams,
+) -> Rect {
     let (w, h) = planes.first().map_or((0, 0), |p| (p.w, p.h));
     if w == 0 || h == 0 {
         return (0, 0, w, h);
@@ -155,8 +168,22 @@ pub fn single_word_box_lp(planes: &[&Gray], psm: i32, lp: &crate::page::lparams:
     }
     let (wi, hi, pad) = (w as i32, h as i32, IMAGE_PADDING as i32);
     // GetRectImage: pad + intersection with the image box (TBOX &=)
-    let (l, b, r, t) = ((wb.l - pad).max(0), (wb.b - pad).max(0), (wb.r + pad).min(wi), (wb.t + pad).min(hi));
-    if l < r && b < t { (l as usize, (hi - t) as usize, (r - l) as usize, (t - b) as usize) } else { (0, 0, 0, 0) }
+    let (l, b, r, t) = (
+        (wb.l - pad).max(0),
+        (wb.b - pad).max(0),
+        (wb.r + pad).min(wi),
+        (wb.t + pad).min(hi),
+    );
+    if l < r && b < t {
+        (
+            l as usize,
+            (hi - t) as usize,
+            (r - l) as usize,
+            (t - b) as usize,
+        )
+    } else {
+        (0, 0, 0, 0)
+    }
 }
 
 #[cfg(test)]
@@ -166,7 +193,11 @@ mod tests {
     #[test]
     fn otsu_polarity() {
         // light background, few dark pixels -> hi_value 1 (dark = black)
-        let mut g = Gray { w: 10, h: 10, data: vec![230; 100] };
+        let mut g = Gray {
+            w: 10,
+            h: 10,
+            data: vec![230; 100],
+        };
         for i in 0..10 {
             g.data[i * 10 + 5] = 20;
         }
@@ -179,7 +210,11 @@ mod tests {
         assert_eq!(otsu_threshold(&[&inv])[0].1, 0);
         assert_eq!(binarize(&[&inv]).iter().filter(|&&x| x).count(), 10);
         // flat image: no information
-        let flat = Gray { w: 4, h: 4, data: vec![7; 16] };
+        let flat = Gray {
+            w: 4,
+            h: 4,
+            data: vec![7; 16],
+        };
         assert!(binarize(&[&flat]).iter().all(|&x| !x));
     }
 }

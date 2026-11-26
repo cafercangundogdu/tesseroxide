@@ -36,7 +36,12 @@ pub(super) fn ycc_tables() -> YccTables {
     const SCALEBITS: i32 = 16;
     const ONE_HALF: i64 = 1 << (SCALEBITS - 1);
     let fix = |x: f64| (x * (1i64 << SCALEBITS) as f64 + 0.5) as i64;
-    let mut t = YccTables { cr_r: [0; 256], cb_b: [0; 256], cr_g: [0; 256], cb_g: [0; 256] };
+    let mut t = YccTables {
+        cr_r: [0; 256],
+        cb_b: [0; 256],
+        cr_g: [0; 256],
+        cb_g: [0; 256],
+    };
     for i in 0..256 {
         let x = i as i64 - 128;
         t.cr_r[i] = ((fix(1.40200) * x + ONE_HALF) >> SCALEBITS) as i32;
@@ -54,12 +59,22 @@ impl YccTables {
         let yy = y as i32;
         let (cb, cr) = (cb as usize, cr as usize);
         let c = |v: i32| v.clamp(0, 255) as u8;
-        (c(yy + self.cr_r[cr]), c(yy + ((self.cb_g[cb] + self.cr_g[cr]) >> 16) as i32), c(yy + self.cb_b[cb]))
+        (
+            c(yy + self.cr_r[cr]),
+            c(yy + ((self.cb_g[cb] + self.cr_g[cr]) >> 16) as i32),
+            c(yy + self.cb_b[cb]),
+        )
     }
 }
 
 /// Table path for `out.len()` pixels (reference; tails of the vector paths)
-pub(super) fn ycc_row_scalar(t: &YccTables, y: &[u8], cb: &[u8], cr: &[u8], out: &mut [MaybeUninit<u32>]) {
+pub(super) fn ycc_row_scalar(
+    t: &YccTables,
+    y: &[u8],
+    cb: &[u8],
+    cr: &[u8],
+    out: &mut [MaybeUninit<u32>],
+) {
     for (((o, &yy), &cb), &cr) in out.iter_mut().zip(y).zip(cb).zip(cr) {
         let (r, g, b) = t.rgb(yy, cb, cr);
         o.write((r as u32) << 24 | (g as u32) << 16 | (b as u32) << 8);
@@ -74,12 +89,24 @@ pub(super) fn ycc_row(t: &YccTables, y: &[u8], cb: &[u8], cr: &[u8], out: &mut [
     #[cfg(target_arch = "aarch64")]
     // SAFETY: lengths asserted above; NEON is always present on aarch64
     unsafe {
-        neon::row(y.as_ptr(), cb.as_ptr(), cr.as_ptr(), out.as_mut_ptr() as *mut u8, done)
+        neon::row(
+            y.as_ptr(),
+            cb.as_ptr(),
+            cr.as_ptr(),
+            out.as_mut_ptr() as *mut u8,
+            done,
+        )
     };
     #[cfg(target_arch = "x86_64")]
     // SAFETY: lengths asserted above; SSE2 is part of the x86-64 baseline
     unsafe {
-        sse2::row(y.as_ptr(), cb.as_ptr(), cr.as_ptr(), out.as_mut_ptr() as *mut u8, done)
+        sse2::row(
+            y.as_ptr(),
+            cb.as_ptr(),
+            cr.as_ptr(),
+            out.as_mut_ptr() as *mut u8,
+            done,
+        )
     };
     #[cfg(not(any(target_arch = "aarch64", target_arch = "x86_64")))]
     let done = 0;
@@ -110,8 +137,16 @@ mod neon {
                 let cb_l = vreinterpretq_s16_u16(vaddw_u8(neg128, vget_low_u8(cbv)));
                 let cb_h = vreinterpretq_s16_u16(vaddw_u8(neg128, vget_high_u8(cbv)));
                 let g = |cb: int16x8_t, cr: int16x8_t| {
-                    let lo = vmlsl_lane_s16::<1>(vmull_lane_s16::<0>(vget_low_s16(cb), consts), vget_low_s16(cr), consts);
-                    let hi = vmlsl_lane_s16::<1>(vmull_lane_s16::<0>(vget_high_s16(cb), consts), vget_high_s16(cr), consts);
+                    let lo = vmlsl_lane_s16::<1>(
+                        vmull_lane_s16::<0>(vget_low_s16(cb), consts),
+                        vget_low_s16(cr),
+                        consts,
+                    );
+                    let hi = vmlsl_lane_s16::<1>(
+                        vmull_lane_s16::<0>(vget_high_s16(cb), consts),
+                        vget_high_s16(cr),
+                        consts,
+                    );
                     vcombine_s16(vrshrn_n_s32::<15>(lo), vrshrn_n_s32::<15>(hi))
                 };
                 let (g_l, g_h) = (g(cb_l, cr_l), g(cb_h, cr_h));
@@ -119,7 +154,9 @@ mod neon {
                 let r_h = vqrdmulhq_lane_s16::<2>(vshlq_n_s16::<1>(cr_h), consts);
                 let b_l = vqrdmulhq_lane_s16::<3>(vshlq_n_s16::<1>(cb_l), consts);
                 let b_h = vqrdmulhq_lane_s16::<3>(vshlq_n_s16::<1>(cb_h), consts);
-                let add_y = |d: int16x8_t, yv: uint8x8_t| vreinterpretq_s16_u16(vaddw_u8(vreinterpretq_u16_s16(d), yv));
+                let add_y = |d: int16x8_t, yv: uint8x8_t| {
+                    vreinterpretq_s16_u16(vaddw_u8(vreinterpretq_u16_s16(d), yv))
+                };
                 let (yl, yh) = (vget_low_u8(yv), vget_high_u8(yv));
                 let r = vcombine_u8(vqmovun_s16(add_y(r_l, yl)), vqmovun_s16(add_y(r_h, yh)));
                 let g = vcombine_u8(vqmovun_s16(add_y(g_l, yl)), vqmovun_s16(add_y(g_h, yh)));
@@ -148,14 +185,26 @@ mod sse2 {
     unsafe fn diffs(cb: __m128i, cr: __m128i) -> (__m128i, __m128i, __m128i) {
         unsafe {
             let one = _mm_set1_epi16(1);
-            let b = _mm_srai_epi16::<1>(_mm_add_epi16(_mm_mulhi_epi16(_mm_add_epi16(cb, cb), _mm_set1_epi16(-F_0_228 as i16)), one));
+            let b = _mm_srai_epi16::<1>(_mm_add_epi16(
+                _mm_mulhi_epi16(_mm_add_epi16(cb, cb), _mm_set1_epi16(-F_0_228 as i16)),
+                one,
+            ));
             let b = _mm_add_epi16(_mm_add_epi16(b, cb), cb);
-            let r = _mm_srai_epi16::<1>(_mm_add_epi16(_mm_mulhi_epi16(_mm_add_epi16(cr, cr), _mm_set1_epi16(F_0_402 as i16)), one));
+            let r = _mm_srai_epi16::<1>(_mm_add_epi16(
+                _mm_mulhi_epi16(_mm_add_epi16(cr, cr), _mm_set1_epi16(F_0_402 as i16)),
+                one,
+            ));
             let r = _mm_add_epi16(r, cr);
             let k = _mm_set1_epi32(((F_0_285 as u32) << 16 | (-F_0_344 as u16 as u32)) as i32);
             let half = _mm_set1_epi32(1 << 15);
-            let lo = _mm_srai_epi32::<16>(_mm_add_epi32(_mm_madd_epi16(_mm_unpacklo_epi16(cb, cr), k), half));
-            let hi = _mm_srai_epi32::<16>(_mm_add_epi32(_mm_madd_epi16(_mm_unpackhi_epi16(cb, cr), k), half));
+            let lo = _mm_srai_epi32::<16>(_mm_add_epi32(
+                _mm_madd_epi16(_mm_unpacklo_epi16(cb, cr), k),
+                half,
+            ));
+            let hi = _mm_srai_epi32::<16>(_mm_add_epi32(
+                _mm_madd_epi16(_mm_unpackhi_epi16(cb, cr), k),
+                half,
+            ));
             let g = _mm_sub_epi16(_mm_packs_epi32(lo, hi), cr);
             (r, g, b)
         }
@@ -172,11 +221,20 @@ mod sse2 {
                 let yv = _mm_loadu_si128(y.add(x) as *const __m128i);
                 let cbv = _mm_loadu_si128(cb.add(x) as *const __m128i);
                 let crv = _mm_loadu_si128(cr.add(x) as *const __m128i);
-                let w = |v: __m128i, hi: bool| if hi { _mm_unpackhi_epi8(v, zero) } else { _mm_unpacklo_epi8(v, zero) };
+                let w = |v: __m128i, hi: bool| {
+                    if hi {
+                        _mm_unpackhi_epi8(v, zero)
+                    } else {
+                        _mm_unpacklo_epi8(v, zero)
+                    }
+                };
                 let mut rgb = [[zero; 2]; 3];
                 for h in 0..2 {
                     let hi = h == 1;
-                    let (r, g, b) = diffs(_mm_sub_epi16(w(cbv, hi), c128), _mm_sub_epi16(w(crv, hi), c128));
+                    let (r, g, b) = diffs(
+                        _mm_sub_epi16(w(cbv, hi), c128),
+                        _mm_sub_epi16(w(crv, hi), c128),
+                    );
                     let yy = w(yv, hi);
                     rgb[0][h] = _mm_add_epi16(r, yy);
                     rgb[1][h] = _mm_add_epi16(g, yy);
@@ -210,14 +268,22 @@ mod tests {
         let t = ycc_tables();
         let yv: Vec<u8> = (0..=255u8).chain([0, 255, 7]).collect();
         let n = yv.len();
-        let (mut a, mut b) = (vec![MaybeUninit::new(0u32); n], vec![MaybeUninit::new(0u32); n]);
+        let (mut a, mut b) = (
+            vec![MaybeUninit::new(0u32); n],
+            vec![MaybeUninit::new(0u32); n],
+        );
         for cb in 0..=255u8 {
             for cr in 0..=255u8 {
                 let (cbv, crv) = (vec![cb; n], vec![cr; n]);
                 ycc_row(&t, &yv, &cbv, &crv, &mut a);
                 ycc_row_scalar(&t, &yv, &cbv, &crv, &mut b);
                 // SAFETY: both rows fully written
-                let (a, b): (Vec<u32>, Vec<u32>) = unsafe { (a.iter().map(|v| v.assume_init()).collect(), b.iter().map(|v| v.assume_init()).collect()) };
+                let (a, b): (Vec<u32>, Vec<u32>) = unsafe {
+                    (
+                        a.iter().map(|v| v.assume_init()).collect(),
+                        b.iter().map(|v| v.assume_init()).collect(),
+                    )
+                };
                 assert_eq!(a, b, "cb={cb} cr={cr}");
             }
         }

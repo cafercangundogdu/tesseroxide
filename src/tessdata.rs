@@ -74,8 +74,16 @@ fn with_sep(mut s: String) -> String {
 /// Uses the real environment for the environment variable and the existence check.
 pub fn resolve(argv0: Option<&str>) -> DataDir {
     let env = std::env::var("TESSDATA_PREFIX").ok();
-    let exe_dir = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf()));
-    resolve_with(argv0, env.as_deref(), exe_dir.as_deref(), COMPILED_PREFIX, &well_known_dirs())
+    let exe_dir = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(|d| d.to_path_buf()));
+    resolve_with(
+        argv0,
+        env.as_deref(),
+        exe_dir.as_deref(),
+        COMPILED_PREFIX,
+        &well_known_dirs(),
+    )
 }
 
 /// Pure resolution (testable): every input is a parameter.
@@ -92,7 +100,9 @@ pub fn resolve_with(
     if let Some(p) = env_prefix
         && !Path::new(p).exists()
     {
-        warnings.push(format!("Warning: TESSDATA_PREFIX {p} does not exist, ignore it"));
+        warnings.push(format!(
+            "Warning: TESSDATA_PREFIX {p} does not exist, ignore it"
+        ));
         env_prefix = None;
     }
     let mut datadir = String::new();
@@ -118,7 +128,10 @@ pub fn resolve_with(
             datadir = "./".to_string();
         }
     }
-    DataDir { path: with_sep(datadir), warnings }
+    DataDir {
+        path: with_sep(datadir),
+        warnings,
+    }
 }
 
 /// Parses the Tesseract language string: `eng+tur+~fra` -> those to load `[eng, tur]`, those excluded `[fra]`.
@@ -143,7 +156,9 @@ pub fn split_langs(s: &str) -> (Vec<String>, Vec<String>) {
 }
 
 /// `datadir + lang + ".traineddata"` (the path Tesseract opens).
-pub fn traineddata_path(datadir: &str, lang: &str) -> String { format!("{datadir}{lang}.traineddata") }
+pub fn traineddata_path(datadir: &str, lang: &str) -> String {
+    format!("{datadir}{lang}.traineddata")
+}
 
 /// `--list-langs`: relative names of all `*.traineddata` files under datadir (recursive, following
 /// symlinks), in byte order (`std::sort`). If the directory cannot be read, the error text corresponding to
@@ -152,7 +167,11 @@ pub fn list_langs(datadir: &str) -> Result<Vec<String>, String> {
     let root = Path::new(datadir);
     let mut out = vec![];
     walk(root, root, &mut out, 0).map_err(|e| {
-        format!("filesystem error: in recursive_directory_iterator: {} [\"{}\"]", io_msg(&e), datadir)
+        format!(
+            "filesystem error: in recursive_directory_iterator: {} [\"{}\"]",
+            io_msg(&e),
+            datadir
+        )
     })?;
     out.sort();
     Ok(out)
@@ -198,7 +217,8 @@ mod tests {
     use super::*;
 
     fn tmpdir(name: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("tesseroxide_td_{}_{}", std::process::id(), name));
+        let d =
+            std::env::temp_dir().join(format!("tesseroxide_td_{}_{}", std::process::id(), name));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
@@ -218,7 +238,13 @@ mod tests {
         // a non-existent TESSDATA_PREFIX is ignored + warning; build prefix + "/tessdata/"
         let r = resolve_with(None, Some("/nonexistent/dir/here"), None, Some("/pre"), &[]);
         assert_eq!(r.path, "/pre/tessdata/");
-        assert_eq!(r.warnings, vec!["Warning: TESSDATA_PREFIX /nonexistent/dir/here does not exist, ignore it".to_string()]);
+        assert_eq!(
+            r.warnings,
+            vec![
+                "Warning: TESSDATA_PREFIX /nonexistent/dir/here does not exist, ignore it"
+                    .to_string()
+            ]
+        );
         // first existing one of the known directories
         let r = resolve_with(None, None, None, None, &[PathBuf::from("/yok1"), d.clone()]);
         assert_eq!(r.path, format!("{ds}/"));
@@ -233,9 +259,18 @@ mod tests {
     #[test]
     fn langs() {
         assert_eq!(split_langs("eng"), (vec!["eng".to_string()], vec![]));
-        assert_eq!(split_langs("eng+tur+eng"), (vec!["eng".into(), "tur".into()], vec![]));
-        assert_eq!(split_langs("eng+~tur+tur"), (vec!["eng".into()], vec!["tur".into()]));
-        assert_eq!(split_langs("script/Latin+"), (vec!["script/Latin".into()], vec![]));
+        assert_eq!(
+            split_langs("eng+tur+eng"),
+            (vec!["eng".into(), "tur".into()], vec![])
+        );
+        assert_eq!(
+            split_langs("eng+~tur+tur"),
+            (vec!["eng".into()], vec!["tur".into()])
+        );
+        assert_eq!(
+            split_langs("script/Latin+"),
+            (vec!["script/Latin".into()], vec![])
+        );
         assert_eq!(traineddata_path("/a/", "eng"), "/a/eng.traineddata");
     }
 
@@ -243,7 +278,12 @@ mod tests {
     fn list() {
         let d = tmpdir("list");
         std::fs::create_dir_all(d.join("script")).unwrap();
-        for f in ["tur.traineddata", "eng.traineddata", "script/Latin.traineddata", "notes.txt"] {
+        for f in [
+            "tur.traineddata",
+            "eng.traineddata",
+            "script/Latin.traineddata",
+            "notes.txt",
+        ] {
             std::fs::write(d.join(f), b"").unwrap();
         }
         let ds = format!("{}/", d.to_string_lossy());
@@ -252,7 +292,10 @@ mod tests {
         // (libc++ "No such file or directory", MSVC "The system cannot find the path specified."),
         // so the exact text is checked only on Unix; on Windows the text comes from the OS.
         let e = list_langs("/nonexistent/dir/").unwrap_err();
-        assert!(e.starts_with("filesystem error: in recursive_directory_iterator:"), "{e}");
+        assert!(
+            e.starts_with("filesystem error: in recursive_directory_iterator:"),
+            "{e}"
+        );
         assert!(e.contains("/nonexistent/dir/"), "{e}");
         if !cfg!(windows) {
             assert!(e.contains("No such file or directory"), "{e}");

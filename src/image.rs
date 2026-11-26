@@ -38,7 +38,9 @@ pub enum ImageRef<'a> {
 }
 
 impl<'a> From<&'a Gray> for ImageRef<'a> {
-    fn from(g: &'a Gray) -> Self { ImageRef::Gray(g) }
+    fn from(g: &'a Gray) -> Self {
+        ImageRef::Gray(g)
+    }
 }
 impl<'a> From<&'a Pix> for ImageRef<'a> {
     fn from(p: &'a Pix) -> Self {
@@ -69,7 +71,13 @@ impl ImageRef<'_> {
             ImageRef::Gray(g) => vec![Cow::Borrowed(*g)],
             ImageRef::Pix(Pix::Gray(g)) => vec![Cow::Borrowed(g)],
             ImageRef::Pix(Pix::Rgb(c)) => (0..3)
-                .map(|k| Cow::Owned(Gray { w: c.w, h: c.h, data: c.data.iter().skip(k).step_by(3).copied().collect() }))
+                .map(|k| {
+                    Cow::Owned(Gray {
+                        w: c.w,
+                        h: c.h,
+                        data: c.data.iter().skip(k).step_by(3).copied().collect(),
+                    })
+                })
                 .collect(),
         }
     }
@@ -92,7 +100,15 @@ impl ImageRef<'_> {
 /// `pixConvertRGBToLuminance` (0.3f/0.5f/0.2f, float sum, +0.5 double, truncation) — same
 /// formula as `Pix::to_gray`; bit-exact for all 2^24 colours against Homebrew Leptonica 1.87.
 #[inline]
-pub fn luminance(r: u8, g: u8, b: u8) -> u8 { Pix::Rgb(Rgb { w: 1, h: 1, data: vec![r, g, b] }).to_gray().data[0] }
+pub fn luminance(r: u8, g: u8, b: u8) -> u8 {
+    Pix::Rgb(Rgb {
+        w: 1,
+        h: 1,
+        data: vec![r, g, b],
+    })
+    .to_gray()
+    .data[0]
+}
 
 /// `pixBlendWithGrayMask` (pixRemoveAlpha): blending with alpha onto a white (255) background, per channel.
 /// C: `fract = (float)a / 255.;  d = (int)((1.0 - fract) * 255 + fract * s)` — `fract * s` is a float multiplication.
@@ -109,17 +125,25 @@ pub fn blend_on_white(s: u8, a: u8) -> u8 {
 fn check_len(w: usize, h: usize, ch: usize, len: usize) -> Result<()> {
     let need = w.checked_mul(h).and_then(|n| n.checked_mul(ch));
     if need != Some(len) {
-        return Err(Error::InvalidInput(format!("buffer of {len} bytes, expected {w}x{h}x{ch}")));
+        return Err(Error::InvalidInput(format!(
+            "buffer of {len} bytes, expected {w}x{h}x{ch}"
+        )));
     }
     Ok(())
 }
 
-fn rgb_to_gray(c: &Rgb) -> Gray { Pix::Rgb(c.clone()).to_gray() }
+fn rgb_to_gray(c: &Rgb) -> Gray {
+    Pix::Rgb(c.clone()).to_gray()
+}
 
 fn blend_rgba(w: usize, h: usize, rgba: &[u8]) -> Rgb {
     let mut data = Vec::with_capacity(w * h * 3);
     for p in rgba.chunks_exact(4) {
-        data.extend_from_slice(&[blend_on_white(p[0], p[3]), blend_on_white(p[1], p[3]), blend_on_white(p[2], p[3])]);
+        data.extend_from_slice(&[
+            blend_on_white(p[0], p[3]),
+            blend_on_white(p[1], p[3]),
+            blend_on_white(p[2], p[3]),
+        ]);
     }
     Rgb { w, h, data }
 }
@@ -127,7 +151,11 @@ fn blend_rgba(w: usize, h: usize, rgba: &[u8]) -> Rgb {
 /// Reduces to a gray Pix if r==g==b (result bit-identical; see the module note).
 fn collapse(c: Rgb) -> Pix {
     if c.data.chunks_exact(3).all(|p| p[0] == p[1] && p[1] == p[2]) {
-        Pix::Gray(Gray { w: c.w, h: c.h, data: c.data.iter().step_by(3).copied().collect() })
+        Pix::Gray(Gray {
+            w: c.w,
+            h: c.h,
+            data: c.data.iter().step_by(3).copied().collect(),
+        })
     } else {
         Pix::Rgb(c)
     }
@@ -143,7 +171,11 @@ impl Gray {
     /// as colour first, then converts to gray; use `Pix::from_rgb` for a bit-exact result.
     pub fn from_rgb(w: usize, h: usize, rgb: &[u8]) -> Result<Gray> {
         check_len(w, h, 3, rgb.len())?;
-        Ok(rgb_to_gray(&Rgb { w, h, data: rgb.to_vec() }))
+        Ok(rgb_to_gray(&Rgb {
+            w,
+            h,
+            data: rgb.to_vec(),
+        }))
     }
     /// From an RGBA buffer: blend onto white + luminance (see the `from_rgb` note).
     pub fn from_rgba(w: usize, h: usize, rgba: &[u8]) -> Result<Gray> {
@@ -152,7 +184,9 @@ impl Gray {
     }
     /// Loads a PNG file as gray (luminance at full resolution if colour). For colour PNGs use `Pix::open`
     /// for a bit-identical result with Tesseract.
-    pub fn load_png(path: &str) -> Result<Gray> { Ok(Pix::open(path)?.to_gray()) }
+    pub fn load_png(path: &str) -> Result<Gray> {
+        Ok(Pix::open(path)?.to_gray())
+    }
 }
 
 /// Byte limit of the PNG decoder (the png crate default is 64 MB; raised for large scans).
@@ -177,7 +211,12 @@ impl Pix {
     /// Decodes in-memory PNG data (Leptonica `pixReadMemPng` + Tesseract `SetImage` conversions).
     pub fn decode_png(bytes: &[u8]) -> Result<Pix> {
         let pe = |e: png::DecodingError| Error::Png(e.to_string());
-        let mut dec = png::Decoder::new_with_limits(bytes, png::Limits { bytes: PNG_BYTE_LIMIT });
+        let mut dec = png::Decoder::new_with_limits(
+            bytes,
+            png::Limits {
+                bytes: PNG_BYTE_LIMIT,
+            },
+        );
         dec.set_transformations(png::Transformations::STRIP_16);
         let mut rd = dec.read_info().map_err(pe)?;
         // libpng + Leptonica size limits, before the output buffer is allocated
@@ -203,7 +242,11 @@ impl Pix {
             png::ColorType::Grayscale => {
                 if trns.is_some() {
                     // Leptonica: 1-channel without palette but with tRNS = "fully transparent" RGBA -> pixRemoveAlpha -> white
-                    Pix::Gray(Gray { w, h, data: vec![255; w * h] })
+                    Pix::Gray(Gray {
+                        w,
+                        h,
+                        data: vec![255; w * h],
+                    })
                 } else {
                     let k = match depth {
                         1 => 255, // 1 bpp: png 0 = black -> 8 bpp 0; 1 -> 255
@@ -245,9 +288,16 @@ impl Pix {
                 collapse(blend_rgba(w, h, &rgba))
             }
             png::ColorType::Indexed => {
-                let pal = palette.ok_or_else(|| Error::Png("indexed PNG without a palette".into()))?;
+                let pal =
+                    palette.ok_or_else(|| Error::Png("indexed PNG without a palette".into()))?;
                 let ncol = pal.len() / 3;
-                let color = |i: usize| -> [u8; 3] { if i < ncol { [pal[3 * i], pal[3 * i + 1], pal[3 * i + 2]] } else { [0, 0, 0] } };
+                let color = |i: usize| -> [u8; 3] {
+                    if i < ncol {
+                        [pal[3 * i], pal[3 * i + 1], pal[3 * i + 2]]
+                    } else {
+                        [0, 0, 0]
+                    }
+                };
                 let has_color = (0..ncol).any(|i| {
                     let c = color(i);
                     c[0] != c[1] || c[1] != c[2]
@@ -259,7 +309,12 @@ impl Pix {
                         for x in 0..w {
                             let i = sub(y, x);
                             let c = color(i);
-                            rgba.extend_from_slice(&[c[0], c[1], c[2], tr.get(i).copied().unwrap_or(255)]);
+                            rgba.extend_from_slice(&[
+                                c[0],
+                                c[1],
+                                c[2],
+                                tr.get(i).copied().unwrap_or(255),
+                            ]);
                         }
                     }
                     collapse(blend_rgba(w, h, &rgba))
@@ -274,7 +329,11 @@ impl Pix {
                     Pix::Rgb(Rgb { w, h, data })
                 } else {
                     // colourless palette or 2/4 bpp (SetImage: REMOVE_CMAP_TO_GRAYSCALE): graymap
-                    let pal_rgb = Rgb { w: 1 << depth, h: 1, data: (0..1usize << depth).flat_map(color).collect() };
+                    let pal_rgb = Rgb {
+                        w: 1 << depth,
+                        h: 1,
+                        data: (0..1usize << depth).flat_map(color).collect(),
+                    };
                     let mut gm = rgb_to_gray(&pal_rgb).data;
                     for v in gm.iter_mut().skip(ncol) {
                         *v = 0; // graymap calloc: indices outside the palette are 0
@@ -354,7 +413,15 @@ mod tests {
     }
 
     /// Produces a test image with the png crate.
-    fn encode(w: u32, h: u32, ct: png::ColorType, bd: png::BitDepth, data: &[u8], pal: Option<&[u8]>, trns: Option<&[u8]>) -> Vec<u8> {
+    fn encode(
+        w: u32,
+        h: u32,
+        ct: png::ColorType,
+        bd: png::BitDepth,
+        data: &[u8],
+        pal: Option<&[u8]>,
+        trns: Option<&[u8]>,
+    ) -> Vec<u8> {
         let mut out = Vec::new();
         {
             let mut e = png::Encoder::new(&mut out, w, h);
@@ -377,16 +444,76 @@ mod tests {
         use png::{BitDepth as B, ColorType as C};
         let dec = |b: Vec<u8>| Pix::decode_png(&b).unwrap();
         // 1 bit gray: 0 black, 1 white
-        let p = dec(encode(8, 1, C::Grayscale, B::One, &[0b1010_0000], None, None));
+        let p = dec(encode(
+            8,
+            1,
+            C::Grayscale,
+            B::One,
+            &[0b1010_0000],
+            None,
+            None,
+        ));
         assert_eq!(gray(&p).unwrap().data, vec![255, 0, 255, 0, 0, 0, 0, 0]);
         // 2 bit gray: multiples of 85; 4 bit: multiples of 17; 16 bit: high byte
-        assert_eq!(dec(encode(4, 1, C::Grayscale, B::Two, &[0b00_01_10_11], None, None)).to_gray().data, vec![0, 85, 170, 255]);
-        assert_eq!(dec(encode(2, 1, C::Grayscale, B::Four, &[0x3f], None, None)).to_gray().data, vec![51, 255]);
-        assert_eq!(dec(encode(2, 1, C::Grayscale, B::Sixteen, &[0x12, 0xff, 0xab, 0x01], None, None)).to_gray().data, vec![0x12, 0xab]);
+        assert_eq!(
+            dec(encode(
+                4,
+                1,
+                C::Grayscale,
+                B::Two,
+                &[0b00_01_10_11],
+                None,
+                None
+            ))
+            .to_gray()
+            .data,
+            vec![0, 85, 170, 255]
+        );
+        assert_eq!(
+            dec(encode(2, 1, C::Grayscale, B::Four, &[0x3f], None, None))
+                .to_gray()
+                .data,
+            vec![51, 255]
+        );
+        assert_eq!(
+            dec(encode(
+                2,
+                1,
+                C::Grayscale,
+                B::Sixteen,
+                &[0x12, 0xff, 0xab, 0x01],
+                None,
+                None
+            ))
+            .to_gray()
+            .data,
+            vec![0x12, 0xab]
+        );
         // gray with tRNS: Leptonica "fully transparent" -> white
-        assert_eq!(dec(encode(2, 1, C::Grayscale, B::Eight, &[0, 10], None, Some(&[0, 0]))).to_gray().data, vec![255, 255]);
+        assert_eq!(
+            dec(encode(
+                2,
+                1,
+                C::Grayscale,
+                B::Eight,
+                &[0, 10],
+                None,
+                Some(&[0, 0])
+            ))
+            .to_gray()
+            .data,
+            vec![255, 255]
+        );
         // gray+alpha -> blend onto white
-        let p = dec(encode(2, 1, C::GrayscaleAlpha, B::Eight, &[0, 128, 50, 255], None, None));
+        let p = dec(encode(
+            2,
+            1,
+            C::GrayscaleAlpha,
+            B::Eight,
+            &[0, 128, 50, 255],
+            None,
+            None,
+        ));
         assert_eq!(gray(&p).unwrap().data, vec![126, 50]);
         // RGB stays colour; a gray-equivalent RGB reduces to Gray
         let p = dec(encode(1, 1, C::Rgb, B::Eight, &[255, 0, 0], None, None));
@@ -394,18 +521,42 @@ mod tests {
         let p = dec(encode(1, 1, C::Rgb, B::Eight, &[7, 7, 7], None, None));
         assert_eq!(gray(&p).unwrap().data, vec![7]);
         // RGBA: transparent -> white
-        assert_eq!(dec(encode(1, 1, C::Rgba, B::Eight, &[0, 0, 0, 0], None, None)).to_gray().data, vec![255]);
+        assert_eq!(
+            dec(encode(1, 1, C::Rgba, B::Eight, &[0, 0, 0, 0], None, None))
+                .to_gray()
+                .data,
+            vec![255]
+        );
         // 8 bit colour palette -> Rgb; colourless palette -> graymap
         let pal = [255, 0, 0, 0, 0, 255];
-        let p = dec(encode(2, 1, C::Indexed, B::Eight, &[0, 1], Some(&pal), None));
+        let p = dec(encode(
+            2,
+            1,
+            C::Indexed,
+            B::Eight,
+            &[0, 1],
+            Some(&pal),
+            None,
+        ));
         assert_eq!(rgb(&p).unwrap().data, vec![255, 0, 0, 0, 0, 255]);
-        let p = dec(encode(2, 1, C::Indexed, B::Eight, &[1, 0], Some(&[9, 9, 9, 200, 200, 200]), None));
+        let p = dec(encode(
+            2,
+            1,
+            C::Indexed,
+            B::Eight,
+            &[1, 0],
+            Some(&[9, 9, 9, 200, 200, 200]),
+            None,
+        ));
         assert_eq!(gray(&p).unwrap().data, vec![200, 9]);
         // 4 bit colour palette: SetImage graymap (luminance)
         let p = dec(encode(2, 1, C::Indexed, B::Four, &[0x01], Some(&pal), None));
         assert_eq!(gray(&p).unwrap().data, vec![77, 51]);
         // corrupt data / nonexistent file
         assert!(matches!(Pix::decode_png(b"not a png"), Err(Error::Png(_))));
-        assert!(matches!(Pix::open("/nonexistent/x.png"), Err(Error::Io { .. })));
+        assert!(matches!(
+            Pix::open("/nonexistent/x.png"),
+            Err(Error::Io { .. })
+        ));
     }
 }

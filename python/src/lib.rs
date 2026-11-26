@@ -7,9 +7,9 @@
 use pyo3::exceptions::{PyOSError, PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::PyBytes;
+use tesseroxide::Pix;
 use tesseroxide::compat::adapter::OutputFormat;
 use tesseroxide::compat::{self, TessApi};
-use tesseroxide::Pix;
 
 /// Tesseract command-line options (the `shlex.split` of a pytesseract `config` string).
 #[derive(Default, Debug)]
@@ -24,11 +24,16 @@ struct Cfg {
 }
 
 fn parse_cfg(args: &[String]) -> Result<Cfg, String> {
-    let mut c = Cfg { oem: 3, ..Cfg::default() };
+    let mut c = Cfg {
+        oem: 3,
+        ..Cfg::default()
+    };
     let mut i = 0;
     let next = |i: &mut usize, name: &str| -> Result<String, String> {
         *i += 1;
-        args.get(*i).cloned().ok_or_else(|| format!("missing value for {name}"))
+        args.get(*i)
+            .cloned()
+            .ok_or_else(|| format!("missing value for {name}"))
     };
     while i < args.len() {
         let a = args[i].as_str();
@@ -54,7 +59,9 @@ fn parse_cfg(args: &[String]) -> Result<Cfg, String> {
             }
             "-c" => {
                 let v = next(&mut i, a)?;
-                let (k, val) = v.split_once('=').ok_or("Missing '=' in configvar assignment")?;
+                let (k, val) = v
+                    .split_once('=')
+                    .ok_or("Missing '=' in configvar assignment")?;
                 c.vars.push((k.to_string(), val.to_string()));
             }
             s if s.starts_with('-') => return Err(format!("unknown option: {s}")),
@@ -68,7 +75,12 @@ fn parse_cfg(args: &[String]) -> Result<Cfg, String> {
 enum Input {
     File(String),
     Encoded(Vec<u8>),
-    Raw { data: Vec<u8>, w: usize, h: usize, channels: usize },
+    Raw {
+        data: Vec<u8>,
+        w: usize,
+        h: usize,
+        channels: usize,
+    },
 }
 
 fn fmt_of(kind: &str) -> Result<OutputFormat, String> {
@@ -107,9 +119,20 @@ impl From<Fail> for PyErr {
 /// `TessApi` initialized like the CLI from the parsed options (`osd`: PSM 0 / "osd" kind).
 fn setup(cfg: &Cfg, lang: Option<String>, osd: bool) -> Result<TessApi, Fail> {
     // PSM 0 / "osd": orientation and script detection only (like the CLI, when no language is given or it is "osd", `osd`)
-    let lang = lang.or(cfg.lang.clone()).unwrap_or_else(|| if osd { "osd".into() } else { "eng".into() });
+    let lang = lang
+        .or(cfg.lang.clone())
+        .unwrap_or_else(|| if osd { "osd".into() } else { "eng".into() });
     let mut api = TessApi::new();
-    if api.init(cfg.tessdata_dir.as_deref(), Some(&lang), cfg.oem, &cfg.configs, &cfg.vars).is_err() {
+    if api
+        .init(
+            cfg.tessdata_dir.as_deref(),
+            Some(&lang),
+            cfg.oem,
+            &cfg.configs,
+            &cfg.vars,
+        )
+        .is_err()
+    {
         return Err(Fail::Runtime(format!(
             "Could not initialize tesseroxide (language '{lang}', tessdata '{}')",
             api.datapath().unwrap_or("")
@@ -137,7 +160,12 @@ fn raw_pix(data: Vec<u8>, w: usize, h: usize, channels: usize) -> Result<Pix, Fa
 }
 
 /// Recognition: runs without the GIL.
-fn run(input: Input, lang: Option<String>, args: Vec<String>, kind: String) -> Result<Vec<u8>, Fail> {
+fn run(
+    input: Input,
+    lang: Option<String>,
+    args: Vec<String>,
+    kind: String,
+) -> Result<Vec<u8>, Fail> {
     let cfg = parse_cfg(&args).map_err(Fail::Value)?;
     let fmt = fmt_of(&kind).map_err(Fail::Value)?;
     let osd = kind == "osd" || cfg.psm == Some(0);
@@ -147,28 +175,46 @@ fn run(input: Input, lang: Option<String>, args: Vec<String>, kind: String) -> R
             tesseroxide::Error::Io { .. } => Fail::Os(e.to_string()),
             e => Fail::Value(compat::err_msg(&e)),
         })?,
-        Input::Encoded(b) => api.set_image_bytes(&b).map_err(|e| Fail::Value(compat::err_msg(&e)))?,
-        Input::Raw { data, w, h, channels } => api.set_image(raw_pix(data, w, h, channels)?),
+        Input::Encoded(b) => api
+            .set_image_bytes(&b)
+            .map_err(|e| Fail::Value(compat::err_msg(&e)))?,
+        Input::Raw {
+            data,
+            w,
+            h,
+            channels,
+        } => api.set_image(raw_pix(data, w, h, channels)?),
     }
     if osd {
         if !api.any_tess_lang() {
-            return Err(Fail::Runtime("Error, OSD requires a model for the legacy engine".into()));
+            return Err(Fail::Runtime(
+                "Error, OSD requires a model for the legacy engine".into(),
+            ));
         }
         api.set_page_seg_mode(0);
         return match api.osd_text(0) {
             Ok(Some(t)) => Ok(t.into_bytes()),
-            Ok(None) => Err(Fail::Runtime("Too few characters. Skipping this page\nError during processing.".into())),
+            Ok(None) => Err(Fail::Runtime(
+                "Too few characters. Skipping this page\nError during processing.".into(),
+            )),
             Err(tesseroxide::Error::Panic(m)) => Err(Fail::Runtime(format!("exception: {m}"))),
             Err(e) => Err(Fail::Runtime(compat::err_msg(&e))),
         };
     }
-    api.render_document(fmt).map_err(|e| Fail::Runtime(compat::err_msg(&e)))
+    api.render_document(fmt)
+        .map_err(|e| Fail::Runtime(compat::err_msg(&e)))
 }
 
 /// Recognizes an image file. `kind`: txt, tsv, box, hocr (the others once their renderers land).
 #[pyfunction]
 #[pyo3(signature = (path, lang=None, args=Vec::new(), kind="txt".to_string()))]
-fn recognize_file(py: Python<'_>, path: String, lang: Option<String>, args: Vec<String>, kind: String) -> PyResult<Py<PyBytes>> {
+fn recognize_file(
+    py: Python<'_>,
+    path: String,
+    lang: Option<String>,
+    args: Vec<String>,
+    kind: String,
+) -> PyResult<Py<PyBytes>> {
     let out = py.detach(move || run(Input::File(path), lang, args, kind))?;
     Ok(PyBytes::new(py, &out).unbind())
 }
@@ -176,7 +222,13 @@ fn recognize_file(py: Python<'_>, path: String, lang: Option<String>, args: Vec<
 /// Recognizes encoded image bytes (PNG, ...).
 #[pyfunction]
 #[pyo3(signature = (data, lang=None, args=Vec::new(), kind="txt".to_string()))]
-fn recognize_encoded(py: Python<'_>, data: Vec<u8>, lang: Option<String>, args: Vec<String>, kind: String) -> PyResult<Py<PyBytes>> {
+fn recognize_encoded(
+    py: Python<'_>,
+    data: Vec<u8>,
+    lang: Option<String>,
+    args: Vec<String>,
+    kind: String,
+) -> PyResult<Py<PyBytes>> {
     let out = py.detach(move || run(Input::Encoded(data), lang, args, kind))?;
     Ok(PyBytes::new(py, &out).unbind())
 }
@@ -195,7 +247,19 @@ fn recognize_raw(
     args: Vec<String>,
     kind: String,
 ) -> PyResult<Py<PyBytes>> {
-    let out = py.detach(move || run(Input::Raw { data, w: width, h: height, channels }, lang, args, kind))?;
+    let out = py.detach(move || {
+        run(
+            Input::Raw {
+                data,
+                w: width,
+                h: height,
+                channels,
+            },
+            lang,
+            args,
+            kind,
+        )
+    })?;
     Ok(PyBytes::new(py, &out).unbind())
 }
 
@@ -208,11 +272,19 @@ enum BatchItem {
 }
 
 /// Batch recognition without the GIL: one model, `jobs` images at a time (`TessApi::recognize_images`).
-fn run_batch(items: Vec<BatchItem>, lang: Option<String>, args: Vec<String>, kind: String, jobs: usize) -> Result<Vec<Result<Vec<u8>, Fail>>, Fail> {
+fn run_batch(
+    items: Vec<BatchItem>,
+    lang: Option<String>,
+    args: Vec<String>,
+    kind: String,
+    jobs: usize,
+) -> Result<Vec<Result<Vec<u8>, Fail>>, Fail> {
     let cfg = parse_cfg(&args).map_err(Fail::Value)?;
     let fmt = fmt_of(&kind).map_err(Fail::Value)?;
     if kind == "osd" || cfg.psm == Some(0) {
-        return Err(Fail::Value("OSD (psm 0) is not supported in batch mode".into()));
+        return Err(Fail::Value(
+            "OSD (psm 0) is not supported in batch mode".into(),
+        ));
     }
     let mut api = setup(&cfg, lang, false)?;
     // raw pixel conversion errors are per item
@@ -239,9 +311,11 @@ fn run_batch(items: Vec<BatchItem>, lang: Option<String>, args: Vec<String>, kin
             o.unwrap_or_else(|| match rs.next() {
                 Some(Ok(b)) => Ok(b),
                 Some(Err(e @ tesseroxide::Error::Io { .. })) => Err(Fail::Os(e.to_string())),
-                Some(Err(e @ (tesseroxide::Error::Png(_) | tesseroxide::Error::Unsupported(_) | tesseroxide::Error::InvalidInput(_)))) => {
-                    Err(Fail::Value(compat::err_msg(&e)))
-                }
+                Some(Err(
+                    e @ (tesseroxide::Error::Png(_)
+                    | tesseroxide::Error::Unsupported(_)
+                    | tesseroxide::Error::InvalidInput(_)),
+                )) => Err(Fail::Value(compat::err_msg(&e))),
                 Some(Err(e)) => Err(Fail::Runtime(compat::err_msg(&e))),
                 None => Err(Fail::Runtime("missing batch result".into())),
             })
@@ -254,7 +328,14 @@ fn run_batch(items: Vec<BatchItem>, lang: Option<String>, args: Vec<String>, kin
 /// instance of a failed item (`OSError` / `ValueError` / `RuntimeError`, as the single-image functions raise).
 #[pyfunction]
 #[pyo3(signature = (items, lang=None, args=Vec::new(), kind="txt".to_string(), jobs=0))]
-fn recognize_batch(py: Python<'_>, items: Vec<BatchItem>, lang: Option<String>, args: Vec<String>, kind: String, jobs: usize) -> PyResult<Vec<Py<PyAny>>> {
+fn recognize_batch(
+    py: Python<'_>,
+    items: Vec<BatchItem>,
+    lang: Option<String>,
+    args: Vec<String>,
+    kind: String,
+    jobs: usize,
+) -> PyResult<Vec<Py<PyAny>>> {
     let rs = py.detach(move || run_batch(items, lang, args, kind, jobs))?;
     Ok(rs
         .into_iter()
@@ -276,7 +357,9 @@ fn list_languages(tessdata_dir: Option<String>) -> (String, Vec<String>) {
 
 /// "5.5.4+tesseroxide.<version>"
 #[pyfunction]
-fn version() -> &'static str { compat::version_string() }
+fn version() -> &'static str {
+    compat::version_string()
+}
 
 #[pymodule]
 fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
@@ -295,7 +378,10 @@ mod tests {
 
     #[test]
     fn cfg() {
-        let a: Vec<String> = ["--psm", "7", "-c", "x=y=z", "--oem", "1", "tsv"].iter().map(|s| s.to_string()).collect();
+        let a: Vec<String> = ["--psm", "7", "-c", "x=y=z", "--oem", "1", "tsv"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
         let c = parse_cfg(&a).unwrap();
         assert_eq!(c.psm, Some(7));
         assert_eq!(c.oem, 1);

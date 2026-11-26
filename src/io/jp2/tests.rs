@@ -21,7 +21,10 @@ fn leptonica_jp2_corpus() {
         eprintln!("ref/io/jp2 missing, skipped ({dir})");
         return;
     };
-    let mut names: Vec<_> = rd.filter_map(|e| e.ok()).map(|e| e.file_name().to_string_lossy().to_string()).collect();
+    let mut names: Vec<_> = rd
+        .filter_map(|e| e.ok())
+        .map(|e| e.file_name().to_string_lossy().to_string())
+        .collect();
     names.sort();
     let only = std::env::var("TESSEROXIDE_JP2_ONLY").ok();
     let (mut ok, mut bad) = (0, Vec::new());
@@ -29,7 +32,9 @@ fn leptonica_jp2_corpus() {
         if only.as_ref().is_some_and(|o| !n.contains(o.as_str())) {
             continue;
         }
-        let pages: usize = std::fs::read_to_string(dumps.join(format!("{n}.pages"))).map(|s| s.trim().parse().unwrap_or(0)).unwrap_or(0);
+        let pages: usize = std::fs::read_to_string(dumps.join(format!("{n}.pages")))
+            .map(|s| s.trim().parse().unwrap_or(0))
+            .unwrap_or(0);
         let got = read_images(files.join(n));
         let res = match (&got, pages) {
             (Err(_), 0) => Ok(()),
@@ -37,7 +42,12 @@ fn leptonica_jp2_corpus() {
             (Ok(_), 0) => Err("Leptonica could not read, we read it".to_string()),
             (Ok(v), _) => compare(&v[0], &dumps.join(format!("{n}.0.dump"))).and_then(|_| {
                 let t = tdumps.join(format!("{n}.0.dump"));
-                if t.exists() { compare(&v[0].tesseract_input(), &t).map_err(|e| format!("tesseract input: {e}")) } else { Ok(()) }
+                if t.exists() {
+                    compare(&v[0].tesseract_input(), &t)
+                        .map_err(|e| format!("tesseract input: {e}"))
+                } else {
+                    Ok(())
+                }
             }),
         };
         match res {
@@ -55,20 +65,44 @@ fn leptonica_jp2_corpus() {
 fn compare(img: &crate::io::Image, dump: &std::path::Path) -> Result<(), String> {
     let d = std::fs::read(dump).map_err(|e| e.to_string())?;
     let nl = d.iter().position(|&b| b == b'\n').ok_or("header")?;
-    let hdr: Vec<i64> = std::str::from_utf8(&d[..nl]).unwrap().split_whitespace().map(|s| s.parse().unwrap()).collect();
-    let mine = [img.w as i64, img.h as i64, img.depth as i64, img.spp as i64, img.xres as i64, img.yres as i64, img.format.iff() as i64];
+    let hdr: Vec<i64> = std::str::from_utf8(&d[..nl])
+        .unwrap()
+        .split_whitespace()
+        .map(|s| s.parse().unwrap())
+        .collect();
+    let mine = [
+        img.w as i64,
+        img.h as i64,
+        img.depth as i64,
+        img.spp as i64,
+        img.xres as i64,
+        img.yres as i64,
+        img.format.iff() as i64,
+    ];
     if mine[..] != hdr[..7] {
         return Err(format!("header {mine:?} != {:?}", &hdr[..7]));
     }
-    let px: Vec<u32> = d[nl + 1..].chunks_exact(4).map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
+    let px: Vec<u32> = d[nl + 1..]
+        .chunks_exact(4)
+        .map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]]))
+        .collect();
     let vals = img.values();
     if px.len() != vals.len() {
         return Err("pixel count".into());
     }
     let diff = px.iter().zip(&vals).filter(|(a, b)| a != b).count();
     if diff > 0 {
-        let (i, (a, b)) = px.iter().zip(&vals).enumerate().find(|(_, (a, b))| a != b).unwrap();
-        return Err(format!("{diff} pixels differ; first ({}, {}): lept {a:08x} ours {b:08x}", i % img.w, i / img.w));
+        let (i, (a, b)) = px
+            .iter()
+            .zip(&vals)
+            .enumerate()
+            .find(|(_, (a, b))| a != b)
+            .unwrap();
+        return Err(format!(
+            "{diff} pixels differ; first ({}, {}): lept {a:08x} ours {b:08x}",
+            i % img.w,
+            i / img.w
+        ));
     }
     Ok(())
 }
@@ -77,12 +111,19 @@ fn compare(img: &crate::io::Image, dump: &std::path::Path) -> Result<(), String>
 #[test]
 #[ignore]
 fn bench() {
-    let Ok(p) = std::env::var("TESSEROXIDE_JP2_BENCH") else { return };
+    let Ok(p) = std::env::var("TESSEROXIDE_JP2_BENCH") else {
+        return;
+    };
     let d = std::fs::read(p).unwrap();
     for _ in 0..3 {
         let t = std::time::Instant::now();
         let img = super::decode(&d).unwrap();
-        eprintln!("{}x{}: {:.1} ms", img.w, img.h, t.elapsed().as_secs_f64() * 1e3);
+        eprintln!(
+            "{}x{}: {:.1} ms",
+            img.w,
+            img.h,
+            t.elapsed().as_secs_f64() * 1e3
+        );
     }
 }
 
@@ -96,18 +137,27 @@ fn openjpeg_component_dumps() {
     let env_dir = std::env::var_os("TESSEROXIDE_JP2_REF").map(std::path::PathBuf::from);
     let Some(dir) = env_dir
         .into_iter()
-        .chain(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().map(|a| a.join("ref/io/jp2")))
+        .chain(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .ancestors()
+                .map(|a| a.join("ref/io/jp2")),
+        )
         .find(|p| p.join("cdumps_brew").is_dir() || p.join("cdumps_nofma").is_dir())
     else {
         eprintln!("cdumps missing, skipped");
         return;
     };
     let only = std::env::var("TESSEROXIDE_JP2_ONLY").ok();
-    let mut names: Vec<_> = std::fs::read_dir(dir.join("files")).unwrap().filter_map(|e| e.ok()).map(|e| e.file_name().to_string_lossy().to_string()).collect();
+    let mut names: Vec<_> = std::fs::read_dir(dir.join("files"))
+        .unwrap()
+        .filter_map(|e| e.ok())
+        .map(|e| e.file_name().to_string_lossy().to_string())
+        .collect();
     names.sort();
     for (sub, unfused) in [("cdumps_brew", false), ("cdumps_nofma", true)] {
         // the fused dumps are this platform's only where OpenJPEG contracts: arm64, or an x86-64-v3 build
-        let v3 = cfg!(target_arch = "x86_64") && crate::act::x86_level() == crate::act::X86Level::V3;
+        let v3 =
+            cfg!(target_arch = "x86_64") && crate::act::x86_level() == crate::act::X86Level::V3;
         if cfg!(not(target_arch = "aarch64")) && !v3 && !unfused {
             continue;
         }
@@ -117,7 +167,9 @@ fn openjpeg_component_dumps() {
             if only.as_ref().is_some_and(|o| !n.contains(o.as_str())) {
                 continue;
             }
-            let Ok(want) = std::fs::read(dir.join(sub).join(n)) else { continue };
+            let Ok(want) = std::fs::read(dir.join(sub).join(n)) else {
+                continue;
+            };
             let d = std::fs::read(dir.join("files").join(n)).unwrap();
             let j2k = d.starts_with(&[0xff, 0x4f, 0xff, 0x51]);
             let mut out = Vec::new();
@@ -126,8 +178,16 @@ fn openjpeg_component_dumps() {
                 Ok(comps) => {
                     out.extend_from_slice(format!("{}\n", comps.len()).as_bytes());
                     for c in &comps {
-                        out.extend_from_slice(format!("{} {} {} {}\n", c.w, c.h, c.prec, c.sgnd).as_bytes());
-                        for v in c.data.as_deref().unwrap_or(&[]).iter().take(c.w as usize * c.h as usize) {
+                        out.extend_from_slice(
+                            format!("{} {} {} {}\n", c.w, c.h, c.prec, c.sgnd).as_bytes(),
+                        );
+                        for v in c
+                            .data
+                            .as_deref()
+                            .unwrap_or(&[])
+                            .iter()
+                            .take(c.w as usize * c.h as usize)
+                        {
                             out.extend_from_slice(&v.to_le_bytes());
                         }
                     }
@@ -136,7 +196,8 @@ fn openjpeg_component_dumps() {
             if out == want {
                 ok += 1;
             } else {
-                let head = |b: &[u8]| String::from_utf8_lossy(&b[..b.len().min(14)]).replace('\n', " ");
+                let head =
+                    |b: &[u8]| String::from_utf8_lossy(&b[..b.len().min(14)]).replace('\n', " ");
                 bad.push(format!("{n}: opj [{}] biz [{}]", head(&want), head(&out)));
             }
         }

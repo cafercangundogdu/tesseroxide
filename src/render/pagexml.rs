@@ -22,7 +22,7 @@
 //! `imageFilename`/`ro` id is generated with `std::hash<std::string>`: on macOS libc++ (CityHash64),
 //! on Linux libstdc++ (`_Hash_bytes`, murmur2 64).
 use super::fmt::{fma32, g};
-use super::{hocr_escape, Doc, PageInput, RenderOptions, Renderer, TESSERACT_VERSION};
+use super::{Doc, PageInput, RenderOptions, Renderer, TESSERACT_VERSION, hocr_escape};
 use crate::result::iter::{Level, ResultIter, StrongDirection};
 use crate::result::{Orientation, Page, WritingDirection};
 use std::fmt::Write as _;
@@ -36,7 +36,9 @@ struct Pta {
 }
 
 impl Pta {
-    fn n(&self) -> usize { self.x.len() }
+    fn n(&self) -> usize {
+        self.x.len()
+    }
     fn add(&mut self, x: f32, y: f32) {
         self.x.push(x);
         self.y.push(y);
@@ -53,7 +55,10 @@ impl Pta {
         if i < 0 || i as usize >= self.n() {
             return (0, 0);
         }
-        ((self.x[i as usize] + 0.5) as i32, (self.y[i as usize] + 0.5) as i32)
+        (
+            (self.x[i as usize] + 0.5) as i32,
+            (self.y[i as usize] + 0.5) as i32,
+        )
     }
     /// ptaJoin(self, src, 0, -1): points rounded to integers are added
     fn join(&mut self, src: &Pta) {
@@ -79,13 +84,19 @@ impl Pta {
         d
     }
     /// ptaTranspose
-    fn transpose(&self) -> Pta { Pta { x: self.y.clone(), y: self.x.clone() } }
+    fn transpose(&self) -> Pta {
+        Pta {
+            x: self.y.clone(),
+            y: self.x.clone(),
+        }
+    }
     /// ptaGetMinMax (-1 if empty)
     fn min_max(&self) -> (f32, f32, f32, f32) {
         if self.n() == 0 {
             return (-1.0, -1.0, -1.0, -1.0);
         }
-        let (mut xmin, mut ymin, mut xmax, mut ymax) = (1.0e20f32, 1.0e20f32, -1.0e20f32, -1.0e20f32);
+        let (mut xmin, mut ymin, mut xmax, mut ymax) =
+            (1.0e20f32, 1.0e20f32, -1.0e20f32, -1.0e20f32);
         for i in 0..self.n() {
             let (x, y) = (self.x[i], self.y[i]);
             if x < xmin {
@@ -150,7 +161,13 @@ fn add_points(pts: &Pta, s: &mut String, tag: &str) {
 }
 
 /// `AddPointToWordPolygon`
-fn add_point_to_word_polygon(it: &ResultIter, level: Level, top: &mut Pta, bottom: &mut Pta, wd: WritingDirection) {
+fn add_point_to_word_polygon(
+    it: &ResultIter,
+    level: Level,
+    top: &mut Pta,
+    bottom: &mut Pta,
+    wd: WritingDirection,
+) {
     let b = it.bounding_box(level).unwrap_or_default();
     let (l, t, r, bo) = (b.left as f32, b.top as f32, b.right as f32, b.bottom as f32);
     if wd != WritingDirection::TopToBottom {
@@ -227,7 +244,14 @@ fn polygon_to_box(pts: &Pta) -> Pta {
 }
 
 /// `UpdateBlockPoints`
-fn update_block_points(bt: &mut Pta, bb: &mut Pta, lt: &Pta, lb: &Pta, lcnt: i32, last_word_in_cblock: bool) {
+fn update_block_points(
+    bt: &mut Pta,
+    bb: &mut Pta,
+    lt: &Pta,
+    lb: &Pta,
+    lcnt: i32,
+    last_word_in_cblock: bool,
+) {
     if lcnt == 0 && last_word_in_cblock {
         bt.join(lt);
         bb.join(lb);
@@ -268,7 +292,9 @@ fn simplify_line_polygon(pl: &mut Pta, tolerance: i32, upper: bool) {
                 let (m, b) = slope_offset(x0 as f32, y0 as f32, x3 as f32, y3 as f32);
                 let l1 = fma32(m, x1 as f32, b);
                 let l2 = fma32(m, x2 as f32, b);
-                if (upper && l1 < y1 as f32 && l2 < y2 as f32) || (!upper && l1 > y1 as f32 && l2 > y2 as f32) {
+                if (upper && l1 < y1 as f32 && l2 < y2 as f32)
+                    || (!upper && l1 > y1 as f32 && l2 > y2 as f32)
+                {
                     pl.remove(index + 1);
                     pl.remove(index);
                     continue;
@@ -481,7 +507,8 @@ pub fn libcxx_hash(s: &[u8]) -> u64 {
             let (a, b, c) = (s[0] as u32, s[len >> 1] as u32, s[len - 1] as u32);
             let y = a.wrapping_add(b << 8);
             let z = (len as u32).wrapping_add(c << 2);
-            return shift_mix((y as u64).wrapping_mul(K2) ^ (z as u64).wrapping_mul(K3)).wrapping_mul(K2);
+            return shift_mix((y as u64).wrapping_mul(K2) ^ (z as u64).wrapping_mul(K3))
+                .wrapping_mul(K2);
         }
         return K2;
     }
@@ -491,8 +518,12 @@ pub fn libcxx_hash(s: &[u8]) -> u64 {
         let c = ld(len - 8).wrapping_mul(K2);
         let d = ld(len - 16).wrapping_mul(K0);
         return h16(
-            rot(a.wrapping_sub(b), 43).wrapping_add(rot(c, 30)).wrapping_add(d),
-            a.wrapping_add(rot(b ^ K3, 20)).wrapping_sub(c).wrapping_add(l),
+            rot(a.wrapping_sub(b), 43)
+                .wrapping_add(rot(c, 30))
+                .wrapping_add(d),
+            a.wrapping_add(rot(b ^ K3, 20))
+                .wrapping_sub(c)
+                .wrapping_add(l),
         );
     }
     if len <= 64 {
@@ -514,7 +545,11 @@ pub fn libcxx_hash(s: &[u8]) -> u64 {
         a = a.wrapping_add(ld(len - 16));
         let wf = a.wrapping_add(z);
         let ws = b.wrapping_add(rot(a, 31)).wrapping_add(c);
-        let r = shift_mix(vf.wrapping_add(ws).wrapping_mul(K2).wrapping_add(wf.wrapping_add(vs).wrapping_mul(K0)));
+        let r = shift_mix(
+            vf.wrapping_add(ws)
+                .wrapping_mul(K2)
+                .wrapping_add(wf.wrapping_add(vs).wrapping_mul(K0)),
+        );
         return shift_mix(r.wrapping_mul(K0).wrapping_add(vs)).wrapping_mul(K2);
     }
     let mut x = ld(len - 40);
@@ -526,7 +561,11 @@ pub fn libcxx_hash(s: &[u8]) -> u64 {
     let mut rem = (len - 1) & !63;
     let mut o = 0usize;
     loop {
-        x = rot(x.wrapping_add(y).wrapping_add(v.0).wrapping_add(ld(o + 8)), 37).wrapping_mul(K1);
+        x = rot(
+            x.wrapping_add(y).wrapping_add(v.0).wrapping_add(ld(o + 8)),
+            37,
+        )
+        .wrapping_mul(K1);
         y = rot(y.wrapping_add(v.1).wrapping_add(ld(o + 48)), 42).wrapping_mul(K1);
         x ^= w.1;
         y = y.wrapping_add(v.0).wrapping_add(ld(o + 40));
@@ -541,14 +580,19 @@ pub fn libcxx_hash(s: &[u8]) -> u64 {
         }
     }
     h16(
-        h16(v.0, w.0).wrapping_add(shift_mix(y).wrapping_mul(K1)).wrapping_add(z),
+        h16(v.0, w.0)
+            .wrapping_add(shift_mix(y).wrapping_mul(K1))
+            .wrapping_add(z),
         h16(v.1, w.1).wrapping_add(x),
     )
 }
 
 /// UTC "%Y-%m-%dT%H:%M:%S" (gmtime + strftime).
 pub(crate) fn utc_now_iso() -> String {
-    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
     let (y, mo, d, h, mi, s) = civil(secs);
     format!("{y:04}-{mo:02}-{d:02}T{h:02}:{mi:02}:{s:02}")
 }
@@ -566,28 +610,52 @@ pub(crate) fn civil(secs: i64) -> (i64, u32, u32, u32, u32, u32) {
     let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
     let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
     let y = yoe + era * 400 + (m <= 2) as i64;
-    (y, m, d, (rem / 3600) as u32, (rem % 3600 / 60) as u32, (rem % 60) as u32)
+    (
+        y,
+        m,
+        d,
+        (rem / 3600) as u32,
+        (rem % 3600 / 60) as u32,
+        (rem % 60) as u32,
+    )
 }
 
 /// `GetPAGEText(page_number)` (Tesseract does not use the page number).
-pub fn page_xml_text(page: &Page, _page_number: i32, input_name: Option<&str>, opts: &RenderOptions) -> String {
+pub fn page_xml_text(
+    page: &Page,
+    _page_number: i32,
+    input_name: Option<&str>,
+    opts: &RenderOptions,
+) -> String {
     let (mut rcnt, mut lcnt, mut wcnt) = (0, 0, 0);
     let name = input_name.unwrap_or("");
-    let (mut region_content, mut line_content, mut word_content) = (String::new(), String::new(), String::new());
+    let (mut region_content, mut line_content, mut word_content) =
+        (String::new(), String::new(), String::new());
     let (mut line_str, mut word_str, mut page_str) = (String::new(), String::new(), String::new());
     let mut orientation_block = Orientation::PageUp;
     let mut wd_block = WritingDirection::LeftToRight;
     let (mut block_top, mut block_bottom) = (Pta::default(), Pta::default());
     let (mut line_top_ltr, mut line_bottom_ltr) = (Pta::default(), Pta::default());
     let (mut line_top_rtl, mut line_bottom_rtl) = (Pta::default(), Pta::default());
-    let (mut word_top, mut word_bottom, mut word_baseline) = (Pta::default(), Pta::default(), Pta::default());
+    let (mut word_top, mut word_bottom, mut word_baseline) =
+        (Pta::default(), Pta::default(), Pta::default());
     let mut line_baseline = Pta::default();
     let poly = opts.page_xml_polygon;
-    let level = if opts.page_xml_level == 0 || opts.page_xml_level == 1 { opts.page_xml_level } else { 0 };
+    let level = if opts.page_xml_level == 0 || opts.page_xml_level == 1 {
+        opts.page_xml_level
+    } else {
+        0
+    };
     let r = page.rect();
     let mut ro = String::new();
     // 5.5.4 (#4652): the name is `HOcrEscape`d here; the `ro` hash below is taken over the raw name
-    let _ = writeln!(ro, "\t<Page imageFilename=\"{}\" imageWidth=\"{}\" imageHeight=\"{}\">", hocr_escape(name), r.width(), r.height());
+    let _ = writeln!(
+        ro,
+        "\t<Page imageFilename=\"{}\" imageWidth=\"{}\" imageHeight=\"{}\">",
+        hocr_escape(name),
+        r.width(),
+        r.height()
+    );
     let _ = write!(
         ro,
         "\t\t<ReadingOrder>\n\t\t\t<OrderedGroup id=\"ro{}\" caption=\"Regions reading order\">\n",
@@ -605,7 +673,11 @@ pub fn page_xml_text(page: &Page, _page_number: i32, input_name: Option<&str>, o
         }
         let kind = it.block_kind();
         if kind.is_image() || kind.is_line() {
-            let tag = if kind.is_image() { "GraphicRegion" } else { "SeparatorRegion" };
+            let tag = if kind.is_image() {
+                "GraphicRegion"
+            } else {
+                "SeparatorRegion"
+            };
             let b = it.bounding_box(Level::Block).unwrap_or_default();
             let _ = write!(
                 page_str,
@@ -620,18 +692,28 @@ pub fn page_xml_text(page: &Page, _page_number: i32, input_name: Option<&str>, o
             continue;
         }
         if it.is_at_beginning_of(Level::Block) {
-            let _ = writeln!(ro, "\t\t\t\t<RegionRefIndexed index=\"{rcnt}\" regionRef=\"r{rcnt}\"/>");
+            let _ = writeln!(
+                ro,
+                "\t\t\t\t<RegionRefIndexed index=\"{rcnt}\" regionRef=\"r{rcnt}\"/>"
+            );
             let (o, wd, _, _) = it.orientation();
             orientation_block = o;
             wd_block = wd;
             block_conf = it.confidence(Level::Block) / 100.0;
-            let _ = write!(page_str, "\t\t<TextRegion id=\"r{rcnt}\" custom=\"readingOrder {{index:{rcnt};}} ");
+            let _ = write!(
+                page_str,
+                "\t\t<TextRegion id=\"r{rcnt}\" custom=\"readingOrder {{index:{rcnt};}} "
+            );
             if wd_block != WritingDirection::LeftToRight {
                 let _ = write!(page_str, "readingDirection {{{};}} ", wd_str(wd_block));
             }
             let _ = writeln!(page_str, "orientation {{{};}}\">", orientation_block as i32);
             page_str.push_str("\t\t\t");
-            if (!poly || (orientation_block != Orientation::PageUp && orientation_block != Orientation::PageDown)) && level == 0 {
+            if (!poly
+                || (orientation_block != Orientation::PageUp
+                    && orientation_block != Orientation::PageDown))
+                && level == 0
+            {
                 let b = it.bounding_box(Level::Block).unwrap_or_default();
                 let _ = writeln!(
                     page_str,
@@ -652,7 +734,8 @@ pub fn page_xml_text(page: &Page, _page_number: i32, input_name: Option<&str>, o
             }
         }
         let ttb = wd == WritingDirection::TopToBottom;
-        let skewed = orientation_block != Orientation::PageUp && orientation_block != Orientation::PageDown;
+        let skewed =
+            orientation_block != Orientation::PageUp && orientation_block != Orientation::PageDown;
         if it.is_at_beginning_of(Level::TextLine) {
             line_conf = it.confidence(Level::TextLine) / 100.0;
             let mut textline = it.utf8_text(Level::TextLine).unwrap_or_default();
@@ -666,7 +749,13 @@ pub fn page_xml_text(page: &Page, _page_number: i32, input_name: Option<&str>, o
             }
             let _ = writeln!(line_str, "custom=\"readingOrder {{index:{lcnt};}}\">");
             if level == 0 && (!poly || skewed) {
-                add_point_to_word_polygon(&it, Level::TextLine, &mut line_top_ltr, &mut line_bottom_ltr, wd);
+                add_point_to_word_polygon(
+                    &it,
+                    Level::TextLine,
+                    &mut line_top_ltr,
+                    &mut line_bottom_ltr,
+                    wd,
+                );
                 add_baseline_to_pta(&it, Level::TextLine, &mut line_baseline);
                 if ttb {
                     line_baseline = line_baseline.transpose();
@@ -694,7 +783,13 @@ pub fn page_xml_text(page: &Page, _page_number: i32, input_name: Option<&str>, o
             if let Some(gr) = it.utf8_text(Level::Symbol).filter(|g| !g.is_empty()) {
                 word_content.push_str(&hocr_escape(&gr));
                 if poly && !skewed && !ttb {
-                    add_point_to_word_polygon(&it, Level::Symbol, &mut word_top, &mut word_bottom, wd);
+                    add_point_to_word_polygon(
+                        &it,
+                        Level::Symbol,
+                        &mut word_top,
+                        &mut word_bottom,
+                        wd,
+                    );
                 }
             }
             it.next(Level::Symbol);
@@ -755,7 +850,14 @@ pub fn page_xml_text(page: &Page, _page_number: i32, input_name: Option<&str>, o
                 simplify_line_polygon(&mut line_bottom_ltr, 5, ttb);
                 line_baseline = sort_baseline(&line_baseline);
                 line_baseline = clip_and_simplify_baseline(&line_bottom_ltr, &line_baseline, wd);
-                update_block_points(&mut block_top, &mut block_bottom, &line_top_ltr, &line_bottom_ltr, lcnt, last_word_in_cblock);
+                update_block_points(
+                    &mut block_top,
+                    &mut block_bottom,
+                    &line_top_ltr,
+                    &line_bottom_ltr,
+                    lcnt,
+                    last_word_in_cblock,
+                );
             }
             let lb = line_bottom_ltr.reverse_int();
             line_top_ltr.join(&lb);
@@ -841,8 +943,16 @@ pub struct PageXmlRenderer<W: Write> {
 }
 
 impl<W: Write> PageXmlRenderer<W> {
-    pub fn new(out: W, opts: RenderOptions) -> Self { PageXmlRenderer { doc: Doc::new(out), opts, begin_document: false } }
-    pub fn into_inner(self) -> W { self.doc.out }
+    pub fn new(out: W, opts: RenderOptions) -> Self {
+        PageXmlRenderer {
+            doc: Doc::new(out),
+            opts,
+            begin_document: false,
+        }
+    }
+    pub fn into_inner(self) -> W {
+        self.doc.out
+    }
 }
 
 impl<W: Write> Renderer for PageXmlRenderer<W> {
@@ -859,10 +969,18 @@ impl<W: Write> Renderer for PageXmlRenderer<W> {
                 "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<PcGts xmlns=\"http://schema.primaresearch.org/PAGE/gts/pagecontent/2019-07-15\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:schemaLocation=\"http://schema.primaresearch.org/PAGE/gts/pagecontent/2019-07-15 http://schema.primaresearch.org/PAGE/gts/pagecontent/2019-07-15/pagecontent.xsd\">\n\t<Metadata",
             );
             let name = input.input_name.unwrap_or("");
-            if ["http:", "https:", "ftp:", "ssh:"].iter().any(|p| name.starts_with(p)) {
+            if ["http:", "https:", "ftp:", "ssh:"]
+                .iter()
+                .any(|p| name.starts_with(p))
+            {
                 let _ = write!(s, " externalRef=\"{}\" ", hocr_escape(name));
             }
-            let ts = self.opts.timestamp.as_ref().map(|t| t.page_xml.clone()).unwrap_or_else(utc_now_iso);
+            let ts = self
+                .opts
+                .timestamp
+                .as_ref()
+                .map(|t| t.page_xml.clone())
+                .unwrap_or_else(utc_now_iso);
             let _ = write!(
                 s,
                 ">\n\t\t<Creator>Tesseract - {TESSERACT_VERSION}</Creator>\n\t\t<Created>{ts}</Created>\n\t\t<LastChange>{ts}</LastChange>\n\t</Metadata>\n"

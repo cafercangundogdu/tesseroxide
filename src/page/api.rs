@@ -51,7 +51,20 @@ pub struct PageOptions {
 }
 
 impl Default for PageOptions {
-    fn default() -> Self { PageOptions { psm: psm::SINGLE_BLOCK, threshold: ThresholdParams::default(), source_dpi: 0, user_dpi: 0, line: Options::default(), threads: 1, layout: None, osd: None, messages: None, input_name: None } }
+    fn default() -> Self {
+        PageOptions {
+            psm: psm::SINGLE_BLOCK,
+            threshold: ThresholdParams::default(),
+            source_dpi: 0,
+            user_dpi: 0,
+            line: Options::default(),
+            threads: 1,
+            layout: None,
+            osd: None,
+            messages: None,
+            input_name: None,
+        }
+    }
 }
 
 impl PageOptions {
@@ -59,7 +72,8 @@ impl PageOptions {
     /// line options).
     pub fn from_params(p: &crate::params::Params, source_dpi: i32) -> PageOptions {
         let threshold = ThresholdParams {
-            method: thresh::ThresholdMethod::from_i32(p.int("thresholding_method")).unwrap_or(thresh::ThresholdMethod::Otsu),
+            method: thresh::ThresholdMethod::from_i32(p.int("thresholding_method"))
+                .unwrap_or(thresh::ThresholdMethod::Otsu),
             window_size: p.double("thresholding_window_size"),
             kfactor: p.double("thresholding_kfactor"),
             tile_size: p.double("thresholding_tile_size"),
@@ -67,7 +81,18 @@ impl PageOptions {
             score_fraction: p.double("thresholding_score_fraction"),
             binary_input: false,
         };
-        PageOptions { psm: p.int("tessedit_pageseg_mode"), threshold, source_dpi, user_dpi: p.int("user_defined_dpi"), line: p.line_options(), threads: 1, layout: None, osd: None, messages: None, input_name: None }
+        PageOptions {
+            psm: p.int("tessedit_pageseg_mode"),
+            threshold,
+            source_dpi,
+            user_dpi: p.int("user_defined_dpi"),
+            line: p.line_options(),
+            threads: 1,
+            layout: None,
+            osd: None,
+            messages: None,
+            input_name: None,
+        }
     }
 }
 
@@ -79,10 +104,18 @@ pub struct SessionUnits<'a, 'e> {
 }
 
 impl UnitRecognizer for SessionUnits<'_, '_> {
-    fn recognize_unit(&mut self, img: ImageRef<'_>, crop: Rect, whole_image: bool) -> Result<Vec<UnitWord>> {
+    fn recognize_unit(
+        &mut self,
+        img: ImageRef<'_>,
+        crop: Rect,
+        whole_image: bool,
+    ) -> Result<Vec<UnitWord>> {
         let (w, h) = (img.width(), img.height());
         let crop = if whole_image { (0, 0, w, h) } else { crop };
-        let opt = Options { tight_crop: false, ..self.opt.clone() };
+        let opt = Options {
+            tight_crop: false,
+            ..self.opt.clone()
+        };
         let r = if crop == (0, 0, w, h) {
             self.s.recognize_line_raw(img, &opt)
         } else {
@@ -91,41 +124,90 @@ impl UnitRecognizer for SessionUnits<'_, '_> {
         };
         self.unit_words(r, crop, h)
     }
-    fn recognize_units(&mut self, items: &[(ImageRef<'_>, Rect, bool)]) -> Vec<Result<Vec<UnitWord>>> {
-        let opt = Options { tight_crop: false, ..self.opt.clone() };
-        let crops: Vec<Rect> = items.iter().map(|&(img, c, whole)| if whole { (0, 0, img.width(), img.height()) } else { c }).collect();
+    fn recognize_units(
+        &mut self,
+        items: &[(ImageRef<'_>, Rect, bool)],
+    ) -> Vec<Result<Vec<UnitWord>>> {
+        let opt = Options {
+            tight_crop: false,
+            ..self.opt.clone()
+        };
+        let crops: Vec<Rect> = items
+            .iter()
+            .map(|&(img, c, whole)| {
+                if whole {
+                    (0, 0, img.width(), img.height())
+                } else {
+                    c
+                }
+            })
+            .collect();
         let owned: Vec<Option<crate::netinput::Pix>> = items
             .iter()
             .zip(&crops)
-            .map(|(&(img, _, _), &c)| (c != (0, 0, img.width(), img.height())).then(|| img.crop_pix(c.0, c.1, c.2, c.3)))
+            .map(|(&(img, _, _), &c)| {
+                (c != (0, 0, img.width(), img.height())).then(|| img.crop_pix(c.0, c.1, c.2, c.3))
+            })
             .collect();
-        let refs: Vec<ImageRef<'_>> = items.iter().zip(&owned).map(|(&(img, _, _), o)| o.as_ref().map_or(img, ImageRef::from)).collect();
+        let refs: Vec<ImageRef<'_>> = items
+            .iter()
+            .zip(&owned)
+            .map(|(&(img, _, _), o)| o.as_ref().map_or(img, ImageRef::from))
+            .collect();
         let rs = self.s.recognize_batch_raw(&refs, &opt);
-        rs.into_iter().zip(crops).zip(items).map(|((r, c), &(img, _, _))| self.unit_words(r, c, img.height())).collect()
+        rs.into_iter()
+            .zip(crops)
+            .zip(items)
+            .map(|((r, c), &(img, _, _))| self.unit_words(r, c, img.height()))
+            .collect()
     }
-    fn max_batch(&self) -> usize { self.engine.max_batch() }
-    fn unicharset(&self, _lang_index: usize) -> &crate::unichar::UnicharsetExt { &self.engine.us }
-    fn layout_params(&self) -> super::lparams::LayoutParams { super::lparams::LayoutParams::from_params(&self.engine.params) }
+    fn max_batch(&self) -> usize {
+        self.engine.max_batch()
+    }
+    fn unicharset(&self, _lang_index: usize) -> &crate::unichar::UnicharsetExt {
+        &self.engine.us
+    }
+    fn layout_params(&self) -> super::lparams::LayoutParams {
+        super::lparams::LayoutParams::from_params(&self.engine.params)
+    }
 }
 
 impl SessionUnits<'_, '_> {
     /// Unit words from a line result ("Image too small to scale" -> no words, SetupFake)
-    fn unit_words(&self, r: Result<crate::engine::LineOutput>, crop: Rect, h: usize) -> Result<Vec<UnitWord>> {
+    fn unit_words(
+        &self,
+        r: Result<crate::engine::LineOutput>,
+        crop: Rect,
+        h: usize,
+    ) -> Result<Vec<UnitWord>> {
         let r = match r {
             Ok(r) => r,
             Err(Error::ImageTooSmall { .. }) => return Ok(vec![]),
             Err(e) => return Err(e),
         };
-        let Some(part) = r.parts.first() else { return Ok(vec![]) };
+        let Some(part) = r.parts.first() else {
+            return Ok(vec![]);
+        };
         Ok(lstm_words(self.engine, &part.raw, crop, h as i32, "", 0))
     }
 }
 
 /// `ExtractBestPathAsWords` / `InitializeWord`: words and fake blob x ranges from a raw line result.
-pub(crate) fn lstm_words(e: &Engine, raw: &crate::beam::LineResult, crop: Rect, img_h: i32, lang: &str, lang_index: usize) -> Vec<UnitWord> {
+pub(crate) fn lstm_words(
+    e: &Engine,
+    raw: &crate::beam::LineResult,
+    crop: Rect,
+    img_h: i32,
+    lang: &str,
+    lang_index: usize,
+) -> Vec<UnitWord> {
     let m = &e.model;
     let (cx, ch) = (crop.0, crop.3);
-    let th = if m.input_height() == 0 { ch.min(48) } else { m.input_height() };
+    let th = if m.input_height() == 0 {
+        ch.min(48)
+    } else {
+        m.input_height()
+    };
     let im_factor = th as f32 / ch as f32;
     let sf = m.x_scale_factor() as f32 / im_factor;
     let (ids, cb) = (&raw.unichar_ids, &raw.character_boundaries);
@@ -138,10 +220,21 @@ pub(crate) fn lstm_words(e: &Engine, raw: &crate::beam::LineResult, crop: Rect, 
         let mut blobs = Vec::with_capacity(we - ws);
         for i in ws..we {
             if i + 1 < cb.len() {
-                blobs.push((tbox_x((cb[i] as f32 * sf).floor()), tbox_x((cb[i + 1] as f32 * sf).ceil())));
+                blobs.push((
+                    tbox_x((cb[i] as f32 * sf).floor()),
+                    tbox_x((cb[i + 1] as f32 * sf).ceil()),
+                ));
             }
         }
-        out.push(UnitWord { word: w.clone(), lang: lang.to_string(), lang_index, blobs, line_bottom, line_top, failed: false });
+        out.push(UnitWord {
+            word: w.clone(),
+            lang: lang.to_string(),
+            lang_index,
+            blobs,
+            line_bottom,
+            line_top,
+            failed: false,
+        });
         ws = we;
         if ws < ids.len() && ids[ws] == crate::beam::UNICHAR_SPACE {
             ws += 1;
@@ -157,30 +250,65 @@ pub struct MultiUnits<'a, 'e> {
 }
 
 impl UnitRecognizer for MultiUnits<'_, '_> {
-    fn begin_page(&mut self) { self.s.reset_page(); }
-    fn recognize_unit(&mut self, img: ImageRef<'_>, crop: Rect, _whole_image: bool) -> Result<Vec<UnitWord>> {
+    fn begin_page(&mut self) {
+        self.s.reset_page();
+    }
+    fn recognize_unit(
+        &mut self,
+        img: ImageRef<'_>,
+        crop: Rect,
+        _whole_image: bool,
+    ) -> Result<Vec<UnitWord>> {
         let u = self.s.recognize_unit(img, crop)?;
         Ok(self.unit_words(img, crop, u))
     }
-    fn recognize_units(&mut self, items: &[(ImageRef<'_>, Rect, bool)]) -> Vec<Result<Vec<UnitWord>>> {
+    fn recognize_units(
+        &mut self,
+        items: &[(ImageRef<'_>, Rect, bool)],
+    ) -> Vec<Result<Vec<UnitWord>>> {
         let its: Vec<(ImageRef<'_>, Rect)> = items.iter().map(|&(i, c, _)| (i, c)).collect();
         let rs = self.s.recognize_units(&its);
-        rs.into_iter().zip(items).map(|(r, &(img, crop, _))| r.map(|u| self.unit_words(img, crop, u))).collect()
+        rs.into_iter()
+            .zip(items)
+            .map(|(r, &(img, crop, _))| r.map(|u| self.unit_words(img, crop, u)))
+            .collect()
     }
-    fn independent_units(&self) -> bool { self.m.langs.len() <= 1 }
-    fn max_batch(&self) -> usize { self.m.langs[0].engine.max_batch() }
-    fn unicharset(&self, lang_index: usize) -> &crate::unichar::UnicharsetExt { &self.m.langs[lang_index].us }
-    fn lang_code(&self, lang_index: usize) -> String { self.m.langs[lang_index].code.clone() }
-    fn layout_params(&self) -> super::lparams::LayoutParams { super::lparams::LayoutParams::from_langs(&self.m.langs[0].params, self.m.langs[1..].iter().map(|l| &l.params)) }
+    fn independent_units(&self) -> bool {
+        self.m.langs.len() <= 1
+    }
+    fn max_batch(&self) -> usize {
+        self.m.langs[0].engine.max_batch()
+    }
+    fn unicharset(&self, lang_index: usize) -> &crate::unichar::UnicharsetExt {
+        &self.m.langs[lang_index].us
+    }
+    fn lang_code(&self, lang_index: usize) -> String {
+        self.m.langs[lang_index].code.clone()
+    }
+    fn layout_params(&self) -> super::lparams::LayoutParams {
+        super::lparams::LayoutParams::from_langs(
+            &self.m.langs[0].params,
+            self.m.langs[1..].iter().map(|l| &l.params),
+        )
+    }
 }
 
 impl MultiUnits<'_, '_> {
     /// Page words from a unit result
-    fn unit_words(&self, img: ImageRef<'_>, crop: Rect, u: crate::multilang::UnitOutput) -> Vec<UnitWord> {
+    fn unit_words(
+        &self,
+        img: ImageRef<'_>,
+        crop: Rect,
+        u: crate::multilang::UnitOutput,
+    ) -> Vec<UnitWord> {
         let h = img.height() as i32;
         let mut out = Vec::with_capacity(u.words.len());
         for lw in u.words {
-            let c = u.parts.get(lw.lang).and_then(|p| p.as_ref()).map_or(crop, |p| p.crop);
+            let c = u
+                .parts
+                .get(lw.lang)
+                .and_then(|p| p.as_ref())
+                .map_or(crop, |p| p.crop);
             out.push(UnitWord {
                 word: lw.word,
                 lang: self.m.langs[lw.lang].code.clone(),
@@ -204,7 +332,11 @@ fn remove_enclosing_circle(bin: &Bitmap) -> Option<Bitmap> {
     use super::lept;
     const K_MAX_CIRCLE_EROSIONS: i32 = 8;
     let (w, h) = (bin.w, bin.h);
-    let inv = Bitmap { w, h, data: bin.data.iter().map(|&v| v ^ 1).collect() };
+    let inv = Bitmap {
+        w,
+        h,
+        data: bin.data.iter().map(|&v| v ^ 1).collect(),
+    };
     let mut border = Bitmap::new(w, h);
     for x in 0..w {
         border.set(x, 0, true);
@@ -239,37 +371,74 @@ fn remove_enclosing_circle(bin: &Bitmap) -> Option<Bitmap> {
 /// Supported PSMs (this version).
 fn check_psm(p: i32) -> Result<()> {
     match p {
-        psm::AUTO_OSD | psm::SPARSE_TEXT_OSD | psm::AUTO_ONLY | psm::AUTO | psm::SINGLE_COLUMN | psm::SINGLE_BLOCK_VERT_TEXT | psm::SPARSE_TEXT | psm::SINGLE_BLOCK | psm::SINGLE_LINE | psm::SINGLE_WORD | psm::CIRCLE_WORD | psm::SINGLE_CHAR | psm::RAW_LINE => Ok(()),
-        0..=13 => Err(Error::Unsupported(format!("page segmentation mode {p} not implemented yet"))),
-        _ => Err(Error::InvalidInput(format!("invalid page segmentation mode {p}"))),
+        psm::AUTO_OSD
+        | psm::SPARSE_TEXT_OSD
+        | psm::AUTO_ONLY
+        | psm::AUTO
+        | psm::SINGLE_COLUMN
+        | psm::SINGLE_BLOCK_VERT_TEXT
+        | psm::SPARSE_TEXT
+        | psm::SINGLE_BLOCK
+        | psm::SINGLE_LINE
+        | psm::SINGLE_WORD
+        | psm::CIRCLE_WORD
+        | psm::SINGLE_CHAR
+        | psm::RAW_LINE => Ok(()),
+        0..=13 => Err(Error::Unsupported(format!(
+            "page segmentation mode {p} not implemented yet"
+        ))),
+        _ => Err(Error::InvalidInput(format!(
+            "invalid page segmentation mode {p}"
+        ))),
     }
 }
 
 /// Common page flow: thresholding + layout analysis + recognition.
-pub fn recognize_page_with<R: UnitRecognizer + Send>(img: ImageRef<'_>, opt: &PageOptions, recs: &mut [R]) -> Result<result::Page> {
+pub fn recognize_page_with<R: UnitRecognizer + Send>(
+    img: ImageRef<'_>,
+    opt: &PageOptions,
+    recs: &mut [R],
+) -> Result<result::Page> {
     check_psm(opt.psm)?;
     let (w, h) = (img.width(), img.height());
     if w == 0 || h == 0 {
         return Err(Error::EmptyImage { w, h });
     }
     if opt.line.max_input_pixels > 0 && w.saturating_mul(h) > opt.line.max_input_pixels {
-        return Err(Error::ImageTooLarge { w, h, reason: format!("{} pixels > max_input_pixels {}", w * h, opt.line.max_input_pixels) });
+        return Err(Error::ImageTooLarge {
+            w,
+            h,
+            reason: format!(
+                "{} pixels > max_input_pixels {}",
+                w * h,
+                opt.line.max_input_pixels
+            ),
+        });
     }
     if w > i16::MAX as usize || h > i16::MAX as usize {
         // find_components: "Input image too large!"
-        return Err(Error::ImageTooLarge { w, h, reason: "size > 32767".into() });
+        return Err(Error::ImageTooLarge {
+            w,
+            h,
+            reason: "size > 32767".into(),
+        });
     }
     let dpi = thresh::effective_dpi(opt.source_dpi, opt.user_dpi);
     // CFTIME=1: stage timings to stderr
     let tdbg = std::env::var_os("CFTIME").is_some();
     let t0 = std::time::Instant::now();
     // thresholding parallelism (row blocks; the result is independent of the thread count)
-    let bin = super::par::with_threads(opt.threads, || thresh::threshold_ref(img, dpi, &opt.threshold));
+    let bin = super::par::with_threads(opt.threads, || {
+        thresh::threshold_ref(img, dpi, &opt.threshold)
+    });
     crate::memprof::mark("page thresholding");
     if tdbg {
         eprintln!("page: thresholding {:.3}s", t0.elapsed().as_secs_f64());
     }
-    let mut lp = opt.layout.clone().unwrap_or_else(|| recs[0].layout_params());
+    let mut lp = opt
+        .layout
+        .clone()
+        .unwrap_or_else(|| recs[0].layout_params());
     if lp.osd.is_none() {
         lp.osd = opt.osd.clone();
     }
@@ -287,16 +456,29 @@ pub fn recognize_page_with<R: UnitRecognizer + Send>(img: ImageRef<'_>, opt: &Pa
     };
     // SegmentPage, modes without AutoPageSeg: PSM 9 removes the enclosing circle from the binary image
     // (not with a zone file: the mode is PSM_SINGLE_BLOCK then)
-    let bin = if opt.psm == psm::CIRCLE_WORD && zones.is_empty() { remove_enclosing_circle(&bin).unwrap_or(bin) } else { bin };
+    let bin = if opt.psm == psm::CIRCLE_WORD && zones.is_empty() {
+        remove_enclosing_circle(&bin).unwrap_or(bin)
+    } else {
+        bin
+    };
     // layout analysis internal parallelism (result independent of the thread count)
-    let (mut heap, blocks, est) =
-        super::par::with_threads(opt.threads, || segment_page_owned(bin, dpi, opt.psm, major_rtl(recs), &lp, &zones));
+    let (mut heap, blocks, est) = super::par::with_threads(opt.threads, || {
+        segment_page_owned(bin, dpi, opt.psm, major_rtl(recs), &lp, &zones)
+    });
     crate::memprof::mark("page layout");
     let estimated_resolution = if est != dpi { est } else { 0 };
     if opt.psm == psm::AUTO_ONLY {
         // layout analysis only (no recognition)
         let blocks = super::recog::layout_blocks(&heap, &blocks);
-        return Ok(result::Page { width: w as i32, height: h as i32, dpi, blocks, rect: None, scaled_yres: dpi, estimated_resolution });
+        return Ok(result::Page {
+            width: w as i32,
+            height: h as i32,
+            dpi,
+            blocks,
+            rect: None,
+            scaled_yres: dpi,
+            estimated_resolution,
+        });
     }
     if tdbg {
         eprintln!("page: layout {:.3}s", t0.elapsed().as_secs_f64());
@@ -309,35 +491,74 @@ pub fn recognize_page_with<R: UnitRecognizer + Send>(img: ImageRef<'_>, opt: &Pa
     if tdbg {
         eprintln!("page: recognition {:.3}s", t0.elapsed().as_secs_f64());
     }
-    Ok(result::Page { width: w as i32, height: h as i32, dpi, blocks, rect: None, scaled_yres: dpi, estimated_resolution })
+    Ok(result::Page {
+        width: w as i32,
+        height: h as i32,
+        dpi,
+        blocks,
+        rect: None,
+        scaled_yres: dpi,
+        estimated_resolution,
+    })
 }
 
-fn major_rtl<R: UnitRecognizer>(recs: &[R]) -> bool { super::recog::major_right_to_left(recs[0].unicharset(0)) }
+fn major_rtl<R: UnitRecognizer>(recs: &[R]) -> bool {
+    super::recog::major_right_to_left(recs[0].unicharset(0))
+}
 
 /// `TessBaseAPI::FindLines`: `PrepareForPageseg` (Devanagari headline split) -> `SegmentPage` (AutoPageSeg
 /// or single block + TextordPage depending on PSM) -> `PrepareForTessOCR` (refreshing word blobs from the
 /// original image if the split strategies differ). `bin`: thresholded image. Returns: heap and blocks (reading order).
-pub fn segment_page(bin: &super::outline::Bitmap, dpi: i32, pageseg_mode: i32, rtl: bool, lp: &super::lparams::LayoutParams) -> (super::blobbox::Heap, Vec<u32>) {
+pub fn segment_page(
+    bin: &super::outline::Bitmap,
+    dpi: i32,
+    pageseg_mode: i32,
+    rtl: bool,
+    lp: &super::lparams::LayoutParams,
+) -> (super::blobbox::Heap, Vec<u32>) {
     let (heap, blocks, _) = segment_page_est(bin, dpi, pageseg_mode, rtl, lp);
     (heap, blocks)
 }
 
 /// [`segment_page`] + the resolution estimated by AutoPageSeg (`dpi` if there is no estimate or no AutoPageSeg).
-pub fn segment_page_est(bin: &super::outline::Bitmap, dpi: i32, pageseg_mode: i32, rtl: bool, lp: &super::lparams::LayoutParams) -> (super::blobbox::Heap, Vec<u32>, i32) {
+pub fn segment_page_est(
+    bin: &super::outline::Bitmap,
+    dpi: i32,
+    pageseg_mode: i32,
+    rtl: bool,
+    lp: &super::lparams::LayoutParams,
+) -> (super::blobbox::Heap, Vec<u32>, i32) {
     segment_page_zones(bin, dpi, pageseg_mode, rtl, lp, &[])
 }
 
 /// [`segment_page_est`] with the blocks of a UNLV zone file (`zones`, see [`super::uzn`]; empty: none).
-pub fn segment_page_zones(bin: &super::outline::Bitmap, dpi: i32, pageseg_mode: i32, rtl: bool, lp: &super::lparams::LayoutParams, zones: &[super::uzn::Zone]) -> (super::blobbox::Heap, Vec<u32>, i32) {
-    let seg_bin = super::devanagari::split(bin, lp.pageseg_devanagari_split_strategy, None).unwrap_or_else(|| bin.clone());
+pub fn segment_page_zones(
+    bin: &super::outline::Bitmap,
+    dpi: i32,
+    pageseg_mode: i32,
+    rtl: bool,
+    lp: &super::lparams::LayoutParams,
+    zones: &[super::uzn::Zone],
+) -> (super::blobbox::Heap, Vec<u32>, i32) {
+    let seg_bin = super::devanagari::split(bin, lp.pageseg_devanagari_split_strategy, None)
+        .unwrap_or_else(|| bin.clone());
     segment_split(seg_bin, Some(bin), dpi, pageseg_mode, rtl, lp, zones)
 }
 
 /// [`segment_page_est`] taking the thresholded image: without Devanagari splitting (the default) the layout
 /// analysis works on `bin` itself instead of a copy.
-fn segment_page_owned(bin: super::outline::Bitmap, dpi: i32, pageseg_mode: i32, rtl: bool, lp: &super::lparams::LayoutParams, zones: &[super::uzn::Zone]) -> (super::blobbox::Heap, Vec<u32>, i32) {
+fn segment_page_owned(
+    bin: super::outline::Bitmap,
+    dpi: i32,
+    pageseg_mode: i32,
+    rtl: bool,
+    lp: &super::lparams::LayoutParams,
+    zones: &[super::uzn::Zone],
+) -> (super::blobbox::Heap, Vec<u32>, i32) {
     use super::devanagari::NO_SPLIT;
-    if lp.pageseg_devanagari_split_strategy == NO_SPLIT && lp.ocr_devanagari_split_strategy == NO_SPLIT {
+    if lp.pageseg_devanagari_split_strategy == NO_SPLIT
+        && lp.ocr_devanagari_split_strategy == NO_SPLIT
+    {
         // `split` returns None and `prepare_for_ocr` does not read the original image
         return segment_split(bin, None, dpi, pageseg_mode, rtl, lp, zones);
     }
@@ -347,14 +568,26 @@ fn segment_page_owned(bin: super::outline::Bitmap, dpi: i32, pageseg_mode: i32, 
 /// Layout analysis on `seg_bin` (the possibly split image, modified: lines are removed); `orig`: the thresholded
 /// image for `prepare_for_ocr` (`None` only when both split strategies are NO_SPLIT).
 /// `zones`: UNLV zone blocks (non-empty: `PSM_SINGLE_BLOCK` on them instead of `pageseg_mode`).
-fn segment_split(mut seg_bin: super::outline::Bitmap, orig: Option<&super::outline::Bitmap>, dpi: i32, pageseg_mode: i32, rtl: bool, lp: &super::lparams::LayoutParams, zones: &[super::uzn::Zone]) -> (super::blobbox::Heap, Vec<u32>, i32) {
+fn segment_split(
+    mut seg_bin: super::outline::Bitmap,
+    orig: Option<&super::outline::Bitmap>,
+    dpi: i32,
+    pageseg_mode: i32,
+    rtl: bool,
+    lp: &super::lparams::LayoutParams,
+    zones: &[super::uzn::Zone],
+) -> (super::blobbox::Heap, Vec<u32>, i32) {
     let (mut heap, blocks, est) = if !zones.is_empty() {
         // SegmentPage: "UNLV file present. Use PSM_SINGLE_BLOCK."
         let (heap, b) = super::textord::textord_page_zones(&seg_bin, zones, lp);
         (heap, b, dpi)
-    } else if psm::osd_enabled(pageseg_mode) || psm::block_find_enabled(pageseg_mode) || psm::sparse(pageseg_mode) {
+    } else if psm::osd_enabled(pageseg_mode)
+        || psm::block_find_enabled(pageseg_mode)
+        || psm::sparse(pageseg_mode)
+    {
         // SegmentPage -> AutoPageSeg (column finding) + TextordPage
-        let (heap, b, out) = super::textord::textord_page_auto_in(&mut seg_bin, true, dpi, pageseg_mode, rtl, lp);
+        let (heap, b, out) =
+            super::textord::textord_page_auto_in(&mut seg_bin, true, dpi, pageseg_mode, rtl, lp);
         (heap, b, out.resolution)
     } else {
         // SegmentPage: PSM 5-10/13 the whole page is a single block
@@ -366,7 +599,13 @@ fn segment_split(mut seg_bin: super::outline::Bitmap, orig: Option<&super::outli
         (heap, b, dpi)
     };
     match orig {
-        Some(bin) => super::devanagari::prepare_for_ocr(&mut heap, &blocks, bin, lp.pageseg_devanagari_split_strategy, lp.ocr_devanagari_split_strategy),
+        Some(bin) => super::devanagari::prepare_for_ocr(
+            &mut heap,
+            &blocks,
+            bin,
+            lp.pageseg_devanagari_split_strategy,
+            lp.ocr_devanagari_split_strategy,
+        ),
         // both strategies NO_SPLIT: nothing to refresh (the original image is not read)
         None => drop(seg_bin),
     }
@@ -375,19 +614,38 @@ fn segment_split(mut seg_bin: super::outline::Bitmap, orig: Option<&super::outli
 
 impl<'e> Session<'e> {
     /// Recognizes a page (Tesseract `TessBaseAPI::Recognize` + result iterator). Single thread.
-    pub fn recognize_page<'a>(&mut self, img: impl Into<ImageRef<'a>>, opt: &PageOptions) -> Result<result::Page> {
+    pub fn recognize_page<'a>(
+        &mut self,
+        img: impl Into<ImageRef<'a>>,
+        opt: &PageOptions,
+    ) -> Result<result::Page> {
         let engine = self.engine();
-        let mut r = [SessionUnits { s: self, opt: opt.line.clone(), engine }];
+        let mut r = [SessionUnits {
+            s: self,
+            opt: opt.line.clone(),
+            engine,
+        }];
         recognize_page_with(img.into(), opt, &mut r)
     }
 }
 
 impl Engine {
     /// Recognizes a page; in `opt.threads` threads (line/word units in parallel, identical result).
-    pub fn recognize_page<'a>(&self, img: impl Into<ImageRef<'a>>, opt: &PageOptions) -> Result<result::Page> {
+    pub fn recognize_page<'a>(
+        &self,
+        img: impl Into<ImageRef<'a>>,
+        opt: &PageOptions,
+    ) -> Result<result::Page> {
         let n = opt.threads.max(1);
         let mut sessions: Vec<Session<'_>> = (0..n).map(|_| self.session()).collect();
-        let mut recs: Vec<SessionUnits<'_, '_>> = sessions.iter_mut().map(|s| SessionUnits { s, opt: opt.line.clone(), engine: self }).collect();
+        let mut recs: Vec<SessionUnits<'_, '_>> = sessions
+            .iter_mut()
+            .map(|s| SessionUnits {
+                s,
+                opt: opt.line.clone(),
+                engine: self,
+            })
+            .collect();
         recognize_page_with(img.into(), opt, &mut recs)
     }
 }
@@ -395,9 +653,18 @@ impl Engine {
 /// Multi-language page recognition (the base language's PSM is `opt.psm`; sub-languages choose their word
 /// crop with their own `tessedit_pageseg_mode`). In a single language `opt.threads` threads are used; with
 /// multiple languages units are recognized sequentially to preserve Tesseract's language-order state.
-pub fn recognize_page_multi(m: &MultiEngine, img: ImageRef<'_>, opt: &PageOptions) -> Result<result::Page> {
-    let n = if m.langs.len() <= 1 { opt.threads.max(1) } else { 1 };
+pub fn recognize_page_multi(
+    m: &MultiEngine,
+    img: ImageRef<'_>,
+    opt: &PageOptions,
+) -> Result<result::Page> {
+    let n = if m.langs.len() <= 1 {
+        opt.threads.max(1)
+    } else {
+        1
+    };
     let mut sessions: Vec<MultiSession<'_>> = (0..n).map(|_| m.session()).collect();
-    let mut recs: Vec<MultiUnits<'_, '_>> = sessions.iter_mut().map(|s| MultiUnits { s, m }).collect();
+    let mut recs: Vec<MultiUnits<'_, '_>> =
+        sessions.iter_mut().map(|s| MultiUnits { s, m }).collect();
     recognize_page_with(img, opt, &mut recs)
 }

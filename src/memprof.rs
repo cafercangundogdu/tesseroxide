@@ -50,11 +50,21 @@ mod imp {
         let bt = std::backtrace::Backtrace::force_capture().to_string();
         let frames: Vec<&str> = bt
             .lines()
-            .filter(|l| l.contains("tesseroxide::") && !l.contains("memprof") && !l.contains("alloc::"))
-            .map(|l| l.trim().trim_start_matches(|c: char| c.is_ascii_digit() || c == ':' || c == ' '))
+            .filter(|l| {
+                l.contains("tesseroxide::") && !l.contains("memprof") && !l.contains("alloc::")
+            })
+            .map(|l| {
+                l.trim()
+                    .trim_start_matches(|c: char| c.is_ascii_digit() || c == ':' || c == ' ')
+            })
             .take(6)
             .collect();
-        eprintln!("mem big alloc {:.1} MB (live {:.1}): {}", n as f64 / 1048576.0, LIVE.load(Relaxed) as f64 / 1048576.0, frames.join(" <- "));
+        eprintln!(
+            "mem big alloc {:.1} MB (live {:.1}): {}",
+            n as f64 / 1048576.0,
+            LIVE.load(Relaxed) as f64 / 1048576.0,
+            frames.join(" <- ")
+        );
         IN_REPORT.with(|c| c.set(false));
     }
 
@@ -106,11 +116,14 @@ pub fn live() -> usize {
 pub fn mark(_stage: &str) {
     #[cfg(feature = "memprof")]
     {
-        use std::sync::atomic::Ordering::Relaxed;
         use std::sync::OnceLock;
+        use std::sync::atomic::Ordering::Relaxed;
         static ON: OnceLock<bool> = OnceLock::new();
         if !*ON.get_or_init(|| {
-            if let Some(mb) = std::env::var("TESSEROXIDE_MEMPROF_BIG").ok().and_then(|v| v.parse::<f64>().ok()) {
+            if let Some(mb) = std::env::var("TESSEROXIDE_MEMPROF_BIG")
+                .ok()
+                .and_then(|v| v.parse::<f64>().ok())
+            {
                 imp::BIG.store((mb * 1048576.0) as usize, Relaxed);
             }
             std::env::var_os("TESSEROXIDE_MEMPROF").is_some()
@@ -120,6 +133,11 @@ pub fn mark(_stage: &str) {
         let live = imp::LIVE.load(Relaxed);
         let peak = imp::PEAK.swap(live, Relaxed);
         let mb = |b: usize| b as f64 / (1 << 20) as f64;
-        eprintln!("mem {_stage}: live {:.1} peak {:.1} total-peak {:.1}", mb(live), mb(peak), mb(imp::TOTAL_PEAK.load(Relaxed)));
+        eprintln!(
+            "mem {_stage}: live {:.1} peak {:.1} total-peak {:.1}",
+            mb(live),
+            mb(peak),
+            mb(imp::TOTAL_PEAK.load(Relaxed))
+        );
     }
 }

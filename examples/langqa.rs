@@ -10,7 +10,9 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::time::Instant;
 use tesseroxide::{Engine, Options, Pix};
 
-fn clean(s: &str) -> String { s.replace(['\t', '\n', '\r'], " ") }
+fn clean(s: &str) -> String {
+    s.replace(['\t', '\n', '\r'], " ")
+}
 
 fn panic_msg(p: &(dyn std::any::Any + Send)) -> String {
     if let Some(s) = p.downcast_ref::<&str>() {
@@ -41,11 +43,19 @@ fn main() {
     let e = match catch_unwind(|| Engine::load(&a[1])) {
         Ok(Ok(e)) => e,
         Ok(Err(err)) => {
-            println!("#load\terr\t{:.1}\t{}", t.elapsed().as_secs_f64() * 1e3, clean(&err.to_string()));
+            println!(
+                "#load\terr\t{:.1}\t{}",
+                t.elapsed().as_secs_f64() * 1e3,
+                clean(&err.to_string())
+            );
             return;
         }
         Err(p) => {
-            println!("#load\tpanic\t{:.1}\t{}", t.elapsed().as_secs_f64() * 1e3, clean(&panic_msg(&*p)));
+            println!(
+                "#load\tpanic\t{:.1}\t{}",
+                t.elapsed().as_secs_f64() * 1e3,
+                clean(&panic_msg(&*p))
+            );
             return;
         }
     };
@@ -62,7 +72,10 @@ fn main() {
             }
         };
         for &m in &modes {
-            let opt = Options { tight_crop: m != 13, ..Options::default() };
+            let opt = Options {
+                tight_crop: m != 13,
+                ..Options::default()
+            };
             let t = Instant::now();
             let r = catch_unwind(AssertUnwindSafe(|| s.recognize_line(&img, &opt)));
             let ms = t.elapsed().as_secs_f64() * 1e3;

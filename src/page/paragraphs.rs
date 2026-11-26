@@ -47,38 +47,76 @@ pub struct ParagraphModel {
 }
 
 impl ParagraphModel {
-    pub fn new(justification: i32, margin: i32, first_indent: i32, body_indent: i32, tolerance: i32) -> ParagraphModel {
+    pub fn new(
+        justification: i32,
+        margin: i32,
+        first_indent: i32,
+        body_indent: i32,
+        tolerance: i32,
+    ) -> ParagraphModel {
         let added = first_indent.min(body_indent);
-        ParagraphModel { justification, margin: margin + added, first_indent: first_indent - added, body_indent: body_indent - added, tolerance }
+        ParagraphModel {
+            justification,
+            margin: margin + added,
+            first_indent: first_indent - added,
+            body_indent: body_indent - added,
+            tolerance,
+        }
     }
     pub fn valid_first_line(&self, lmargin: i32, lindent: i32, rindent: i32, rmargin: i32) -> bool {
         match self.justification {
-            JUSTIFICATION_LEFT => nearly_equal(lmargin + lindent, self.margin + self.first_indent, self.tolerance),
-            JUSTIFICATION_RIGHT => nearly_equal(rmargin + rindent, self.margin + self.first_indent, self.tolerance),
+            JUSTIFICATION_LEFT => nearly_equal(
+                lmargin + lindent,
+                self.margin + self.first_indent,
+                self.tolerance,
+            ),
+            JUSTIFICATION_RIGHT => nearly_equal(
+                rmargin + rindent,
+                self.margin + self.first_indent,
+                self.tolerance,
+            ),
             JUSTIFICATION_CENTER => nearly_equal(lindent, rindent, self.tolerance * 2),
             _ => false,
         }
     }
     pub fn valid_body_line(&self, lmargin: i32, lindent: i32, rindent: i32, rmargin: i32) -> bool {
         match self.justification {
-            JUSTIFICATION_LEFT => nearly_equal(lmargin + lindent, self.margin + self.body_indent, self.tolerance),
-            JUSTIFICATION_RIGHT => nearly_equal(rmargin + rindent, self.margin + self.body_indent, self.tolerance),
+            JUSTIFICATION_LEFT => nearly_equal(
+                lmargin + lindent,
+                self.margin + self.body_indent,
+                self.tolerance,
+            ),
+            JUSTIFICATION_RIGHT => nearly_equal(
+                rmargin + rindent,
+                self.margin + self.body_indent,
+                self.tolerance,
+            ),
             JUSTIFICATION_CENTER => nearly_equal(lindent, rindent, self.tolerance * 2),
             _ => false,
         }
     }
     pub fn is_flush(&self) -> bool {
-        (self.justification == JUSTIFICATION_LEFT || self.justification == JUSTIFICATION_RIGHT) && (self.first_indent - self.body_indent).abs() <= self.tolerance
+        (self.justification == JUSTIFICATION_LEFT || self.justification == JUSTIFICATION_RIGHT)
+            && (self.first_indent - self.body_indent).abs() <= self.tolerance
     }
     pub fn comparable(&self, o: &ParagraphModel) -> bool {
         if self.justification != o.justification {
             return false;
         }
-        if self.justification == JUSTIFICATION_CENTER || self.justification == JUSTIFICATION_UNKNOWN {
+        if self.justification == JUSTIFICATION_CENTER || self.justification == JUSTIFICATION_UNKNOWN
+        {
             return true;
         }
         let tol = (self.tolerance + o.tolerance) / 4;
-        nearly_equal(self.margin + self.first_indent, o.margin + o.first_indent, tol) && nearly_equal(self.margin + self.body_indent, o.margin + o.body_indent, tol)
+        nearly_equal(
+            self.margin + self.first_indent,
+            o.margin + o.first_indent,
+            tol,
+        ) && nearly_equal(
+            self.margin + self.body_indent,
+            o.margin + o.body_indent,
+            tol,
+        )
     }
 }
 
@@ -155,12 +193,22 @@ pub struct ParagraphOut {
 }
 
 // ------------------------------------------------------------------ Text properties
-fn is_latin_letter(ch: i32) -> bool { (ch >= 'a' as i32 && ch <= 'z' as i32) || (ch >= 'A' as i32 && ch <= 'Z' as i32) }
-fn is_digit_like(ch: i32) -> bool { ch == 'o' as i32 || ch == 'O' as i32 || ch == 'l' as i32 || ch == 'I' as i32 }
+fn is_latin_letter(ch: i32) -> bool {
+    (ch >= 'a' as i32 && ch <= 'z' as i32) || (ch >= 'A' as i32 && ch <= 'Z' as i32)
+}
+fn is_digit_like(ch: i32) -> bool {
+    ch == 'o' as i32 || ch == 'O' as i32 || ch == 'l' as i32 || ch == 'I' as i32
+}
 /// strchr(s, ch): also matches ch == 0 (the terminator)
-fn cstrchr(s: &[u8], ch: i32) -> bool { ch == 0 || s.iter().any(|&c| c as i32 == ch) }
-fn is_opening_punct(ch: i32) -> bool { cstrchr(b"'\"({[", ch) }
-fn is_terminal_punct(ch: i32) -> bool { cstrchr(b":'\".?!]})", ch) }
+fn cstrchr(s: &[u8], ch: i32) -> bool {
+    ch == 0 || s.iter().any(|&c| c as i32 == ch)
+}
+fn is_opening_punct(ch: i32) -> bool {
+    cstrchr(b"'\"({[", ch)
+}
+fn is_terminal_punct(ch: i32) -> bool {
+    cstrchr(b":'\".?!]})", ch)
+}
 
 fn skip_chars(s: &[u8], mut p: usize, toskip: &[u8]) -> usize {
     while p < s.len() && toskip.contains(&s[p]) {
@@ -175,7 +223,13 @@ fn skip_chars_f(s: &[u8], mut p: usize, f: fn(i32) -> bool) -> usize {
     }
     p
 }
-fn skip_one(s: &[u8], p: usize, toskip: &[u8]) -> usize { if p < s.len() && toskip.contains(&s[p]) { p + 1 } else { p } }
+fn skip_one(s: &[u8], p: usize, toskip: &[u8]) -> usize {
+    if p < s.len() && toskip.contains(&s[p]) {
+        p + 1
+    } else {
+        p
+    }
+}
 
 fn likely_list_numeral(word: &str) -> bool {
     const ROMANS: &[u8] = b"ivxlmdIVXLMD";
@@ -213,7 +267,9 @@ fn likely_list_mark(word: &str) -> bool {
 }
 
 /// `AsciiLikelyListItem`
-pub fn ascii_likely_list_item(word: &str) -> bool { likely_list_mark(word) || likely_list_numeral(word) }
+pub fn ascii_likely_list_item(word: &str) -> bool {
+    likely_list_mark(word) || likely_list_numeral(word)
+}
 
 fn likely_list_mark_unicode(ch: i32) -> bool {
     if ch < 0x80 {
@@ -221,7 +277,20 @@ fn likely_list_mark_unicode(ch: i32) -> bool {
         let c = ch as u8;
         return b"0Oo*.,+.".contains(&c) && c != 0;
     }
-    matches!(ch, 0x00B0 | 0x2022 | 0x25E6 | 0x00B7 | 0x25A1 | 0x25A0 | 0x25AA | 0x2B1D | 0x25BA | 0x25CF | 0x25CB)
+    matches!(
+        ch,
+        0x00B0
+            | 0x2022
+            | 0x25E6
+            | 0x00B7
+            | 0x25A1
+            | 0x25A0
+            | 0x25AA
+            | 0x2B1D
+            | 0x25BA
+            | 0x25CF
+            | 0x25CB
+    )
 }
 
 /// `UniLikelyListItem`
@@ -351,15 +420,27 @@ pub fn right_word_attributes(chars: Option<&[ParaChar]>, utf8: &str) -> (bool, b
     (is_list, starts, ends)
 }
 
-fn any_rtl(w: &ParaWord) -> bool { w.chars.iter().any(|c| !c.illegal && (c.direction == 1 || c.direction == 13)) }
-fn any_ltr(w: &ParaWord) -> bool { w.chars.iter().any(|c| !c.illegal && (c.direction == 0 || c.direction == 5)) }
+fn any_rtl(w: &ParaWord) -> bool {
+    w.chars
+        .iter()
+        .any(|c| !c.illegal && (c.direction == 1 || c.direction == 13))
+}
+fn any_ltr(w: &ParaWord) -> bool {
+    w.chars
+        .iter()
+        .any(|c| !c.illegal && (c.direction == 0 || c.direction == 5))
+}
 
 /// `InitializeRowInfo(after_recognition = true, ...)`
 pub fn initialize_row_info(row: &ParaRow) -> RowInfo {
     let mut info = RowInfo {
         pix_ldistance: row.lmargin,
         pix_rdistance: row.rmargin,
-        average_interword_space: if row.space > 0 { row.space } else { (row.xheight as i32).max(1) },
+        average_interword_space: if row.space > 0 {
+            row.space
+        } else {
+            (row.xheight as i32).max(1)
+        },
         pix_xheight: row.xheight,
         has_drop_cap: row.has_drop_cap,
         ltr: true,
@@ -369,7 +450,11 @@ pub fn initialize_row_info(row: &ParaRow) -> RowInfo {
     };
     // GetUTF8Text(RIL_TEXTLINE): word texts (the trailing ASCII space is dropped); only emptiness matters
     let words: Vec<&ParaWord> = row.words.iter().filter(|w| !w.text.is_empty()).collect();
-    let line: String = words.iter().map(|w| w.text.as_str()).collect::<Vec<_>>().join(" ");
+    let line: String = words
+        .iter()
+        .map(|w| w.text.as_str())
+        .collect::<Vec<_>>()
+        .join(" ");
     let trimmed = line.trim_end_matches(|c: char| c.is_ascii_whitespace());
     if !trimmed.is_empty() {
         let lspaces = info.pix_ldistance / info.average_interword_space;
@@ -419,7 +504,9 @@ pub enum ModelRef {
     Strong(usize),
 }
 impl ModelRef {
-    fn strong(self) -> bool { matches!(self, ModelRef::Strong(_)) }
+    fn strong(self) -> bool {
+        matches!(self, ModelRef::Strong(_))
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -453,7 +540,16 @@ struct Row<'a> {
 }
 
 impl<'a> Row<'a> {
-    fn new(ri: &'a RowInfo) -> Row<'a> { Row { ri, lmargin: 0, lindent: ri.pix_ldistance, rmargin: 0, rindent: ri.pix_rdistance, hyps: Vec::new() } }
+    fn new(ri: &'a RowInfo) -> Row<'a> {
+        Row {
+            ri,
+            lmargin: 0,
+            lindent: ri.pix_ldistance,
+            rmargin: 0,
+            rindent: ri.pix_rdistance,
+            hyps: Vec::new(),
+        }
+    }
     fn line_type(&self) -> LineType {
         if self.hyps.is_empty() {
             return LineType::Unknown;
@@ -500,28 +596,64 @@ impl<'a> Row<'a> {
     fn set_start_line(&mut self) {
         let lt = self.line_type();
         if lt == LineType::Unknown || lt == LineType::Body {
-            push_back_new(&mut self.hyps, Hyp { ty: LineType::Start, model: ModelRef::Null });
+            push_back_new(
+                &mut self.hyps,
+                Hyp {
+                    ty: LineType::Start,
+                    model: ModelRef::Null,
+                },
+            );
         }
     }
     fn set_body_line(&mut self) {
         let lt = self.line_type();
         if lt == LineType::Unknown || lt == LineType::Start {
-            push_back_new(&mut self.hyps, Hyp { ty: LineType::Body, model: ModelRef::Null });
+            push_back_new(
+                &mut self.hyps,
+                Hyp {
+                    ty: LineType::Body,
+                    model: ModelRef::Null,
+                },
+            );
         }
     }
     fn add_start_line(&mut self, m: ModelRef) {
-        push_back_new(&mut self.hyps, Hyp { ty: LineType::Start, model: m });
-        if let Some(p) = self.hyps.iter().position(|h| *h == Hyp { ty: LineType::Start, model: ModelRef::Null }) {
+        push_back_new(
+            &mut self.hyps,
+            Hyp {
+                ty: LineType::Start,
+                model: m,
+            },
+        );
+        if let Some(p) = self.hyps.iter().position(|h| {
+            *h == Hyp {
+                ty: LineType::Start,
+                model: ModelRef::Null,
+            }
+        }) {
             self.hyps.remove(p);
         }
     }
     fn add_body_line(&mut self, m: ModelRef) {
-        push_back_new(&mut self.hyps, Hyp { ty: LineType::Body, model: m });
-        if let Some(p) = self.hyps.iter().position(|h| *h == Hyp { ty: LineType::Body, model: ModelRef::Null }) {
+        push_back_new(
+            &mut self.hyps,
+            Hyp {
+                ty: LineType::Body,
+                model: m,
+            },
+        );
+        if let Some(p) = self.hyps.iter().position(|h| {
+            *h == Hyp {
+                ty: LineType::Body,
+                model: ModelRef::Null,
+            }
+        }) {
             self.hyps.remove(p);
         }
     }
-    fn set_unknown(&mut self) { self.hyps.clear(); }
+    fn set_unknown(&mut self) {
+        self.hyps.clear();
+    }
     fn start_hypotheses(&self, out: &mut Vec<ModelRef>) {
         for h in &self.hyps {
             if h.ty == LineType::Start && h.model.strong() {
@@ -595,7 +727,9 @@ impl Theory {
         self.models.push(id);
         ModelRef::Strong(id)
     }
-    fn discard_unused_models(&mut self, used: &[ModelRef]) { self.models.retain(|&m| used.contains(&ModelRef::Strong(m))); }
+    fn discard_unused_models(&mut self, used: &[ModelRef]) {
+        self.models.retain(|&m| used.contains(&ModelRef::Strong(m)));
+    }
     fn non_centered_models(&self, out: &mut Vec<ModelRef>) {
         for &m in &self.models {
             if self.arena[m].justification != JUSTIFICATION_CENTER {
@@ -605,7 +739,9 @@ impl Theory {
     }
 }
 
-fn epsilon(space_pix: i32) -> i32 { space_pix * 4 / 5 }
+fn epsilon(space_pix: i32) -> i32 {
+    space_pix * 4 / 5
+}
 
 fn acceptable_row_args(min_num_rows: i32, rows_len: usize, row_start: i32, row_end: i32) -> bool {
     if row_start < 0 || row_end as usize > rows_len || row_start > row_end {
@@ -617,20 +753,30 @@ fn acceptable_row_args(min_num_rows: i32, rows_len: usize, row_start: i32, row_e
 fn valid_first_line(rows: &[Row], row: usize, th: &Theory, m: ModelRef) -> bool {
     m.strong() && {
         let r = &rows[row];
-        th.get(m).valid_first_line(r.lmargin, r.lindent, r.rindent, r.rmargin)
+        th.get(m)
+            .valid_first_line(r.lmargin, r.lindent, r.rindent, r.rmargin)
     }
 }
 fn valid_body_line(rows: &[Row], row: usize, th: &Theory, m: ModelRef) -> bool {
     m.strong() && {
         let r = &rows[row];
-        th.get(m).valid_body_line(r.lmargin, r.lindent, r.rindent, r.rmargin)
+        th.get(m)
+            .valid_body_line(r.lmargin, r.lindent, r.rindent, r.rmargin)
     }
 }
 fn crown_compatible(rows: &[Row], a: usize, b: usize, m: ModelRef) -> bool {
     let (ra, rb) = (&rows[a], &rows[b]);
     match m {
-        ModelRef::CrownRight => nearly_equal(ra.rindent + ra.rmargin, rb.rindent + rb.rmargin, epsilon(ra.ri.average_interword_space)),
-        ModelRef::CrownLeft => nearly_equal(ra.lindent + ra.lmargin, rb.lindent + rb.lmargin, epsilon(ra.ri.average_interword_space)),
+        ModelRef::CrownRight => nearly_equal(
+            ra.rindent + ra.rmargin,
+            rb.rindent + rb.rmargin,
+            epsilon(ra.ri.average_interword_space),
+        ),
+        ModelRef::CrownLeft => nearly_equal(
+            ra.lindent + ra.lmargin,
+            rb.lindent + rb.lmargin,
+            epsilon(ra.ri.average_interword_space),
+        ),
         _ => false,
     }
 }
@@ -655,7 +801,10 @@ fn get_clusters(mut values: Vec<i32>, max_cluster_width: i32) -> Vec<Cluster> {
             hi = values[i];
             i += 1;
         }
-        out.push(Cluster { center: (hi + lo) / 2, count: (i - orig) as i32 });
+        out.push(Cluster {
+            center: (hi + lo) / 2,
+            count: (i - orig) as i32,
+        });
     }
     out
 }
@@ -670,7 +819,12 @@ fn closest_cluster(clusters: &[Cluster], value: i32) -> usize {
     best
 }
 
-fn calculate_tab_stops(rows: &[Row], row_start: usize, row_end: usize, tolerance: i32) -> (Vec<Cluster>, Vec<Cluster>) {
+fn calculate_tab_stops(
+    rows: &[Row],
+    row_start: usize,
+    row_end: usize,
+    tolerance: i32,
+) -> (Vec<Cluster>, Vec<Cluster>) {
     if !acceptable_row_args(1, rows.len(), row_start as i32, row_end as i32) {
         return (vec![], vec![]);
     }
@@ -700,7 +854,9 @@ fn calculate_tab_stops(rows: &[Row], row_start: usize, row_end: usize, tolerance
     }
     let mut left_tabs = get_clusters(lefts.clone(), tolerance);
     let mut right_tabs = get_clusters(rights.clone(), tolerance);
-    if (left_tabs.len() == 1 && right_tabs.len() >= 4) || (right_tabs.len() == 1 && left_tabs.len() >= 4) {
+    if (left_tabs.len() == 1 && right_tabs.len() >= 4)
+        || (right_tabs.len() == 1 && left_tabs.len() >= 4)
+    {
         for i in row_start..row_end {
             if !keep(i) {
                 lefts.push(rows[i].lindent);
@@ -734,7 +890,11 @@ fn first_word_would_have_fit_j(before: &Row, after: &Row, justification: i32) ->
     if before.ri.num_words == 0 || after.ri.num_words == 0 {
         return true;
     }
-    let mut available = if justification == JUSTIFICATION_CENTER { before.lindent + before.rindent } else { before.offside_indent(justification) };
+    let mut available = if justification == JUSTIFICATION_CENTER {
+        before.lindent + before.rindent
+    } else {
+        before.offside_indent(justification)
+    };
     available -= before.ri.average_interword_space;
     if before.ri.ltr {
         after.ri.lword_box.width() < available
@@ -767,9 +927,19 @@ fn text_supports_break(before: &Row, after: &Row) -> bool {
     }
 }
 
-fn likely_paragraph_start(before: &Row, after: &Row, j: i32) -> bool { before.ri.num_words == 0 || (first_word_would_have_fit_j(before, after, j) && text_supports_break(before, after)) }
+fn likely_paragraph_start(before: &Row, after: &Row, j: i32) -> bool {
+    before.ri.num_words == 0
+        || (first_word_would_have_fit_j(before, after, j) && text_supports_break(before, after))
+}
 
-fn mark_rows_with_model(rows: &mut [Row], row_start: usize, row_end: usize, th: &Theory, model: ModelRef, eop_threshold: i32) {
+fn mark_rows_with_model(
+    rows: &mut [Row],
+    row_start: usize,
+    row_end: usize,
+    th: &Theory,
+    model: ModelRef,
+    eop_threshold: i32,
+) {
     if !acceptable_row_args(0, rows.len(), row_start as i32, row_end as i32) {
         return;
     }
@@ -785,7 +955,11 @@ fn mark_rows_with_model(rows: &mut [Row], row_start: usize, row_end: usize, th: 
             let mut after_eop = row == row_start;
             if row > row_start {
                 if eop_threshold > 0 {
-                    after_eop = if just == JUSTIFICATION_LEFT { rows[row - 1].rindent > eop_threshold } else { rows[row - 1].lindent > eop_threshold };
+                    after_eop = if just == JUSTIFICATION_LEFT {
+                        rows[row - 1].rindent > eop_threshold
+                    } else {
+                        rows[row - 1].lindent > eop_threshold
+                    };
                 } else {
                     after_eop = first_word_would_have_fit_j(&rows[row - 1], &rows[row], just);
                 }
@@ -818,7 +992,19 @@ impl GeoState {
     fn new(rows: &[Row], row_start: usize, row_end: usize) -> GeoState {
         let tolerance = interword_space(rows, row_start, row_end);
         let (left_tabs, right_tabs) = calculate_tab_stops(rows, row_start, row_end, tolerance);
-        GeoState { row_start, row_end, tolerance, ltr: rows[row_start].ri.ltr, left_tabs, right_tabs, just: JUSTIFICATION_UNKNOWN, margin: 0, first_indent: 0, body_indent: 0, eop_threshold: 0 }
+        GeoState {
+            row_start,
+            row_end,
+            tolerance,
+            ltr: rows[row_start].ri.ltr,
+            left_tabs,
+            right_tabs,
+            just: JUSTIFICATION_UNKNOWN,
+            margin: 0,
+            first_indent: 0,
+            body_indent: 0,
+            eop_threshold: 0,
+        }
     }
     fn assume_left(&mut self, rows: &[Row]) {
         self.just = JUSTIFICATION_LEFT;
@@ -828,11 +1014,36 @@ impl GeoState {
         self.just = JUSTIFICATION_RIGHT;
         self.margin = rows[self.row_start].rmargin;
     }
-    fn align_tabs(&self) -> &Vec<Cluster> { if self.just == JUSTIFICATION_RIGHT { &self.right_tabs } else { &self.left_tabs } }
-    fn offside_tabs(&self) -> &Vec<Cluster> { if self.just == JUSTIFICATION_RIGHT { &self.left_tabs } else { &self.right_tabs } }
-    fn is_full_row(&self, rows: &[Row], i: usize) -> bool { closest_cluster(&self.left_tabs, rows[i].lindent) == 0 && closest_cluster(&self.right_tabs, rows[i].rindent) == 0 }
-    fn alignside_tab_index(&self, rows: &[Row], i: usize) -> usize { closest_cluster(self.align_tabs(), rows[i].alignside_indent(self.just)) }
-    fn model(&self) -> ParagraphModel { ParagraphModel::new(self.just, self.margin, self.first_indent, self.body_indent, self.tolerance) }
+    fn align_tabs(&self) -> &Vec<Cluster> {
+        if self.just == JUSTIFICATION_RIGHT {
+            &self.right_tabs
+        } else {
+            &self.left_tabs
+        }
+    }
+    fn offside_tabs(&self) -> &Vec<Cluster> {
+        if self.just == JUSTIFICATION_RIGHT {
+            &self.left_tabs
+        } else {
+            &self.right_tabs
+        }
+    }
+    fn is_full_row(&self, rows: &[Row], i: usize) -> bool {
+        closest_cluster(&self.left_tabs, rows[i].lindent) == 0
+            && closest_cluster(&self.right_tabs, rows[i].rindent) == 0
+    }
+    fn alignside_tab_index(&self, rows: &[Row], i: usize) -> usize {
+        closest_cluster(self.align_tabs(), rows[i].alignside_indent(self.just))
+    }
+    fn model(&self) -> ParagraphModel {
+        ParagraphModel::new(
+            self.just,
+            self.margin,
+            self.first_indent,
+            self.body_indent,
+            self.tolerance,
+        )
+    }
 }
 
 fn geometric_classify_three_tab(rows: &mut [Row], s: &mut GeoState, th: &mut Theory) {
@@ -860,7 +1071,11 @@ fn geometric_classify_three_tab(rows: &mut [Row], s: &mut GeoState, th: &mut The
         s.first_indent = s.align_tabs()[1].center;
         s.body_indent = s.align_tabs()[0].center;
     } else if num_rows - 1 == num_full_rows - last_row_full {
-        let model = if s.ltr { ModelRef::CrownLeft } else { ModelRef::CrownRight };
+        let model = if s.ltr {
+            ModelRef::CrownLeft
+        } else {
+            ModelRef::CrownRight
+        };
         rows[s.row_start].add_start_line(model);
         for r in rows.iter_mut().take(s.row_end).skip(s.row_start + 1) {
             r.add_body_line(model);
@@ -910,7 +1125,9 @@ fn geometric_classify(rows: &mut [Row], row_start: usize, row_end: usize, th: &m
                 jam_packed = false;
             }
         }
-        if jam_packed && first_word_would_have_fit_j(&rows[s.row_end - 1], &rows[s.row_end - 1], s.just) {
+        if jam_packed
+            && first_word_would_have_fit_j(&rows[s.row_end - 1], &rows[s.row_end - 1], s.just)
+        {
             firsts[1 - s.alignside_tab_index(rows, s.row_end - 1)] += 1;
         }
         let p0 = (100 * firsts[0]) / s.align_tabs()[0].count;
@@ -932,14 +1149,26 @@ fn geometric_classify(rows: &mut [Row], row_start: usize, row_end: usize, th: &m
     s.eop_threshold = (s.offside_tabs()[0].center + s.offside_tabs()[1].center) / 2;
     if s.align_tabs().len() == 2 {
         for i in s.row_start..s.row_end - 1 {
-            if valid_first_line(rows, i + 1, th, model) && !nearly_equal(s.offside_tabs()[0].center, rows[i].offside_indent(s.just), s.tolerance) {
+            if valid_first_line(rows, i + 1, th, model)
+                && !nearly_equal(
+                    s.offside_tabs()[0].center,
+                    rows[i].offside_indent(s.just),
+                    s.tolerance,
+                )
+            {
                 s.eop_threshold = 0;
                 break;
             }
         }
     } else {
         for i in s.row_start..s.row_end - 1 {
-            if !first_word_would_have_fit_j(&rows[i], &rows[i + 1], s.just) && !nearly_equal(s.offside_tabs()[0].center, rows[i].offside_indent(s.just), s.tolerance) {
+            if !first_word_would_have_fit_j(&rows[i], &rows[i + 1], s.just)
+                && !nearly_equal(
+                    s.offside_tabs()[0].center,
+                    rows[i].offside_indent(s.just),
+                    s.tolerance,
+                )
+            {
                 s.eop_threshold = 0;
                 break;
             }
@@ -949,14 +1178,26 @@ fn geometric_classify(rows: &mut [Row], row_start: usize, row_end: usize, th: &m
 }
 
 // ------------------------------------------------------------------ Smearer
-fn calculate_open_models(rows: &[Row], th: &Theory, open: &mut [Vec<ModelRef>], rs: usize, re: usize, mut row_start: usize, mut row_end: usize) {
+fn calculate_open_models(
+    rows: &[Row],
+    th: &Theory,
+    open: &mut [Vec<ModelRef>],
+    rs: usize,
+    re: usize,
+    mut row_start: usize,
+    mut row_end: usize,
+) {
     if row_start < rs {
         row_start = rs;
     }
     if row_end > re {
         row_end = re;
     }
-    let first = if row_start > 0 { row_start - 1 } else { row_start };
+    let first = if row_start > 0 {
+        row_start - 1
+    } else {
+        row_start
+    };
     // OpenModels(row) = open_models_[row - row_start_ + 1]; for row = rs - 1 the index is 0
     let idx = |row: usize| row + 1 - rs;
     for row in first..row_end {
@@ -978,7 +1219,11 @@ fn calculate_open_models(rows: &[Row], th: &Theory, open: &mut [Vec<ModelRef>], 
 }
 
 fn smear(rows: &mut [Row], rs0: usize, re0: usize, th: &Theory) {
-    let (rs, re) = if acceptable_row_args(0, rows.len(), rs0 as i32, re0 as i32) { (rs0, re0) } else { (0, 0) };
+    let (rs, re) = if acceptable_row_args(0, rows.len(), rs0 as i32, re0 as i32) {
+        (rs0, re0)
+    } else {
+        (0, 0)
+    };
     let mut open: Vec<Vec<ModelRef>> = vec![Vec::new(); re - rs + 2];
     calculate_open_models(rows, th, &mut open, rs, re, rs, re);
     let idx = |row: usize| row + 1 - rs;
@@ -1000,7 +1245,8 @@ fn smear(rows: &mut [Row], rs0: usize, re0: usize, th: &Theory) {
         let likely_start = if i == 0 {
             true
         } else if (l_open && r_open) || (!l_open && !r_open) {
-            likely_paragraph_start(&rows[i - 1], &rows[i], JUSTIFICATION_LEFT) || likely_paragraph_start(&rows[i - 1], &rows[i], JUSTIFICATION_RIGHT)
+            likely_paragraph_start(&rows[i - 1], &rows[i], JUSTIFICATION_LEFT)
+                || likely_paragraph_start(&rows[i - 1], &rows[i], JUSTIFICATION_RIGHT)
         } else if l_open {
             likely_paragraph_start(&rows[i - 1], &rows[i], JUSTIFICATION_LEFT)
         } else {
@@ -1027,7 +1273,9 @@ fn smear(rows: &mut [Row], rs0: usize, re0: usize, th: &Theory) {
             }
         }
         let lt = rows[i].line_type();
-        if lt == LineType::Unknown || (lt == LineType::Start && rows[i].unique_start_hypothesis() == ModelRef::Null) {
+        if lt == LineType::Unknown
+            || (lt == LineType::Start && rows[i].unique_start_hypothesis() == ModelRef::Null)
+        {
             let mut all = Vec::new();
             th.non_centered_models(&mut all);
             for m in all {
@@ -1069,10 +1317,14 @@ fn downgrade_weakest_to_crowns(th: &mut Theory, rows: &mut [Row]) {
         while start >= 0 && rows[start as usize].unique_body_hypothesis() == model {
             start -= 1;
         }
-        if start >= 0 && rows[start as usize].unique_start_hypothesis() == model && model.strong() && {
-            let m = th.get(model);
-            nearly_equal(m.first_indent, m.body_indent, m.tolerance)
-        } {
+        if start >= 0
+            && rows[start as usize].unique_start_hypothesis() == model
+            && model.strong()
+            && {
+                let m = th.get(model);
+                nearly_equal(m.first_indent, m.body_indent, m.tolerance)
+            }
+        {
             start -= 1;
         }
         start += 1;
@@ -1085,10 +1337,17 @@ fn downgrade_weakest_to_crowns(th: &mut Theory, rows: &mut [Row]) {
                 start -= 1;
             }
         }
-        if start == 0 || !model.strong() || (model.strong() && !valid_first_line(rows, (start - 1) as usize, th, model)) {
+        if start == 0
+            || !model.strong()
+            || (model.strong() && !valid_first_line(rows, (start - 1) as usize, th, model))
+        {
             let mut crown = model;
             if model.strong() {
-                crown = if th.get(model).justification == JUSTIFICATION_LEFT { ModelRef::CrownLeft } else { ModelRef::CrownRight };
+                crown = if th.get(model).justification == JUSTIFICATION_LEFT {
+                    ModelRef::CrownLeft
+                } else {
+                    ModelRef::CrownRight
+                };
             }
             rows[start as usize].set_unknown();
             rows[start as usize].add_start_line(crown);
@@ -1102,12 +1361,23 @@ fn downgrade_weakest_to_crowns(th: &mut Theory, rows: &mut [Row]) {
     discard_unused_models(rows, th);
 }
 
-fn recompute_margins_and_clear_hypotheses(rows: &mut [Row], start: usize, end: usize, percentile: i32) {
+fn recompute_margins_and_clear_hypotheses(
+    rows: &mut [Row],
+    start: usize,
+    end: usize,
+    percentile: i32,
+) {
     if !acceptable_row_args(0, rows.len(), start as i32, end as i32) {
         return;
     }
-    let (mut lmin, mut lmax) = (rows[start].lmargin + rows[start].lindent, rows[start].lmargin + rows[start].lindent);
-    let (mut rmin, mut rmax) = (rows[start].rmargin + rows[start].rindent, rows[start].rmargin + rows[start].rindent);
+    let (mut lmin, mut lmax) = (
+        rows[start].lmargin + rows[start].lindent,
+        rows[start].lmargin + rows[start].lindent,
+    );
+    let (mut rmin, mut rmax) = (
+        rows[start].rmargin + rows[start].rindent,
+        rows[start].rmargin + rows[start].rindent,
+    );
     for sr in rows.iter_mut().take(end).skip(start) {
         sr.set_unknown();
         if sr.ri.num_words == 0 {
@@ -1146,8 +1416,10 @@ fn interword_space(rows: &[Row], row_start: usize, row_end: usize) -> i32 {
     if row_end < row_start + 1 {
         return 1;
     }
-    let word_height = (rows[row_start].ri.lword_box.height() + rows[row_end - 1].ri.lword_box.height()) / 2;
-    let word_width = (rows[row_start].ri.lword_box.width() + rows[row_end - 1].ri.lword_box.width()) / 2;
+    let word_height =
+        (rows[row_start].ri.lword_box.height() + rows[row_end - 1].ri.lword_box.height()) / 2;
+    let word_width =
+        (rows[row_start].ri.lword_box.width() + rows[row_end - 1].ri.lword_box.width()) / 2;
     let mut sw = Stats::new(0, 4 + word_width);
     for r in rows.iter().take(row_end).skip(row_start) {
         if r.ri.num_words > 1 {
@@ -1159,11 +1431,20 @@ fn interword_space(rows: &[Row], row_start: usize, row_end: usize) -> i32 {
         min_reasonable = 2;
     }
     let median = sw.median() as i32;
-    if median > min_reasonable { median } else { min_reasonable }
+    if median > min_reasonable {
+        median
+    } else {
+        min_reasonable
+    }
 }
 
 /// InternalParagraphModelByOutline: (model, consistent)
-fn internal_model_by_outline(rows: &[Row], start: usize, end: usize, tolerance: i32) -> (ParagraphModel, bool) {
+fn internal_model_by_outline(
+    rows: &[Row],
+    start: usize,
+    end: usize,
+    tolerance: i32,
+) -> (ParagraphModel, bool) {
     let mut ltr_count = 0;
     for r in rows.iter().take(end).skip(start) {
         ltr_count += r.ri.ltr as i32;
@@ -1195,7 +1476,10 @@ fn internal_model_by_outline(rows: &[Row], start: usize, end: usize, tolerance: 
             if end - start < 3 {
                 return (ParagraphModel::default(), true);
             }
-            return (ParagraphModel::new(JUSTIFICATION_CENTER, 0, 0, 0, tolerance), true);
+            return (
+                ParagraphModel::new(JUSTIFICATION_CENTER, 0, 0, 0, tolerance),
+                true,
+            );
         }
         return (ParagraphModel::default(), false);
     }
@@ -1204,8 +1488,20 @@ fn internal_model_by_outline(rows: &[Row], start: usize, end: usize, tolerance: 
     }
     let body_left = ldiff < tolerance;
     let body_right = rdiff < tolerance;
-    let left_model = ParagraphModel::new(JUSTIFICATION_LEFT, lmargin, rows[start].lindent, (lmin + lmax) / 2, tolerance);
-    let right_model = ParagraphModel::new(JUSTIFICATION_RIGHT, rmargin, rows[start].rindent, (rmin + rmax) / 2, tolerance);
+    let left_model = ParagraphModel::new(
+        JUSTIFICATION_LEFT,
+        lmargin,
+        rows[start].lindent,
+        (lmin + lmax) / 2,
+        tolerance,
+    );
+    let right_model = ParagraphModel::new(
+        JUSTIFICATION_RIGHT,
+        rmargin,
+        rows[start].rindent,
+        (rmin + rmax) / 2,
+        tolerance,
+    );
     let text_left = ltr || left_model.is_flush();
     let text_right = !ltr || right_model.is_flush();
     if tolerance < rdiff {
@@ -1243,34 +1539,68 @@ fn rows_fit_model(rows: &[Row], start: usize, end: usize, th: &Theory, m: ModelR
 
 fn mark_strong_evidence(rows: &mut [Row], row_start: usize, row_end: usize) {
     for i in row_start + 1..row_end {
-        let tj = if rows[i - 1].ri.ltr { JUSTIFICATION_LEFT } else { JUSTIFICATION_RIGHT };
-        if !rows[i].ri.rword_likely_starts_idea && !rows[i].ri.lword_likely_starts_idea && !first_word_would_have_fit_j(&rows[i - 1], &rows[i], tj) {
+        let tj = if rows[i - 1].ri.ltr {
+            JUSTIFICATION_LEFT
+        } else {
+            JUSTIFICATION_RIGHT
+        };
+        if !rows[i].ri.rword_likely_starts_idea
+            && !rows[i].ri.lword_likely_starts_idea
+            && !first_word_would_have_fit_j(&rows[i - 1], &rows[i], tj)
+        {
             rows[i].set_body_line();
         }
     }
     {
-        let j = if rows[row_start].ri.ltr { JUSTIFICATION_LEFT } else { JUSTIFICATION_RIGHT };
+        let j = if rows[row_start].ri.ltr {
+            JUSTIFICATION_LEFT
+        } else {
+            JUSTIFICATION_RIGHT
+        };
         let (c, n) = (&rows[row_start], &rows[row_start + 1]);
-        if c.line_type() == LineType::Unknown && !first_word_would_have_fit_j(c, n, j) && (c.ri.lword_likely_starts_idea || c.ri.rword_likely_starts_idea) {
+        if c.line_type() == LineType::Unknown
+            && !first_word_would_have_fit_j(c, n, j)
+            && (c.ri.lword_likely_starts_idea || c.ri.rword_likely_starts_idea)
+        {
             rows[row_start].set_start_line();
         }
     }
     for i in row_start + 1..row_end - 1 {
-        let j = if rows[i].ri.ltr { JUSTIFICATION_LEFT } else { JUSTIFICATION_RIGHT };
-        if rows[i].line_type() == LineType::Unknown && !first_word_would_have_fit_j(&rows[i], &rows[i + 1], j) && likely_paragraph_start(&rows[i - 1], &rows[i], j) {
+        let j = if rows[i].ri.ltr {
+            JUSTIFICATION_LEFT
+        } else {
+            JUSTIFICATION_RIGHT
+        };
+        if rows[i].line_type() == LineType::Unknown
+            && !first_word_would_have_fit_j(&rows[i], &rows[i + 1], j)
+            && likely_paragraph_start(&rows[i - 1], &rows[i], j)
+        {
             rows[i].set_start_line();
         }
     }
     {
         let i = row_end - 1;
-        let j = if rows[i].ri.ltr { JUSTIFICATION_LEFT } else { JUSTIFICATION_RIGHT };
-        if rows[i].line_type() == LineType::Unknown && !first_word_would_have_fit_j(&rows[i], &rows[i], j) && likely_paragraph_start(&rows[row_end - 2], &rows[i], j) {
+        let j = if rows[i].ri.ltr {
+            JUSTIFICATION_LEFT
+        } else {
+            JUSTIFICATION_RIGHT
+        };
+        if rows[i].line_type() == LineType::Unknown
+            && !first_word_would_have_fit_j(&rows[i], &rows[i], j)
+            && likely_paragraph_start(&rows[row_end - 2], &rows[i], j)
+        {
             rows[i].set_start_line();
         }
     }
 }
 
-fn model_strong_evidence(rows: &mut [Row], row_start: usize, row_end: usize, allow_flush_models: bool, th: &mut Theory) {
+fn model_strong_evidence(
+    rows: &mut [Row],
+    row_start: usize,
+    row_end: usize,
+    allow_flush_models: bool,
+    th: &mut Theory,
+) {
     if !acceptable_row_args(2, rows.len(), row_start as i32, row_end as i32) {
         return;
     }
@@ -1290,15 +1620,21 @@ fn model_strong_evidence(rows: &mut [Row], row_start: usize, row_end: usize, all
             let mut next_consistent;
             if end + 1 < row_end {
                 let lt = rows[end].line_type();
-                next_consistent = lt == LineType::Body || (lt == LineType::Unknown && !first_word_would_have_fit(&rows[end - 1], &rows[end]));
+                next_consistent = lt == LineType::Body
+                    || (lt == LineType::Unknown
+                        && !first_word_would_have_fit(&rows[end - 1], &rows[end]));
             } else {
                 next_consistent = false;
             }
             if next_consistent {
                 let (next_model, c) = internal_model_by_outline(rows, start, end + 1, tolerance);
                 next_consistent = c;
-                if (rows[start].ri.ltr && last_model.justification == JUSTIFICATION_LEFT && next_model.justification != JUSTIFICATION_LEFT)
-                    || (!rows[start].ri.ltr && last_model.justification == JUSTIFICATION_RIGHT && next_model.justification != JUSTIFICATION_RIGHT)
+                if (rows[start].ri.ltr
+                    && last_model.justification == JUSTIFICATION_LEFT
+                    && next_model.justification != JUSTIFICATION_LEFT)
+                    || (!rows[start].ri.ltr
+                        && last_model.justification == JUSTIFICATION_RIGHT
+                        && next_model.justification != JUSTIFICATION_RIGHT)
                 {
                     next_consistent = false;
                 }
@@ -1319,7 +1655,11 @@ fn model_strong_evidence(rows: &mut [Row], row_start: usize, row_end: usize, all
                 if end == start + 2 {
                     end = start + 1;
                 } else if start == row_start {
-                    model = if new_model.justification == JUSTIFICATION_LEFT { ModelRef::CrownLeft } else { ModelRef::CrownRight };
+                    model = if new_model.justification == JUSTIFICATION_LEFT {
+                        ModelRef::CrownLeft
+                    } else {
+                        ModelRef::CrownRight
+                    };
                 } else if allow_flush_models {
                     model = th.add_model(new_model);
                 }
@@ -1347,7 +1687,12 @@ fn strong_evidence_classify(rows: &mut [Row], row_start: usize, row_end: usize, 
     smear(rows, row_start, row_end, th);
 }
 
-fn separate_simple_leader_lines(rows: &mut [Row], row_start: usize, row_end: usize, th: &mut Theory) {
+fn separate_simple_leader_lines(
+    rows: &mut [Row],
+    row_start: usize,
+    row_end: usize,
+    th: &mut Theory,
+) {
     let mut i = row_start + 1;
     while i + 1 < row_end {
         if rows[i - 1].ri.has_leaders && rows[i].ri.has_leaders && rows[i + 1].ri.has_leaders {
@@ -1367,7 +1712,12 @@ struct Para {
     has_drop_cap: bool,
 }
 
-fn convert_runs_to_paragraphs(rows: &mut [Row], owners: &mut [Option<usize>], paras: &mut Vec<Para>, th: &mut Theory) {
+fn convert_runs_to_paragraphs(
+    rows: &mut [Row],
+    owners: &mut [Option<usize>],
+    paras: &mut Vec<Para>,
+    th: &mut Theory,
+) {
     let mut end = rows.len() as i64;
     while end > 0 {
         let mut start = end - 1;
@@ -1403,17 +1753,31 @@ fn convert_runs_to_paragraphs(rows: &mut [Row], owners: &mut [Option<usize>], pa
             for row in end as usize..rows.len() {
                 if let Some(o) = owners[row] {
                     let om = paras[o].model.unwrap_or(ModelRef::Null);
-                    if valid_body_line(rows, s, th, om) && (s == 0 || valid_first_line(rows, s, th, om)) {
+                    if valid_body_line(rows, s, th, om)
+                        && (s == 0 || valid_first_line(rows, s, th, om))
+                    {
                         model = om;
                         break;
                     }
                 }
             }
             if model == ModelRef::CrownLeft {
-                model = th.add_model(ParagraphModel::new(JUSTIFICATION_LEFT, rows[s].lmargin + rows[s].lindent, 0, 0, epsilon(rows[s].ri.average_interword_space)));
+                model = th.add_model(ParagraphModel::new(
+                    JUSTIFICATION_LEFT,
+                    rows[s].lmargin + rows[s].lindent,
+                    0,
+                    0,
+                    epsilon(rows[s].ri.average_interword_space),
+                ));
             } else if model == ModelRef::CrownRight {
                 // Tesseract'taki hali: rmargin + rmargin
-                model = th.add_model(ParagraphModel::new(JUSTIFICATION_RIGHT, rows[s].rmargin + rows[s].rmargin, 0, 0, epsilon(rows[s].ri.average_interword_space)));
+                model = th.add_model(ParagraphModel::new(
+                    JUSTIFICATION_RIGHT,
+                    rows[s].rmargin + rows[s].rmargin,
+                    0,
+                    0,
+                    epsilon(rows[s].ri.average_interword_space),
+                ));
             }
         }
         rows[s].set_unknown();
@@ -1424,7 +1788,11 @@ fn convert_runs_to_paragraphs(rows: &mut [Row], owners: &mut [Option<usize>], pa
         }
         p.model = Some(model);
         p.has_drop_cap = rows[s].ri.has_drop_cap;
-        p.is_list_item = if th.get(model).justification == JUSTIFICATION_RIGHT { rows[s].ri.rword_indicates_list_item } else { rows[s].ri.lword_indicates_list_item };
+        p.is_list_item = if th.get(model).justification == JUSTIFICATION_RIGHT {
+            rows[s].ri.rword_indicates_list_item
+        } else {
+            rows[s].ri.lword_indicates_list_item
+        };
         paras.push(p);
         let pid = paras.len() - 1;
         for o in owners.iter_mut().take(end as usize).skip(s) {
@@ -1511,7 +1879,10 @@ fn leftover_segments(rows: &[Row], row_start: usize, row_end: usize) -> Vec<(usi
 /// `DetectParagraphs(debug_level, row_infos, ...)`: per-line paragraph index and the paragraphs
 /// (`CanonicalizeDetectionResults` order = block `para_list` order).
 pub fn detect_paragraphs(row_infos: &[RowInfo]) -> (Vec<usize>, Vec<ParagraphOut>) {
-    let mut th = Theory { arena: Vec::new(), models: Vec::new() };
+    let mut th = Theory {
+        arena: Vec::new(),
+        models: Vec::new(),
+    };
     let n = row_infos.len();
     let mut owners: Vec<Option<usize>> = vec![None; n];
     let mut rows: Vec<Row> = row_infos.iter().map(Row::new).collect();
@@ -1542,7 +1913,11 @@ pub fn detect_paragraphs(row_infos: &[RowInfo]) -> (Vec<usize>, Vec<ParagraphOut
 }
 
 /// `CanonicalizeDetectionResults`: consecutive ownerless lines go to a shared empty PARA.
-fn canonicalize(owners: &[Option<usize>], paras: &[Para], th: &Theory) -> (Vec<usize>, Vec<ParagraphOut>) {
+fn canonicalize(
+    owners: &[Option<usize>],
+    paras: &[Para],
+    th: &Theory,
+) -> (Vec<usize>, Vec<ParagraphOut>) {
     let mut out: Vec<ParagraphOut> = Vec::new();
     let mut row_para = Vec::with_capacity(owners.len());
     // source paragraph id (Some(pid)) or an empty paragraph (None + ordinal) -> output index
@@ -1584,7 +1959,10 @@ fn canonicalize(owners: &[Option<usize>], paras: &[Para], th: &Theory) -> (Vec<u
 
 /// `DetectParagraphs(debug_level, after_text_recognition = true, block_start, models)`: the lines of a block
 /// that have words (reading order). `is_image_block`: the block polygon is not text.
-pub fn detect_paragraphs_block(rows: &[ParaRow], is_image_block: bool) -> (Vec<usize>, Vec<ParagraphOut>) {
+pub fn detect_paragraphs_block(
+    rows: &[ParaRow],
+    is_image_block: bool,
+) -> (Vec<usize>, Vec<ParagraphOut>) {
     if rows.is_empty() {
         return (vec![], vec![]);
     }
@@ -1601,7 +1979,14 @@ pub fn detect_paragraphs_block(rows: &[ParaRow], is_image_block: bool) -> (Vec<u
     if !is_image_block {
         detect_paragraphs(&infos)
     } else {
-        canonicalize(&vec![None; infos.len()], &[], &Theory { arena: vec![], models: vec![] })
+        canonicalize(
+            &vec![None; infos.len()],
+            &[],
+            &Theory {
+                arena: vec![],
+                models: vec![],
+            },
+        )
     }
 }
 
@@ -1616,7 +2001,9 @@ pub fn poly_line_segments(pts: &[ICoord], y: i32) -> Vec<(i32, i32)> {
         let prev = pts[(i + n - 1) % n];
         let cur = pts[i];
         if (prev.y > y && cur.y <= y) || (prev.y <= y && cur.y > y) {
-            let fx = 0.5f32 + prev.x as f32 + (cur.x - prev.x) as f32 * (fy - prev.y as f32) / (cur.y - prev.y) as f32;
+            let fx = 0.5f32
+                + prev.x as f32
+                + (cur.x - prev.x) as f32 * (fy - prev.y as f32) / (cur.y - prev.y) as f32;
             xs.push(fx as i16 as i32);
         }
     }
@@ -1683,12 +2070,21 @@ pub struct MarginRow {
 /// `BLOCK::compute_row_margins`: per line (lmargin, rmargin, has_drop_cap). `poly`: block polygon
 /// (None = block box, with `POLY_BLOCK(TBOX)` corner order). For a block with 0 or 1 lines Tesseract does not compute it:
 /// it returns (0, 0, false).
-pub fn compute_row_margins(block_box: TBox, poly: Option<&[ICoord]>, rows: &[MarginRow]) -> Vec<(i32, i32, bool)> {
+pub fn compute_row_margins(
+    block_box: TBox,
+    poly: Option<&[ICoord]>,
+    rows: &[MarginRow],
+) -> Vec<(i32, i32, bool)> {
     let mut out = vec![(0, 0, false); rows.len()];
     if rows.len() <= 1 {
         return out;
     }
-    let rect = [ICoord::new(block_box.l, block_box.t), ICoord::new(block_box.l, block_box.b), ICoord::new(block_box.r, block_box.b), ICoord::new(block_box.r, block_box.t)];
+    let rect = [
+        ICoord::new(block_box.l, block_box.t),
+        ICoord::new(block_box.l, block_box.b),
+        ICoord::new(block_box.r, block_box.b),
+        ICoord::new(block_box.r, block_box.t),
+    ];
     let pts: &[ICoord] = poly.unwrap_or(&rect);
     let first = &rows[0];
     let second = &rows[1];

@@ -34,13 +34,15 @@ mod t1;
 mod tables;
 mod tcd;
 
-use super::{err, Image, ImageFormat};
+use super::{Image, ImageFormat, err};
 use crate::error::Result;
 
 const MAX_JP2K_WIDTH: u32 = 100_000;
 const MAX_JP2K_HEIGHT: u32 = 100_000;
 
-fn find(d: &[u8], seq: &[u8]) -> Option<usize> { d.windows(seq.len()).position(|w| w == seq) }
+fn find(d: &[u8], seq: &[u8]) -> Option<usize> {
+    d.windows(seq.len()).position(|w| w == seq)
+}
 
 /// Header info for Leptonica `l_generateJp2kData` (embedding into PDF as JPX): if `readHeaderMemJp2k` succeeds,
 /// (w, h, bps, spp, xres). w/h are SIZ `Xsiz`/`Ysiz` in J2K, the `ihdr` values in JP2 (not the decoded size).
@@ -98,7 +100,9 @@ fn read_header_full(d: &[u8]) -> Option<(u32, u32, u32, u32, bool)> {
 
 /// `readResolutionMemJp2k`
 fn read_resolution(d: &[u8]) -> (i32, i32) {
-    let Some(loc) = find(d, b"resc") else { return (0, 0) };
+    let Some(loc) = find(d, b"resc") else {
+        return (0, 0);
+    };
     if d.len() < 80 || loc >= d.len() - 13 {
         return (0, 0);
     }
@@ -120,7 +124,10 @@ fn read_resolution(d: &[u8]) -> (i32, i32) {
 }
 
 /// Components decoded with OpenJPEG (`opj_image_t`).
-pub(super) fn opj_decode(d: &[u8], j2k_codec: bool) -> std::result::Result<Vec<tcd::ImageComp>, String> {
+pub(super) fn opj_decode(
+    d: &[u8],
+    j2k_codec: bool,
+) -> std::result::Result<Vec<tcd::ImageComp>, String> {
     let mut s = j2k::Stream { d, pos: 0 };
     let mut dec = j2k::J2k::new();
     let mut jp2 = boxes::Jp2::default();
@@ -150,14 +157,19 @@ pub(super) fn decode(d: &[u8]) -> Result<Image> {
     let (xres, yres) = read_resolution(d);
     let (bps, j2k_codec) = read_header(d);
     if bps != 8 {
-        return err("jp2", format!("cannot read {bps} bits/sample (Leptonica reads only 8-bit)"));
+        return err(
+            "jp2",
+            format!("cannot read {bps} bits/sample (Leptonica reads only 8-bit)"),
+        );
     }
     let comps = match opj_decode(d, j2k_codec) {
         Ok(c) => c,
         Err(e) => return err("jp2", e),
     };
     let spp = comps.len();
-    let Some(c0) = comps.first() else { return err("jp2", "no components") };
+    let Some(c0) = comps.first() else {
+        return err("jp2", "no components");
+    };
     let (w, h) = (c0.w as usize, c0.h as usize);
     if w == 0 || h == 0 {
         return err("jp2", "empty image");
@@ -206,7 +218,8 @@ pub(super) fn decode(d: &[u8]) -> Result<Image> {
         }
         _ => {
             for (((v, &g), &b), &a) in buf.iter_mut().zip(comp(1)).zip(comp(2)).zip(comp(3)) {
-                *v = (((*v as u32) << 24) | ((g as u32) << 16) | ((b as u32) << 8) | a as u32) as i32;
+                *v = (((*v as u32) << 24) | ((g as u32) << 16) | ((b as u32) << 8) | a as u32)
+                    as i32;
             }
         }
     }

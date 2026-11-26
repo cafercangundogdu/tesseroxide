@@ -35,9 +35,20 @@ pub struct BBox {
     pub bottom: i32,
 }
 impl BBox {
-    pub fn width(&self) -> i32 { self.right - self.left }
-    pub fn height(&self) -> i32 { self.bottom - self.top }
-    pub fn new(left: i32, top: i32, right: i32, bottom: i32) -> BBox { BBox { left, top, right, bottom } }
+    pub fn width(&self) -> i32 {
+        self.right - self.left
+    }
+    pub fn height(&self) -> i32 {
+        self.bottom - self.top
+    }
+    pub fn new(left: i32, top: i32, right: i32, bottom: i32) -> BBox {
+        BBox {
+            left,
+            top,
+            right,
+            bottom,
+        }
+    }
 }
 
 /// Tesseract PolyBlockType equivalent. `Image` = PT_FLOWING_IMAGE, `Line` = PT_HORZ_LINE.
@@ -122,9 +133,16 @@ impl BlockKind {
         )
     }
     /// `PTIsImageType`
-    pub fn is_image(self) -> bool { matches!(self, BlockKind::Image | BlockKind::HeadingImage | BlockKind::PullOutImage) }
+    pub fn is_image(self) -> bool {
+        matches!(
+            self,
+            BlockKind::Image | BlockKind::HeadingImage | BlockKind::PullOutImage
+        )
+    }
     /// `PTIsLineType`
-    pub fn is_line(self) -> bool { matches!(self, BlockKind::Line | BlockKind::VertLine) }
+    pub fn is_line(self) -> bool {
+        matches!(self, BlockKind::Line | BlockKind::VertLine)
+    }
 }
 
 /// Tesseract `Orientation` (the page's "up" direction; from the block's re-rotation).
@@ -322,11 +340,15 @@ impl SymbolResult {
 }
 
 /// `ClipToRange(100 + 5 * certainty, 0.0f, 100.0f)` (f32; FMA on aarch64 as in the Tesseract build).
-pub fn certainty_to_conf(c: f32) -> f32 { crate::render::fmt::fma32(5.0, c, 100.0).clamp(0.0, 100.0) }
+pub fn certainty_to_conf(c: f32) -> f32 {
+    crate::render::fmt::fma32(5.0, c, 100.0).clamp(0.0, 100.0)
+}
 
 impl Paragraph {
     /// Tesseract `ResultIterator::CurrentParagraphIsLtr` (from the word directions).
-    pub fn is_ltr(&self) -> bool { iter::paragraph_is_ltr(self) }
+    pub fn is_ltr(&self) -> bool {
+        iter::paragraph_is_ltr(self)
+    }
 }
 
 impl Page {
@@ -347,11 +369,28 @@ impl Page {
         s
     }
     /// The recognized rectangle (`rect` or the whole image).
-    pub fn rect(&self) -> BBox { self.rect.unwrap_or(BBox { left: 0, top: 0, right: self.width, bottom: self.height }) }
+    pub fn rect(&self) -> BBox {
+        self.rect.unwrap_or(BBox {
+            left: 0,
+            top: 0,
+            right: self.width,
+            bottom: self.height,
+        })
+    }
     /// The resolution used in the font point-size computation.
-    pub fn scaled_yres(&self) -> i32 { if self.scaled_yres > 0 { self.scaled_yres } else { self.dpi } }
+    pub fn scaled_yres(&self) -> i32 {
+        if self.scaled_yres > 0 {
+            self.scaled_yres
+        } else {
+            self.dpi
+        }
+    }
     /// Iterator equivalent to Tesseract `ResultIterator` in reading order (bidi).
-    pub fn iter(&self) -> iter::ResultIter<'_> { iter::ResultIter::new(self) }
+    pub fn iter(&self) -> iter::ResultIter<'_> {
+        iter::ResultIter::new(self)
+    }
     /// Iterator equivalent to the strictly left-to-right `LTRResultIterator`.
-    pub fn ltr_iter(&self) -> iter::ResultIter<'_> { iter::ResultIter::new_ltr(self) }
+    pub fn ltr_iter(&self) -> iter::ResultIter<'_> {
+        iter::ResultIter::new_ltr(self)
+    }
 }

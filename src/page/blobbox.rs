@@ -17,7 +17,8 @@ use super::outline::{CBlob, Outlines, STEP_COORDS};
 pub const K_DESCENDER_FRACTION: f64 = 0.25;
 pub const K_XHEIGHT_FRACTION: f64 = 0.5;
 pub const K_ASCENDER_FRACTION: f64 = 0.25;
-pub const K_XHEIGHT_CAP_RATIO: f64 = K_XHEIGHT_FRACTION / (K_XHEIGHT_FRACTION + K_ASCENDER_FRACTION);
+pub const K_XHEIGHT_CAP_RATIO: f64 =
+    K_XHEIGHT_FRACTION / (K_XHEIGHT_FRACTION + K_ASCENDER_FRACTION);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum PitchType {
@@ -55,10 +56,18 @@ pub enum RegionType {
     Text,
 }
 impl RegionType {
-    pub fn is_text(self) -> bool { matches!(self, RegionType::Text | RegionType::VertText) }
-    pub fn is_image(self) -> bool { matches!(self, RegionType::RectImage | RegionType::PolyImage) }
-    pub fn is_line(self) -> bool { matches!(self, RegionType::HLine | RegionType::VLine) }
-    pub fn unmergeable(self) -> bool { self.is_line() || self.is_image() }
+    pub fn is_text(self) -> bool {
+        matches!(self, RegionType::Text | RegionType::VertText)
+    }
+    pub fn is_image(self) -> bool {
+        matches!(self, RegionType::RectImage | RegionType::PolyImage)
+    }
+    pub fn is_line(self) -> bool {
+        matches!(self, RegionType::HLine | RegionType::VLine)
+    }
+    pub fn unmergeable(self) -> bool {
+        self.is_line() || self.is_image()
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Default)]
@@ -177,7 +186,9 @@ impl BlobNBox {
             owns_cblob: false,
         }
     }
-    pub fn is_diacritic(&self) -> bool { self.base_char_top != self.bx.t || self.base_char_bottom != self.bx.b }
+    pub fn is_diacritic(&self) -> bool {
+        self.base_char_top != self.bx.t || self.base_char_bottom != self.bx.b
+    }
     pub fn set_diacritic_box(&mut self, b: TBox) {
         self.base_char_top = b.t;
         self.base_char_bottom = b.b;
@@ -187,9 +198,15 @@ impl BlobNBox {
         self.base_char_top = b.t;
         self.base_char_bottom = b.b;
     }
-    pub fn deletable_noise(&self) -> bool { self.owner == NIL && self.region_type == RegionType::Noise }
-    pub fn uniquely_vertical(&self) -> bool { self.vert_possible && !self.horz_possible }
-    pub fn uniquely_horizontal(&self) -> bool { self.horz_possible && !self.vert_possible }
+    pub fn deletable_noise(&self) -> bool {
+        self.owner == NIL && self.region_type == RegionType::Noise
+    }
+    pub fn uniquely_vertical(&self) -> bool {
+        self.vert_possible && !self.horz_possible
+    }
+    pub fn uniquely_horizontal(&self) -> bool {
+        self.horz_possible && !self.vert_possible
+    }
     pub fn clear_neighbours(&mut self) {
         self.neighbours = [NIL; 4];
         self.good_stroke_neighbours = [false; 4];
@@ -289,8 +306,12 @@ impl ToRow {
             projection: Stats::new(0, 1),
         }
     }
-    pub fn mean_y(&self) -> f32 { (self.y_min + self.y_max) / 2.0 }
-    pub fn intercept(&self) -> f32 { self.y_origin }
+    pub fn mean_y(&self) -> f32 {
+        (self.y_min + self.y_max) / 2.0
+    }
+    pub fn intercept(&self) -> f32 {
+        self.y_origin
+    }
     pub fn set_line(&mut self, m: f32, c: f32, e: f32) {
         self.m = m;
         self.c = c;
@@ -300,7 +321,9 @@ impl ToRow {
         self.y_min = lo;
         self.y_max = hi;
     }
-    pub fn rep_chars_marked(&self) -> bool { self.num_repeated_sets != -1 }
+    pub fn rep_chars_marked(&self) -> bool {
+        self.num_repeated_sets != -1
+    }
 }
 
 /// TO_BLOCK
@@ -358,7 +381,20 @@ pub struct Heap {
 
 impl Heap {
     pub fn new(ols: Outlines, w: i32, h: i32) -> Heap {
-        Heap { ols, cblobs: Vec::new(), cbl: Links::new(false), bb: Vec::new(), bbl: Links::new(false), rows: Vec::new(), rowl: Links::new(true), to_blocks: Vec::new(), tbl: Links::new(false), page_tr: ICoord::new(w, h), ocr: super::ocr::OcrStore::new(), lp: super::lparams::LayoutParams::default() }
+        Heap {
+            ols,
+            cblobs: Vec::new(),
+            cbl: Links::new(false),
+            bb: Vec::new(),
+            bbl: Links::new(false),
+            rows: Vec::new(),
+            rowl: Links::new(true),
+            to_blocks: Vec::new(),
+            tbl: Links::new(false),
+            page_tr: ICoord::new(w, h),
+            ocr: super::ocr::OcrStore::new(),
+            lp: super::lparams::LayoutParams::default(),
+        }
     }
 
     // ------------------------------------------------ C_BLOB
@@ -366,10 +402,18 @@ impl Heap {
         self.cblobs.push(cb);
         self.cbl.add_elem()
     }
-    pub fn cblob_box(&self, c: u32) -> TBox { self.ols.blob_box(&self.cblobs[c as usize]) }
-    pub fn cblob_area(&self, c: u32) -> i32 { self.ols.blob_area(&self.cblobs[c as usize]) }
-    pub fn cblob_perimeter(&self, c: u32) -> i32 { self.ols.blob_perimeter(&self.cblobs[c as usize]) }
-    pub fn cblob_outlines(&self, c: u32) -> Vec<u32> { self.ols.links.ids(self.cblobs[c as usize].outlines) }
+    pub fn cblob_box(&self, c: u32) -> TBox {
+        self.ols.blob_box(&self.cblobs[c as usize])
+    }
+    pub fn cblob_area(&self, c: u32) -> i32 {
+        self.ols.blob_area(&self.cblobs[c as usize])
+    }
+    pub fn cblob_perimeter(&self, c: u32) -> i32 {
+        self.ols.blob_perimeter(&self.cblobs[c as usize])
+    }
+    pub fn cblob_outlines(&self, c: u32) -> Vec<u32> {
+        self.ols.links.ids(self.cblobs[c as usize].outlines)
+    }
 
     // ------------------------------------------------ BLOBNBOX
     /// `new BLOBNBOX(C_BLOB*)`
@@ -389,7 +433,11 @@ impl Heap {
     /// `BLOBNBOX::ReInit`
     pub fn reinit(&mut self, id: u32) {
         let cb = self.bb[id as usize].cblob;
-        let perim = if cb != NIL { self.cblob_perimeter(cb) } else { 0 };
+        let perim = if cb != NIL {
+            self.cblob_perimeter(cb)
+        } else {
+            0
+        };
         let b = &mut self.bb[id as usize];
         b.joined = false;
         b.reduced = false;
@@ -419,8 +467,12 @@ impl Heap {
         b.clear_neighbours();
     }
     #[inline]
-    pub fn bbox(&self, id: u32) -> TBox { self.bb[id as usize].bx }
-    pub fn new_bbox_list(&mut self) -> ListId { self.bbl.new_list() }
+    pub fn bbox(&self, id: u32) -> TBox {
+        self.bb[id as usize].bx
+    }
+    pub fn new_bbox_list(&mut self) -> ListId {
+        self.bbl.new_list()
+    }
 
     /// `BLOBNBOX::compute_bounding_box`
     pub fn compute_bounding_box(&mut self, id: u32) {
@@ -460,11 +512,22 @@ impl Heap {
     /// The value `BLOBNBOX::EstimateBaselinePosition` stores.
     pub fn estimated_baseline_position(&self, id: u32) -> i32 {
         let b = &self.bb[id as usize];
-        if b.cblob != NIL { self.ols.estimate_baseline_position(&self.cblobs[b.cblob as usize]) } else { b.bx.b }
+        if b.cblob != NIL {
+            self.ols
+                .estimate_baseline_position(&self.cblobs[b.cblob as usize])
+        } else {
+            b.bx.b
+        }
     }
 
     /// `find_cblob_limits` (with rotation)
-    pub fn find_cblob_limits(&self, c: u32, leftx: f32, rightx: f32, rotation: FCoord) -> (f32, f32) {
+    pub fn find_cblob_limits(
+        &self,
+        c: u32,
+        leftx: f32,
+        rightx: f32,
+        rotation: FCoord,
+    ) -> (f32, f32) {
         let (mut ymin, mut ymax) = (i32::MAX as f32, -(i32::MAX as f32));
         for o in self.cblob_outlines(c) {
             let ol = self.ols.get(o);
@@ -714,7 +777,10 @@ impl Heap {
             row_box.add(&self.bb[b as usize].bx);
         }
         let mut proj = Stats::new(0, 1);
-        proj.set_range(row_box.l - PROJECTION_MARGIN, row_box.r + PROJECTION_MARGIN - 1);
+        proj.set_range(
+            row_box.l - PROJECTION_MARGIN,
+            row_box.r + PROJECTION_MARGIN - 1,
+        );
         for &b in &ids {
             let cb = self.bb[b as usize].cblob;
             if cb != NIL {
@@ -723,7 +789,11 @@ impl Heap {
                 }
             }
         }
-        Some(((row_box.l - PROJECTION_MARGIN) as i16 as i32, (row_box.r + PROJECTION_MARGIN) as i16 as i32, proj))
+        Some((
+            (row_box.l - PROJECTION_MARGIN) as i16 as i32,
+            (row_box.r + PROJECTION_MARGIN) as i16 as i32,
+            proj,
+        ))
     }
     /// `vertical_coutline_projection`
     pub fn vertical_coutline_projection(&self, o: u32, stats: &mut Stats) {
@@ -769,7 +839,16 @@ impl Heap {
     }
 
     /// `SizeFilterBlobs(min_height, max_height, src, noise, small, medium, large)` (ReInit as a side effect)
-    fn size_filter_blobs(&mut self, min_height: i32, max_height: i32, src: ListId, noise: ListId, small: ListId, medium: ListId, large: ListId) {
+    fn size_filter_blobs(
+        &mut self,
+        min_height: i32,
+        max_height: i32,
+        src: ListId,
+        noise: ListId,
+        small: ListId,
+        medium: ListId,
+        large: ListId,
+    ) {
         let mut noise_it = EIt::new(&self.bbl, noise);
         let mut small_it = EIt::new(&self.bbl, small);
         let mut medium_it = EIt::new(&self.bbl, medium);
@@ -778,7 +857,10 @@ impl Heap {
         while !src_it.empty(&self.bbl) {
             let blob = src_it.extract(&mut self.bbl);
             self.reinit(blob);
-            let (width, height) = (self.bb[blob as usize].bx.width(), self.bb[blob as usize].bx.height());
+            let (width, height) = (
+                self.bb[blob as usize].bx.width(),
+                self.bb[blob as usize].bx.height(),
+            );
             if height < min_height && (width < min_height || width > max_height) {
                 noise_it.add_after_then_move(&mut self.bbl, blob);
             } else if height > max_height {
@@ -796,15 +878,26 @@ impl Heap {
         const K_MIN_MEDIUM_SIZE_RATIO: f64 = 0.25;
         const K_MAX_MEDIUM_SIZE_RATIO: f64 = 4.0;
         let t = &self.to_blocks[tb as usize];
-        let min_height = super::geom::int_cast_rounded(K_MIN_MEDIUM_SIZE_RATIO * t.line_size as f64);
-        let max_height = super::geom::int_cast_rounded(K_MAX_MEDIUM_SIZE_RATIO * t.line_size as f64);
-        let (blobs, large_blobs, small_blobs, noise_blobs) = (t.blobs, t.large_blobs, t.small_blobs, t.noise_blobs);
+        let min_height =
+            super::geom::int_cast_rounded(K_MIN_MEDIUM_SIZE_RATIO * t.line_size as f64);
+        let max_height =
+            super::geom::int_cast_rounded(K_MAX_MEDIUM_SIZE_RATIO * t.line_size as f64);
+        let (blobs, large_blobs, small_blobs, noise_blobs) =
+            (t.blobs, t.large_blobs, t.small_blobs, t.noise_blobs);
         let noise_list = self.bbl.new_list();
         let small_list = self.bbl.new_list();
         let medium_list = self.bbl.new_list();
         let large_list = self.bbl.new_list();
         for src in [blobs, large_blobs, small_blobs, noise_blobs] {
-            self.size_filter_blobs(min_height, max_height, src, noise_list, small_list, medium_list, large_list);
+            self.size_filter_blobs(
+                min_height,
+                max_height,
+                src,
+                noise_list,
+                small_list,
+                medium_list,
+                large_list,
+            );
         }
         EIt::new(&self.bbl, blobs).add_list_after(&mut self.bbl, medium_list);
         EIt::new(&self.bbl, large_blobs).add_list_after(&mut self.bbl, large_list);
@@ -820,7 +913,11 @@ impl Heap {
             let n = x.neighbours[dir];
             if n != NIL {
                 let nb = &self.bb[n as usize].bx;
-                *g = if dir == BND_LEFT || dir == BND_RIGHT { x.bx.x_gap(nb) } else { x.bx.y_gap(nb) };
+                *g = if dir == BND_LEFT || dir == BND_RIGHT {
+                    x.bx.x_gap(nb)
+                } else {
+                    x.bx.y_gap(nb)
+                };
             }
         }
         gaps
@@ -907,7 +1004,8 @@ impl Heap {
         let mut top = x.bx.t as f32;
         let mut bottom = x.bx.b as f32;
         if x.cblob != NIL {
-            let (ymin, ymax) = self.find_cblob_limits(x.cblob, left as f32, right as f32, FCoord::new(1.0, 0.0));
+            let (ymin, ymax) =
+                self.find_cblob_limits(x.cblob, left as f32, right as f32, FCoord::new(1.0, 0.0));
             bottom = ymin;
             top = ymax;
         }
@@ -918,8 +1016,18 @@ impl Heap {
         // TBOX(FCOORD): floor/ceil
         let p1 = FCoord::new(left as f32, bottom);
         let p2 = FCoord::new(right as f32, top);
-        let b1 = TBox { l: p1.x.floor() as i16 as i32, b: p1.y.floor() as i16 as i32, r: p1.x.ceil() as i16 as i32, t: p1.y.ceil() as i16 as i32 };
-        let b2 = TBox { l: p2.x.floor() as i16 as i32, b: p2.y.floor() as i16 as i32, r: p2.x.ceil() as i16 as i32, t: p2.y.ceil() as i16 as i32 };
+        let b1 = TBox {
+            l: p1.x.floor() as i16 as i32,
+            b: p1.y.floor() as i16 as i32,
+            r: p1.x.ceil() as i16 as i32,
+            t: p1.y.ceil() as i16 as i32,
+        };
+        let b2 = TBox {
+            l: p2.x.floor() as i16 as i32,
+            b: p2.y.floor() as i16 as i32,
+            r: p2.x.ceil() as i16 as i32,
+            t: p2.y.ceil() as i16 as i32,
+        };
         b1.union(&b2)
     }
 
@@ -964,7 +1072,13 @@ impl Heap {
     /// `TO_BLOCK::rotate(rotation)`: all blob lists and the block polygon are rotated; the median size is updated
     pub fn to_block_rotate(&mut self, tb: u32, rotation: FCoord) {
         let t = &self.to_blocks[tb as usize];
-        let lists = [t.blobs, t.underlines, t.noise_blobs, t.small_blobs, t.large_blobs];
+        let lists = [
+            t.blobs,
+            t.underlines,
+            t.noise_blobs,
+            t.small_blobs,
+            t.large_blobs,
+        ];
         for l in lists {
             for b in self.bbl.ids(l) {
                 self.rotate_blob(b, rotation);
@@ -979,7 +1093,10 @@ impl Heap {
             widths.add(self.bb[b as usize].bx.width(), 1);
             heights.add(self.bb[b as usize].bx.height(), 1);
         }
-        self.ocr.blocks[block as usize].median_size = ((widths.median() + 0.5) as i32, (heights.median() + 0.5) as i32);
+        self.ocr.blocks[block as usize].median_size = (
+            (widths.median() + 0.5) as i32,
+            (heights.median() + 0.5) as i32,
+        );
     }
     /// `TO_BLOCK::DeleteUnownedNoise`
     pub fn to_block_delete_unowned_noise(&mut self, tb: u32) {

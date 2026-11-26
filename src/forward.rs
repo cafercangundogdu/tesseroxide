@@ -10,7 +10,7 @@
 //! identical to Tesseract's t ordering).
 use crate::act::{self, TRand};
 use crate::gemm::{self, PackedF32, PackedI8};
-use crate::model::{Layer, Weights, NT};
+use crate::model::{Layer, NT, Weights};
 
 #[derive(Clone)]
 pub enum Data {
@@ -30,13 +30,28 @@ impl Tensor {
     }
     fn new_like(int: bool, h: usize, w: usize, c: usize) -> Tensor {
         let n = h * w * c;
-        Tensor { h, w, c, d: if int { Data::I(vec![0; n]) } else { Data::F(vec![0.0; n]) } }
+        Tensor {
+            h,
+            w,
+            c,
+            d: if int {
+                Data::I(vec![0; n])
+            } else {
+                Data::F(vec![0.0; n])
+            },
+        }
     }
     pub fn f(&self) -> &[f32] {
-        match &self.d { Data::F(v) => v, _ => panic!("float expected") }
+        match &self.d {
+            Data::F(v) => v,
+            _ => panic!("float expected"),
+        }
     }
     pub fn i(&self) -> &[i8] {
-        match &self.d { Data::I(v) => v, _ => panic!("int expected") }
+        match &self.d {
+            Data::I(v) => v,
+            _ => panic!("int expected"),
+        }
     }
 }
 
@@ -46,12 +61,33 @@ pub enum Prep {
     Series(Vec<Prep>),
     Parallel(Vec<Prep>),
     Reversed(NT, Box<Prep>),
-    Convolve { ni: usize, hx: usize, hy: usize },
-    Maxpool { sx: usize, sy: usize },
-    Reconfig { sx: usize, sy: usize },
-    FC { kind: NT, ni: usize, no: usize, lin: Lin },
+    Convolve {
+        ni: usize,
+        hx: usize,
+        hy: usize,
+    },
+    Maxpool {
+        sx: usize,
+        sy: usize,
+    },
+    Reconfig {
+        sx: usize,
+        sy: usize,
+    },
+    FC {
+        kind: NT,
+        ni: usize,
+        no: usize,
+        lin: Lin,
+    },
     /// 1D LSTM fast path (rows independent, batched)
-    Lstm { summary: bool, ni: usize, ns: usize, wx: Lin, wh: Lin },
+    Lstm {
+        summary: bool,
+        ni: usize,
+        ns: usize,
+        wx: Lin,
+        wh: Lin,
+    },
     /// 2D and/or inner-softmax LSTM: time steps processed one by one in StrideMap order
     LstmGen(Box<LstmGen>),
 }
@@ -77,8 +113,15 @@ pub struct LstmGen {
 
 /// Linear layer: int8 (bias*127 pre-scaled to i32, per-row scales) or f32 (bias separate).
 pub enum Lin {
-    I { a: PackedI8, bias: Vec<i32>, scale: Vec<f32> },
-    F { a: PackedF32, bias: Vec<f32> },
+    I {
+        a: PackedI8,
+        bias: Vec<i32>,
+        scale: Vec<f32>,
+    },
+    F {
+        a: PackedF32,
+        bias: Vec<f32>,
+    },
 }
 
 impl Lin {
@@ -89,16 +132,30 @@ impl Lin {
                 let (mut all, mut bias, mut scale, mut m) = (vec![], vec![], vec![], 0);
                 let cols = ws[0].cols();
                 for w in ws {
-                    if let Weights::Int { rows, cols: c, w, scales } = w {
+                    if let Weights::Int {
+                        rows,
+                        cols: c,
+                        w,
+                        scales,
+                    } = w
+                    {
                         all.extend_from_slice(w);
                         for r in 0..*rows {
-                            bias.push(if with_bias { w[r * c + c - 1] as i32 * 127 } else { 0 });
+                            bias.push(if with_bias {
+                                w[r * c + c - 1] as i32 * 127
+                            } else {
+                                0
+                            });
                             scale.push(scales[r]);
                         }
                         m += rows;
                     }
                 }
-                Lin::I { a: PackedI8::new(&all, m, cols, c0, k), bias, scale }
+                Lin::I {
+                    a: PackedI8::new(&all, m, cols, c0, k),
+                    bias,
+                    scale,
+                }
             }
             Weights::Float { .. } => {
                 let (mut all, mut bias, mut m) = (vec![], vec![], 0);
@@ -112,16 +169,25 @@ impl Lin {
                         m += rows;
                     }
                 }
-                Lin::F { a: PackedF32::new(&all, m, cols, c0, k), bias }
+                Lin::F {
+                    a: PackedF32::new(&all, m, cols, c0, k),
+                    bias,
+                }
             }
         }
     }
     fn m(&self) -> usize {
-        match self { Lin::I { a, .. } => a.m, Lin::F { a, .. } => a.m }
+        match self {
+            Lin::I { a, .. } => a.m,
+            Lin::F { a, .. } => a.m,
+        }
     }
     /// number of (rows, columns used)
     fn m_k(&self) -> (usize, usize) {
-        match self { Lin::I { a, .. } => (a.m, a.k), Lin::F { a, .. } => (a.m, a.k) }
+        match self {
+            Lin::I { a, .. } => (a.m, a.k),
+            Lin::F { a, .. } => (a.m, a.k),
+        }
     }
 }
 
@@ -131,16 +197,36 @@ pub fn try_prepare(l: &Layer) -> Result<Prep, String> {
     Ok(match l {
         Layer::Input { .. } => Prep::Input,
         Layer::Series(v) => Prep::Series(v.iter().map(try_prepare).collect::<Result<_, _>>()?),
-        Layer::Parallel { subs, .. } => Prep::Parallel(subs.iter().map(try_prepare).collect::<Result<_, _>>()?),
+        Layer::Parallel { subs, .. } => {
+            Prep::Parallel(subs.iter().map(try_prepare).collect::<Result<_, _>>()?)
+        }
         Layer::Reversed { kind, sub } => Prep::Reversed(*kind, Box::new(try_prepare(sub)?)),
-        Layer::Convolve { ni, hx, hy } => Prep::Convolve { ni: *ni, hx: *hx, hy: *hy },
+        Layer::Convolve { ni, hx, hy } => Prep::Convolve {
+            ni: *ni,
+            hx: *hx,
+            hy: *hy,
+        },
         Layer::Maxpool { sx, sy, .. } => Prep::Maxpool { sx: *sx, sy: *sy },
         Layer::Reconfig { sx, sy, .. } => Prep::Reconfig { sx: *sx, sy: *sy },
         Layer::FC { kind, ni, no, w } => {
             check_weights(&[w], *no, ni + 1)?;
-            Prep::FC { kind: *kind, ni: *ni, no: *no, lin: Lin::from(&[w], 0, *ni, true) }
+            Prep::FC {
+                kind: *kind,
+                ni: *ni,
+                no: *no,
+                lin: Lin::from(&[w], 0, *ni, true),
+            }
         }
-        Layer::Lstm { kind, ni, ns, no, nf, is_2d, gates, softmax } => {
+        Layer::Lstm {
+            kind,
+            ni,
+            ns,
+            no,
+            nf,
+            is_2d,
+            gates,
+            softmax,
+        } => {
             let g: Vec<&Weights> = gates.iter().collect(); // CI, GI, GF1, GO(, GFS)
             let na = ni + nf + ns + if *is_2d { *ns } else { 0 };
             if g.len() != if *is_2d { 5 } else { 4 } {
@@ -154,17 +240,30 @@ pub fn try_prepare(l: &Layer) -> Result<Prep, String> {
                     ns: *ns,
                     // float: Tesseract computes the gate over the combined [x_t ; h_{t-1}] input with a SINGLE dot
                     // product (DotProduct order) -> the full matrix [0, na) is packed.
-                    wx: if float_w(&g) { Lin::from(&g, 0, na, true) } else { Lin::from(&g, 0, *ni, true) },
+                    wx: if float_w(&g) {
+                        Lin::from(&g, 0, na, true)
+                    } else {
+                        Lin::from(&g, 0, *ni, true)
+                    },
                     wh: Lin::from(&g, *ni, *ns, false),
                 });
             }
             let sm = match softmax.as_deref() {
                 None => None,
-                Some(Layer::FC { kind: sk, ni: sni, no: sno, w }) if sni == ns && sno == no => {
+                Some(Layer::FC {
+                    kind: sk,
+                    ni: sni,
+                    no: sno,
+                    w,
+                }) if sni == ns && sno == no => {
                     check_weights(&[w], *no, ns + 1)?;
                     Some((*sk, Lin::from(&[w], 0, *ns, true)))
                 }
-                Some(_) => return Err("LSTM softmax sub-layer is not an FC or its size is incompatible".into()),
+                Some(_) => {
+                    return Err(
+                        "LSTM softmax sub-layer is not an FC or its size is incompatible".into(),
+                    );
+                }
             };
             if (sm.is_some() && *nf > *no) || (sm.is_none() && *nf != 0) {
                 return Err("LSTM nf inconsistent".into());
@@ -176,7 +275,11 @@ pub fn try_prepare(l: &Layer) -> Result<Prep, String> {
                 nf: *nf,
                 no: if sm.is_some() { *no } else { 0 },
                 encoded: *kind == NT::LstmSoftmaxEncoded,
-                wx: if float_w(&g) { Lin::from(&g, 0, na, true) } else { Lin::from(&g, 0, *ni, true) },
+                wx: if float_w(&g) {
+                    Lin::from(&g, 0, na, true)
+                } else {
+                    Lin::from(&g, 0, *ni, true)
+                },
                 wr: Lin::from(&g, *ni, na - ni, false),
                 softmax: sm,
             }))
@@ -199,11 +302,24 @@ fn check_weights(ws: &[&Weights], rows: usize, cols: usize) -> Result<(), String
     let int = ws[0].is_int();
     for w in ws {
         let ok = match w {
-            Weights::Int { rows: r, cols: c, w, scales } => w.len() == r * c && scales.len() >= *r,
-            Weights::Float { rows: r, cols: c, w } => w.len() == r * c,
+            Weights::Int {
+                rows: r,
+                cols: c,
+                w,
+                scales,
+            } => w.len() == r * c && scales.len() >= *r,
+            Weights::Float {
+                rows: r,
+                cols: c,
+                w,
+            } => w.len() == r * c,
         };
         if !ok || w.rows() != rows || w.cols() != cols || w.is_int() != int {
-            return Err(format!("weight matrix {}x{} (expected {rows}x{cols})", w.rows(), w.cols()));
+            return Err(format!(
+                "weight matrix {}x{} (expected {rows}x{cols})",
+                w.rows(),
+                w.cols()
+            ));
         }
     }
     Ok(())
@@ -243,7 +359,14 @@ impl Ctx {
         let seed = (sample_iteration as i64).wrapping_mul(0x10000001) as u64;
         let mut rng = TRand::new(seed);
         rng.int_rand();
-        Ctx { rng, timing: false, layer_times: vec![], xf: vec![], acc: vec![], accf: vec![] }
+        Ctx {
+            rng,
+            timing: false,
+            layer_times: vec![],
+            xf: vec![],
+            acc: vec![],
+            accf: vec![],
+        }
     }
 }
 
@@ -282,7 +405,21 @@ fn apply_lin(lin: &Lin, input: &Tensor, n: usize, ctx: &mut Ctx, out: &mut Vec<f
 pub fn forward(p: &Prep, x: Tensor, ctx: &mut Ctx) -> Tensor {
     if ctx.timing && !matches!(p, Prep::Series(_) | Prep::Input) {
         let t = std::time::Instant::now();
-        let name = match p { Prep::Reversed(k, _) => format!("{k:?}"), Prep::Lstm{summary,ns,..} => format!("Lstm(sum={summary},ns={ns})"), Prep::FC{kind,..} => format!("FC {kind:?}"), Prep::Convolve{..} => "Convolve".into(), Prep::Maxpool{..} => "Maxpool".into(), Prep::Reconfig{sx,sy} => format!("Reconfig {sx}x{sy}"), Prep::LstmGen(g) => format!("LstmGen(2d={},sm={},ns={})", g.is_2d, g.softmax.is_some(), g.ns), _ => "?".into() };
+        let name = match p {
+            Prep::Reversed(k, _) => format!("{k:?}"),
+            Prep::Lstm { summary, ns, .. } => format!("Lstm(sum={summary},ns={ns})"),
+            Prep::FC { kind, .. } => format!("FC {kind:?}"),
+            Prep::Convolve { .. } => "Convolve".into(),
+            Prep::Maxpool { .. } => "Maxpool".into(),
+            Prep::Reconfig { sx, sy } => format!("Reconfig {sx}x{sy}"),
+            Prep::LstmGen(g) => format!(
+                "LstmGen(2d={},sm={},ns={})",
+                g.is_2d,
+                g.softmax.is_some(),
+                g.ns
+            ),
+            _ => "?".into(),
+        };
         ctx.timing = false;
         let r = forward_inner(p, x, ctx);
         ctx.timing = true;
@@ -314,9 +451,12 @@ fn forward_inner(p: &Prep, x: Tensor, ctx: &mut Ctx) -> Tensor {
         }
         Prep::Convolve { ni, hx, hy } => convolve(&x, *ni, *hx, *hy, ctx),
         Prep::Maxpool { sx, sy } => maxpool(&x, *sx, *sy),
-        Prep::FC { kind, no, lin: Lin::I { a, bias, scale }, .. } if x.is_int() && *kind != NT::Softmax => {
-            fc_int(&x, *kind, *no, a, bias, scale, ctx)
-        }
+        Prep::FC {
+            kind,
+            no,
+            lin: Lin::I { a, bias, scale },
+            ..
+        } if x.is_int() && *kind != NT::Softmax => fc_int(&x, *kind, *no, a, bias, scale, ctx),
         Prep::FC { kind, no, lin, .. } => {
             let n = x.h * x.w;
             let mut raw = std::mem::take(&mut ctx.accf);
@@ -332,9 +472,20 @@ fn forward_inner(p: &Prep, x: Tensor, ctx: &mut Ctx) -> Tensor {
                 Data::F(raw_s.to_vec())
             };
             ctx.accf = raw;
-            Tensor { h: x.h, w: x.w, c: *no, d }
+            Tensor {
+                h: x.h,
+                w: x.w,
+                c: *no,
+                d,
+            }
         }
-        Prep::Lstm { summary, ns, wx, wh, .. } => lstm(&x, *summary, *ns, wx, wh),
+        Prep::Lstm {
+            summary,
+            ns,
+            wx,
+            wh,
+            ..
+        } => lstm(&x, *summary, *ns, wx, wh),
         Prep::Reconfig { sx, sy } => reconfig(&x, *sx, *sy),
         Prep::LstmGen(g) => lstm_general(&x, g, ctx),
     }
@@ -367,21 +518,39 @@ fn concat_parallel(outs: &[&Tensor]) -> Tensor {
 pub fn forward_batch(p: &Prep, xs: Vec<Tensor>, ctxs: &mut [Ctx]) -> Vec<Tensor> {
     assert_eq!(xs.len(), ctxs.len(), "input and context counts differ");
     if xs.len() <= 1 {
-        return xs.into_iter().zip(ctxs.iter_mut()).map(|(x, c)| forward(p, x, c)).collect();
+        return xs
+            .into_iter()
+            .zip(ctxs.iter_mut())
+            .map(|(x, c)| forward(p, x, c))
+            .collect();
     }
     match p {
         Prep::Input => xs,
         Prep::Series(v) => v.iter().fold(xs, |acc, l| forward_batch(l, acc, ctxs)),
         Prep::Parallel(subs) => {
             // sub-networks sequentially (per input the RNG order is the same as Parallel::Forward: sub-network 0, 1, ...)
-            let outs: Vec<Vec<Tensor>> = subs.iter().map(|s| forward_batch(s, xs.clone(), ctxs)).collect();
-            (0..xs.len()).map(|i| concat_parallel(&outs.iter().map(|o| &o[i]).collect::<Vec<_>>())).collect()
+            let outs: Vec<Vec<Tensor>> = subs
+                .iter()
+                .map(|s| forward_batch(s, xs.clone(), ctxs))
+                .collect();
+            (0..xs.len())
+                .map(|i| concat_parallel(&outs.iter().map(|o| &o[i]).collect::<Vec<_>>()))
+                .collect()
         }
         Prep::Reversed(kind, sub) => {
             let r: Vec<Tensor> = xs.iter().map(|x| reverse(*kind, x)).collect();
-            forward_batch(sub, r, ctxs).iter().map(|y| reverse(*kind, y)).collect()
+            forward_batch(sub, r, ctxs)
+                .iter()
+                .map(|y| reverse(*kind, y))
+                .collect()
         }
-        Prep::Lstm { summary, ns, wx, wh, .. } => lstm_multi(&xs.iter().collect::<Vec<_>>(), *summary, *ns, wx, wh),
+        Prep::Lstm {
+            summary,
+            ns,
+            wx,
+            wh,
+            ..
+        } => lstm_multi(&xs.iter().collect::<Vec<_>>(), *summary, *ns, wx, wh),
         _ => {
             // the inputs run one after another: their scratch buffers are handed from context to context, so a
             // batch keeps one set of (the largest) buffers instead of one per input
@@ -401,7 +570,15 @@ pub fn forward_batch(p: &Prep, xs: Vec<Tensor>, ctxs: &mut [Ctx]) -> Vec<Tensor>
 /// int8 input -> int8 output FC (non-Softmax): GEMM, scaling, activation and quantization
 /// are fused in time-step blocks that fit in L1 (no intermediate f32 tensor). Since the element-wise
 /// operations are the same, the result is independent of the block size and bit-exact with the general path.
-fn fc_int(x: &Tensor, kind: NT, no: usize, a: &PackedI8, bias: &[i32], scale: &[f32], ctx: &mut Ctx) -> Tensor {
+fn fc_int(
+    x: &Tensor,
+    kind: NT,
+    no: usize,
+    a: &PackedI8,
+    bias: &[i32],
+    scale: &[f32],
+    ctx: &mut Ctx,
+) -> Tensor {
     let n = x.h * x.w;
     let c = x.c;
     let xi = x.i();
@@ -427,7 +604,12 @@ fn fc_int(x: &Tensor, kind: NT, no: usize, a: &PackedI8, bias: &[i32], scale: &[
     }
     ctx.accf = raw;
     ctx.acc = acc;
-    Tensor { h: x.h, w: x.w, c: no, d: Data::I(q) }
+    Tensor {
+        h: x.h,
+        w: x.w,
+        c: no,
+        d: Data::I(q),
+    }
 }
 
 /// FullyConnected::ForwardTimeStep activation (over `no`-length rows).
@@ -435,7 +617,9 @@ fn fc_activate(kind: NT, v: &mut [f32], no: usize) {
     match kind {
         NT::Tanh => act::tanh_slice(v),
         NT::Logistic => act::logistic_slice(v),
-        NT::Relu => v.iter_mut().for_each(|x| *x = if *x <= 0.0 { 0.0 } else { *x }),
+        NT::Relu => v
+            .iter_mut()
+            .for_each(|x| *x = if *x <= 0.0 { 0.0 } else { *x }),
         NT::PosClip => v.iter_mut().for_each(|x| *x = x.clamp(0.0, 1.0)),
         NT::SymClip => v.iter_mut().for_each(|x| *x = x.clamp(-1.0, 1.0)),
         NT::Softmax | NT::SoftmaxNoCtc => v.chunks_mut(no.max(1)).for_each(act::softmax_inplace),
@@ -450,7 +634,10 @@ fn copy_ch(dst: &mut Data, doff: usize, src: &Data, soff: usize, n: usize) {
         (Data::I(a), Data::I(b)) => a[doff..doff + n].copy_from_slice(&b[soff..soff + n]),
         (Data::F(a), Data::F(b)) => a[doff..doff + n].copy_from_slice(&b[soff..soff + n]),
         (Data::I(a), Data::F(b)) => act::quantize_slice(&b[soff..soff + n], &mut a[doff..doff + n]),
-        (Data::F(a), Data::I(b)) => a[doff..doff + n].iter_mut().zip(&b[soff..soff + n]).for_each(|(d, &s)| *d = s as f32 / 127.0),
+        (Data::F(a), Data::I(b)) => a[doff..doff + n]
+            .iter_mut()
+            .zip(&b[soff..soff + n])
+            .for_each(|(d, &s)| *d = s as f32 / 127.0),
     }
 }
 
@@ -541,7 +728,9 @@ fn lstm_general(x: &Tensor, g: &LstmGen, ctx: &mut Ctx) -> Tensor {
                 }
                 Lin::F { .. } => {
                     // Tesseract: gate = DotProduct(source_[t], w) + bias, source_ = [x_t | nf | out | out2d]
-                    let Lin::F { a, bias } = &g.wx else { unreachable!("wx/wr are packed with the same type") };
+                    let Lin::F { a, bias } = &g.wx else {
+                        unreachable!("wx/wr are packed with the same type")
+                    };
                     let ni = x.c;
                     let mut buf = std::mem::take(&mut ctx.xf);
                     buf.clear();
@@ -658,7 +847,11 @@ fn write_row(d: &mut Data, off: usize, v: &[f32]) {
 
 fn reverse(kind: NT, x: &Tensor) -> Tensor {
     let (h, w, c) = (x.h, x.w, x.c);
-    let (oh, ow) = if kind == NT::XYTranspose { (w, h) } else { (h, w) };
+    let (oh, ow) = if kind == NT::XYTranspose {
+        (w, h)
+    } else {
+        (h, w)
+    };
     let mut o = Tensor::new_like(x.is_int(), oh, ow, c);
     for y in 0..h {
         for xx in 0..w {
@@ -685,34 +878,40 @@ fn convolve(x: &Tensor, ni: usize, hx: usize, hy: usize, ctx: &mut Ctx) -> Tenso
     let ys = 2 * hy + 1;
     let no = ni * (2 * hx + 1) * ys;
     let mut o = Tensor::new_like(x.is_int(), h, w, no);
-    fn cp<T: Copy>(d: &mut [T], s: &[T]) { d.copy_from_slice(s) }
+    fn cp<T: Copy>(d: &mut [T], s: &[T]) {
+        d.copy_from_slice(s)
+    }
     // int8, ni=1 the inner region is filled in a separate tight loop (consumes no RNG; the RNG order of
     // boundary positions is unchanged). Output channel k = dx*ys + dy.
     let fast = ni == 1 && x.is_int() && w > 2 * hx && h > 2 * hy;
     if let (true, Data::I(a), Data::I(b)) = (fast, &mut o.d, &x.d) {
-            let xs = 2 * hx + 1;
-            for y in hy..h - hy {
-                let rows: Vec<&[i8]> = (0..ys).map(|dy| &b[(y + dy - hy) * w..(y + dy - hy + 1) * w]).collect();
-                let orow = &mut a[(y * w + hx) * no..(y * w + w - hx) * no];
-                if xs == 3 && ys == 3 {
-                    // 3x3 (standard models): fixed-size inner loop without bounds checks
-                    let (r0, r1, r2) = (rows[0], rows[1], rows[2]);
-                    for (i, op) in orow.chunks_exact_mut(9).enumerate() {
-                        let (c0, c1, c2) = (&r0[i..i + 3], &r1[i..i + 3], &r2[i..i + 3]);
-                        let v = [c0[0], c1[0], c2[0], c0[1], c1[1], c2[1], c0[2], c1[2], c2[2]];
-                        op.copy_from_slice(&v);
-                    }
-                    continue;
+        let xs = 2 * hx + 1;
+        for y in hy..h - hy {
+            let rows: Vec<&[i8]> = (0..ys)
+                .map(|dy| &b[(y + dy - hy) * w..(y + dy - hy + 1) * w])
+                .collect();
+            let orow = &mut a[(y * w + hx) * no..(y * w + w - hx) * no];
+            if xs == 3 && ys == 3 {
+                // 3x3 (standard models): fixed-size inner loop without bounds checks
+                let (r0, r1, r2) = (rows[0], rows[1], rows[2]);
+                for (i, op) in orow.chunks_exact_mut(9).enumerate() {
+                    let (c0, c1, c2) = (&r0[i..i + 3], &r1[i..i + 3], &r2[i..i + 3]);
+                    let v = [
+                        c0[0], c1[0], c2[0], c0[1], c1[1], c2[1], c0[2], c1[2], c2[2],
+                    ];
+                    op.copy_from_slice(&v);
                 }
-                for (i, op) in orow.chunks_exact_mut(no).enumerate() {
-                    // xx = hx + i; source column xx + dx - hx = i + dx
-                    for dx in 0..xs {
-                        for (dy, r) in rows.iter().enumerate() {
-                            op[dx * ys + dy] = r[i + dx];
-                        }
+                continue;
+            }
+            for (i, op) in orow.chunks_exact_mut(no).enumerate() {
+                // xx = hx + i; source column xx + dx - hx = i + dx
+                for dx in 0..xs {
+                    for (dy, r) in rows.iter().enumerate() {
+                        op[dx * ys + dy] = r[i + dx];
                     }
                 }
             }
+        }
     }
     for y in 0..h {
         for xx in 0..w {
@@ -753,13 +952,23 @@ fn convolve(x: &Tensor, ni: usize, hx: usize, hy: usize, ctx: &mut Ctx) -> Tenso
 
 fn randomize(d: &mut Data, off: usize, n: usize, rng: &mut TRand) {
     match d {
-        Data::I(v) => (0..n).for_each(|i| v[off + i] = act::round_f64(rng.signed_rand(127.0)) as i8),
+        Data::I(v) => {
+            (0..n).for_each(|i| v[off + i] = act::round_f64(rng.signed_rand(127.0)) as i8)
+        }
         Data::F(v) => (0..n).for_each(|i| v[off + i] = rng.signed_rand(1.0) as f32),
     }
 }
 
 fn maxpool(x: &Tensor, sx: usize, sy: usize) -> Tensor {
-    fn run<T: Copy + PartialOrd>(src: &[T], h: usize, w: usize, c: usize, sx: usize, sy: usize, dst: &mut [T]) {
+    fn run<T: Copy + PartialOrd>(
+        src: &[T],
+        h: usize,
+        w: usize,
+        c: usize,
+        sx: usize,
+        sy: usize,
+        dst: &mut [T],
+    ) {
         let (oh, ow) = (h / sy, w / sx);
         for oy in 0..oh {
             for ox in 0..ow {
@@ -770,7 +979,9 @@ fn maxpool(x: &Tensor, sx: usize, sy: usize) -> Tensor {
                     for xx in 0..sx {
                         let s = ((oy * sy + yy) * w + ox * sx + xx) * c;
                         for (a, &b) in d.iter_mut().zip(&src[s..s + c]) {
-                            if *a < b { *a = b; }
+                            if *a < b {
+                                *a = b;
+                            }
                         }
                     }
                 }
@@ -787,7 +998,16 @@ fn maxpool(x: &Tensor, sx: usize, sy: usize) -> Tensor {
                 d.copy_from_slice(&src[s0..s0 + c]);
                 for yy in 0..sy {
                     let row = ((oy * sy + yy) * w + ox * sx) * c;
-                    for (a, &b) in d.iter_mut().zip(&src[row..row + sx * c].chunks_exact(c).fold([i8::MIN; 64], |mut m, ch| { for k in 0..c { m[k] = m[k].max(ch[k]); } m })[..c]) {
+                    for (a, &b) in d.iter_mut().zip(
+                        &src[row..row + sx * c]
+                            .chunks_exact(c)
+                            .fold([i8::MIN; 64], |mut m, ch| {
+                                for k in 0..c {
+                                    m[k] = m[k].max(ch[k]);
+                                }
+                                m
+                            })[..c],
+                    ) {
                         *a = (*a).max(b);
                     }
                 }
@@ -807,7 +1027,9 @@ fn maxpool(x: &Tensor, sx: usize, sy: usize) -> Tensor {
 
 /// 1D LSTM (single input): the single-input form of [`lstm_multi`].
 fn lstm(x: &Tensor, summary: bool, ns: usize, wx: &Lin, wh: &Lin) -> Tensor {
-    lstm_multi(&[x], summary, ns, wx, wh).pop().expect("single output")
+    lstm_multi(&[x], summary, ns, wx, wh)
+        .pop()
+        .expect("single output")
 }
 
 /// 1D LSTM, several independent inputs (lines) together. Each line (y) of each input is an independent
@@ -830,7 +1052,10 @@ fn lstm_multi(xs: &[&Tensor], summary: bool, ns: usize, wx: &Lin, wh: &Lin) -> V
     let wmax = order.first().map_or(0, |&i| xs[i].w);
     // number of active inputs (w > t) at step t: prefix of order
     let active_at = |t: usize| order.iter().take_while(|&&i| xs[i].w > t).count();
-    let mut outs: Vec<Tensor> = xs.iter().map(|x| Tensor::new_like(x.is_int(), x.h, if summary { 1 } else { x.w }, ns)).collect();
+    let mut outs: Vec<Tensor> = xs
+        .iter()
+        .map(|x| Tensor::new_like(x.is_int(), x.h, if summary { 1 } else { x.w }, ns))
+        .collect();
     let mut state = vec![0f32; rows * ns];
     let mut outv = vec![0f32; rows * ns];
     let mut gates = vec![0f32; rows * g4];
@@ -864,12 +1089,23 @@ fn lstm_multi(xs: &[&Tensor], summary: bool, ns: usize, wx: &Lin, wh: &Lin) -> V
                         let r = row0[k] + y;
                         let xo = (y * x.w + t) * xs_i;
                         let (xv, rv) = (&xp[xo..xo + g4], &rec[r * a.mp..r * a.mp + g4]);
-                        for (((g, &xv), &rv), &s) in gates[r * g4..(r + 1) * g4].iter_mut().zip(xv).zip(rv).zip(scale) {
+                        for (((g, &xv), &rv), &s) in gates[r * g4..(r + 1) * g4]
+                            .iter_mut()
+                            .zip(xv)
+                            .zip(rv)
+                            .zip(scale)
+                        {
                             *g = (xv + rv) as f32 * s;
                         }
                     }
                 }
-                step(&mut gates[..nr * g4], &mut state[..nr * ns], &mut outv[..nr * ns], nr, ns);
+                step(
+                    &mut gates[..nr * g4],
+                    &mut state[..nr * ns],
+                    &mut outv[..nr * ns],
+                    nr,
+                    ns,
+                );
                 act::quantize_slice(&outv[..nr * ns], &mut hq[..nr * ns]);
                 // output: the quantized hq is already the same value as with NetworkIO::WriteTimeStep
                 for (k, &i) in order[..na].iter().enumerate() {
@@ -878,7 +1114,9 @@ fn lstm_multi(xs: &[&Tensor], summary: bool, ns: usize, wx: &Lin, wh: &Lin) -> V
                         continue;
                     }
                     let (ow, col) = if summary { (1, 0) } else { (x.w, t) };
-                    let Data::I(ov) = &mut outs[i].d else { unreachable!("int input -> int output") };
+                    let Data::I(ov) = &mut outs[i].d else {
+                        unreachable!("int input -> int output")
+                    };
                     for y in 0..x.h {
                         let (d, r) = ((y * ow + col) * ns, row0[k] + y);
                         ov[d..d + ns].copy_from_slice(&hq[r * ns..(r + 1) * ns]);
@@ -908,11 +1146,25 @@ fn lstm_multi(xs: &[&Tensor], summary: bool, ns: usize, wx: &Lin, wh: &Lin) -> V
                         *v += b;
                     }
                 }
-                step(&mut gates[..nr * g4], &mut state[..nr * ns], &mut outv[..nr * ns], nr, ns);
+                step(
+                    &mut gates[..nr * g4],
+                    &mut state[..nr * ns],
+                    &mut outv[..nr * ns],
+                    nr,
+                    ns,
+                );
                 for (k, &i) in order[..na].iter().enumerate() {
                     let x = xs[i];
                     let r0 = row0[k];
-                    write_out(&mut outs[i], &outv[r0 * ns..(r0 + x.h) * ns], summary, t, x.w, x.h, ns);
+                    write_out(
+                        &mut outs[i],
+                        &outv[r0 * ns..(r0 + x.h) * ns],
+                        summary,
+                        t,
+                        x.w,
+                        x.h,
+                        ns,
+                    );
                 }
             }
         }

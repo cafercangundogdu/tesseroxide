@@ -3,9 +3,12 @@
 //!   Input is the thresholded binary image written by `sw` through INBIN. STAGE=1: first stage only.
 use std::collections::HashMap;
 use tesseroxide::page::blobbox::Heap;
-use tesseroxide::page::colfind::{ColumnFinder, K_MAX_CREDIBLE_RESOLUTION, K_MIN_CREDIBLE_RESOLUTION, K_RESOLUTION_ESTIMATION_FACTOR};
+use tesseroxide::page::colfind::{
+    ColumnFinder, K_MAX_CREDIBLE_RESOLUTION, K_MIN_CREDIBLE_RESOLUTION,
+    K_RESOLUTION_ESTIMATION_FACTOR,
+};
 use tesseroxide::page::elist::{ListId, NIL};
-use tesseroxide::page::geom::{int_cast_rounded, TBox};
+use tesseroxide::page::geom::{TBox, int_cast_rounded};
 use tesseroxide::page::outline::Bitmap;
 use tesseroxide::page::textord::psm;
 use tesseroxide::page::{linefind, tordmain};
@@ -71,10 +74,16 @@ fn g9(x: f64) -> String {
     }
     let dec = (8 - e).max(0) as usize;
     let f = format!("{:.*}", dec, x);
-    if f.contains('.') { f.trim_end_matches('0').trim_end_matches('.').to_string() } else { f }
+    if f.contains('.') {
+        f.trim_end_matches('0').trim_end_matches('.').to_string()
+    } else {
+        f
+    }
 }
 
-fn pbox(b: &TBox) -> String { format!(" {} {} {} {}", b.l, b.b, b.r, b.t) }
+fn pbox(b: &TBox) -> String {
+    format!(" {} {} {} {}", b.l, b.b, b.r, b.t)
+}
 
 fn dump_blob(tag: &str, h: &Heap, b: u32, ids: &HashMap<u32, i32>) {
     let x = &h.bb[b as usize];
@@ -103,7 +112,12 @@ fn dump_blob(tag: &str, h: &Heap, b: u32, ids: &HashMap<u32, i32>) {
     for d in 0..4 {
         let n = x.neighbours[d];
         if n != NIL {
-            s += &format!(" n{}{} g{}", d, pbox(&h.bb[n as usize].bx), x.good_stroke_neighbours[d] as i32);
+            s += &format!(
+                " n{}{} g{}",
+                d,
+                pbox(&h.bb[n as usize].bx),
+                x.good_stroke_neighbours[d] as i32
+            );
         } else {
             s += &format!(" n{} -", d);
         }
@@ -140,7 +154,9 @@ fn main() {
     let pageseg_mode: i32 = a.get(3).map_or(3, |s| s.parse().unwrap());
     println!("res {} size {} {}", res, bin.w, bin.h);
     let prep = linefind::prepare_page_seg(&mut bin, res, psm::col_find_enabled(pageseg_mode));
-    let mut photo = tesseroxide::page::pbits::PBits::from_bitmap(&prep.photo_mask.unwrap_or_else(|| Bitmap::new(bin.w, bin.h)));
+    let mut photo = tesseroxide::page::pbits::PBits::from_bitmap(
+        &prep.photo_mask.unwrap_or_else(|| Bitmap::new(bin.w, bin.h)),
+    );
     let (mut h, block, tb) = tordmain::find_components(&bin, true);
     let blkbox = h.ocr.blocks[block as usize].bx;
     let line_size = h.to_blocks[tb as usize].line_size;
@@ -155,7 +171,20 @@ fn main() {
     if line_size < 2.0 {
         return;
     }
-    let mut f = ColumnFinder::new(&mut h, line_size as i32, blkbox.botleft(), blkbox.topright(), est, false, 0.75, prep.tvs, prep.v_lines, prep.h_lines, prep.vertical_x, prep.vertical_y);
+    let mut f = ColumnFinder::new(
+        &mut h,
+        line_size as i32,
+        blkbox.botleft(),
+        blkbox.topright(),
+        est,
+        false,
+        0.75,
+        prep.tvs,
+        prep.v_lines,
+        prep.h_lines,
+        prep.vertical_x,
+        prep.vertical_y,
+    );
     f.setup_and_filter_noise(&mut h, pageseg_mode, &mut photo, tb);
     let nm = f.nontext_map.as_ref().unwrap();
     let (hh, n) = hash_pix(&nm.to_bitmap());
@@ -163,7 +192,11 @@ fn main() {
     let mut vertical_text = pageseg_mode == psm::SINGLE_BLOCK_VERT_TEXT;
     if !vertical_text && psm::orientation_enabled(pageseg_mode) {
         let mut osd = Vec::new();
-        vertical_text = f.stroke_width.as_mut().unwrap().test_vertical_text_direction(&mut h, 0.5, tb, &mut osd);
+        vertical_text = f
+            .stroke_width
+            .as_mut()
+            .unwrap()
+            .test_vertical_text_direction(&mut h, 0.5, tb, &mut osd);
     }
     println!("vertical {}", vertical_text as i32);
     f.correct_orientation(&mut h, tb, vertical_text, 0);
@@ -186,7 +219,20 @@ fn main() {
         let nm = f.nontext_map.as_ref().unwrap();
         let sw = f.stroke_width.as_mut().unwrap();
         let rr = f.rerotate;
-        sw.grade_blobs_into_partitions(&mut h, pageseg_mode, rr, tb, nm, &f.denorm, f.cjk_script, &mut f.projection, Some(diacritic_blobs), &mut f.ps, &mut f.part_grid, f.big_parts);
+        sw.grade_blobs_into_partitions(
+            &mut h,
+            pageseg_mode,
+            rr,
+            tb,
+            nm,
+            &f.denorm,
+            f.cjk_script,
+            &mut f.projection,
+            Some(diacritic_blobs),
+            &mut f.ps,
+            &mut f.part_grid,
+            f.big_parts,
+        );
     }
     let parts = f.part_grid.all_parts(&f.ps);
     let bigs = f.ps.list_ids(f.big_parts);

@@ -23,13 +23,18 @@
 //!   [`OsdModel::allowed_scripts`]); the orientation decision is made by [`auto_osd_orientation`] and
 //!   passed to `ColumnFinder::CorrectOrientation(block, vertical_text, osd_orientation)`.
 // The formatting is preserved so that loops and conditions match the C++ source line by line.
-#![allow(clippy::needless_range_loop, clippy::type_complexity, clippy::collapsible_if, clippy::nonminimal_bool)]
+#![allow(
+    clippy::needless_range_loop,
+    clippy::type_complexity,
+    clippy::collapsible_if,
+    clippy::nonminimal_bool
+)]
 pub mod classify;
 pub mod intfx;
 pub mod model;
 pub mod poly;
 
-pub use model::{unicharset_script_names, OsdModel};
+pub use model::{OsdModel, unicharset_script_names};
 
 use crate::error::{Error, Result};
 use crate::page::blobbox::Heap;
@@ -62,7 +67,12 @@ pub struct OsdParams {
 }
 
 impl Default for OsdParams {
-    fn default() -> Self { OsdParams { min_characters_to_try: 50, min_orientation_margin: 7.0 } }
+    fn default() -> Self {
+        OsdParams {
+            min_characters_to_try: 50,
+            min_orientation_margin: 7.0,
+        }
+    }
 }
 
 /// OSBestResult
@@ -83,7 +93,13 @@ pub struct OsResults {
 }
 
 impl Default for OsResults {
-    fn default() -> Self { OsResults { orientations: [0.0; 4], scripts_na: [[0.0; MAX_NUMBER_OF_SCRIPTS]; 4], best_result: OsBestResult::default() } }
+    fn default() -> Self {
+        OsResults {
+            orientations: [0.0; 4],
+            scripts_na: [[0.0; MAX_NUMBER_OF_SCRIPTS]; 4],
+            best_result: OsBestResult::default(),
+        }
+    }
 }
 
 impl OsResults {
@@ -136,7 +152,11 @@ impl OsResults {
                 second = v;
             }
         }
-        self.best_result.sconfidence = if second == 0.0 { 2.0 } else { ((first / second) as f64 - 1.0) / (K_SCRIPT_ACCEPT_RATIO as f64 - 1.0) } as f32;
+        self.best_result.sconfidence = if second == 0.0 {
+            2.0
+        } else {
+            ((first / second) as f64 - 1.0) / (K_SCRIPT_ACCEPT_RATIO as f64 - 1.0)
+        } as f32;
     }
 
     /// `OSResults::get_best_script`: the highest-scoring script other than "Common" and "NULL".
@@ -205,7 +225,13 @@ pub fn orientation_id_to_value(id: i32) -> i32 {
 /// C `printf("%.2f")` (macOS/glibc: round-half-to-even on exact ties).
 fn c_fixed2(v: f64) -> String {
     if !v.is_finite() {
-        return if v.is_nan() { "nan".into() } else if v > 0.0 { "inf".into() } else { "-inf".into() };
+        return if v.is_nan() {
+            "nan".into()
+        } else if v > 0.0 {
+            "inf".into()
+        } else {
+            "-inf".into()
+        };
     }
     // full decimal expansion of an f64 (up to 1074 digits for |v| < 2^53; 1100 is enough here)
     let s = format!("{:.1100}", v.abs());
@@ -215,7 +241,9 @@ fn c_fixed2(v: f64) -> String {
     let rest = &fb[2..];
     let round_up = match rest.first() {
         Some(&d) if d > b'5' => true,
-        Some(&b'5') => rest[1..].iter().any(|&c| c != b'0') || (digits.last().unwrap() - b'0') % 2 == 1,
+        Some(&b'5') => {
+            rest[1..].iter().any(|&c| c != b'0') || (digits.last().unwrap() - b'0') % 2 == 1
+        }
         _ => false,
     };
     if round_up {
@@ -282,7 +310,13 @@ struct QrSequence {
 }
 
 impl QrSequence {
-    fn new(n: i32) -> Self { QrSequence { n, next_num: 0, num_bits: ((n as f64).ln() / 2.0f64.ln()).ceil() as i32 } }
+    fn new(n: i32) -> Self {
+        QrSequence {
+            n,
+            next_num: 0,
+            num_bits: ((n as f64).ln() / 2.0f64.ln()).ceil() as i32,
+        }
+    }
     fn reversed(&self, mut in_val: i32) -> i32 {
         let mut bit_pos = self.num_bits;
         let mut out = 0;
@@ -348,10 +382,18 @@ fn orientation_detect_blob(osr: &mut OsResults, allowed: &[i32], scores: &[Vec<B
         if scores[i].is_empty() {
             continue;
         }
-        let choice = if !allowed.is_empty() { scores[i].iter().find(|c| allowed.contains(&c.script_id)) } else { scores[i].first() };
+        let choice = if !allowed.is_empty() {
+            scores[i].iter().find(|c| allowed.contains(&c.script_id))
+        } else {
+            scores[i].first()
+        };
         if let Some(c) = choice {
             // 1 + 0.05 * certainty (double; clang: fmuladd)
-            let v = if crate::act::fma_contract() { 0.05f64.mul_add(c.certainty as f64, 1.0) } else { 1.0 + 0.05 * c.certainty as f64 };
+            let v = if crate::act::fma_contract() {
+                0.05f64.mul_add(c.certainty as f64, 1.0)
+            } else {
+                1.0 + 0.05 * c.certainty as f64
+            };
             blob_o_score[i] = v as f32;
             total += blob_o_score[i];
         }
@@ -386,7 +428,13 @@ fn orientation_detect_blob(osr: &mut OsResults, allowed: &[i32], scores: &[Vec<B
 }
 
 /// `ScriptDetector::detect_blob`
-fn script_detect_blob(model: &OsdModel, ids: &ScriptIds, osr: &mut OsResults, allowed: &[i32], scores: &[Vec<BlobChoice>; 4]) -> Result<()> {
+fn script_detect_blob(
+    model: &OsdModel,
+    ids: &ScriptIds,
+    osr: &mut OsResults,
+    allowed: &[i32],
+    scores: &[Vec<BlobChoice>; 4],
+) -> Result<()> {
     for i in 0..4 {
         let mut done = [false; MAX_NUMBER_OF_SCRIPTS];
         let mut prev_score = -1.0f32;
@@ -401,7 +449,9 @@ fn script_detect_blob(model: &OsdModel, ids: &ScriptIds, osr: &mut OsResults, al
             }
             // std::vector<bool>::at: an out-of-range id (-1 = speckle) throws
             if id < 0 || id as usize >= MAX_NUMBER_OF_SCRIPTS {
-                return Err(Error::InvalidInput(format!("OSD: invalid script id {id} (Tesseract: std::out_of_range)")));
+                return Err(Error::InvalidInput(format!(
+                    "OSD: invalid script id {id} (Tesseract: std::out_of_range)"
+                )));
             }
             if done[id as usize] {
                 continue;
@@ -428,7 +478,11 @@ fn script_detect_blob(model: &OsdModel, ids: &ScriptIds, osr: &mut OsResults, al
             let s = &mut osr.scripts_na[i];
             s[prev_id as usize] += 1.0;
             if prev_id == ids.latin && prev_fontinfo_id >= 0 {
-                let props = model.font_props.get(prev_fontinfo_id as usize).copied().ok_or_else(|| Error::InvalidInput("OSD: fontinfo id out of range".into()))?;
+                let props = model
+                    .font_props
+                    .get(prev_fontinfo_id as usize)
+                    .copied()
+                    .ok_or_else(|| Error::InvalidInput("OSD: fontinfo id out of range".into()))?;
                 if props & 16 != 0 {
                     s[prev_id as usize] -= 1.0;
                     s[ids.fraktur as usize] += 1.0;
@@ -455,7 +509,12 @@ fn script_detect_blob(model: &OsdModel, ids: &ScriptIds, osr: &mut OsResults, al
 /// Classification choices in the four orientations (`os_detect_blob`'s `ratings[4]`).
 pub fn classify_blob_orientations(model: &OsdModel, tblob: &TBlob) -> [Vec<BlobChoice>; 4] {
     let bx = tblob.bounding_box();
-    const ROT: [FCoord; 4] = [FCoord::new(1.0, 0.0), FCoord::new(0.0, 1.0), FCoord::new(-1.0, 0.0), FCoord::new(0.0, -1.0)];
+    const ROT: [FCoord; 4] = [
+        FCoord::new(1.0, 0.0),
+        FCoord::new(0.0, 1.0),
+        FCoord::new(-1.0, 0.0),
+        FCoord::new(0.0, -1.0),
+    ];
     std::array::from_fn(|i| {
         let mut scaling = K_BLN_XHEIGHT as f32 / bx.height() as f32;
         let mut x_origin = (bx.l + bx.r) as f32 / 2.0;
@@ -467,7 +526,14 @@ pub fn classify_blob_orientations(model: &OsdModel, tblob: &TBlob) -> [Vec<BlobC
             x_origin = if i == 1 { bx.l } else { bx.r } as f32;
         }
         let mut rb = tblob.clone();
-        rb.normalize(ROT[i], x_origin, y_origin, scaling, 0.0, K_BLN_BASELINE_OFFSET as f32);
+        rb.normalize(
+            ROT[i],
+            x_origin,
+            y_origin,
+            scaling,
+            0.0,
+            K_BLN_BASELINE_OFFSET as f32,
+        );
         classify::adaptive_classifier(model, &rb)
     })
 }
@@ -482,19 +548,33 @@ pub struct BlobTrace<'a> {
 
 /// `os_detect_blobs(allowed_scripts, blob_list, osr, tess)`: blobs (C_BLOBs, in the `ols`
 /// store) are sampled in QR order. If `allowed_scripts` is empty there is no restriction.
-pub fn os_detect_blobs(model: &OsdModel, ols: &Outlines, blobs: &[CBlob], allowed_scripts: &[i32], params: &OsdParams) -> Result<OsdDetection> {
+pub fn os_detect_blobs(
+    model: &OsdModel,
+    ols: &Outlines,
+    blobs: &[CBlob],
+    allowed_scripts: &[i32],
+    params: &OsdParams,
+) -> Result<OsdDetection> {
     os_detect_blobs_traced(model, ols, blobs, allowed_scripts, params, &mut |_| {})
 }
 
 /// [`os_detect_blobs`]; `trace` is called after each blob.
-pub fn os_detect_blobs_traced(model: &OsdModel, ols: &Outlines, blobs: &[CBlob], allowed_scripts: &[i32], params: &OsdParams, trace: &mut dyn FnMut(&BlobTrace<'_>)) -> Result<OsdDetection> {
+pub fn os_detect_blobs_traced(
+    model: &OsdModel,
+    ols: &Outlines,
+    blobs: &[CBlob],
+    allowed_scripts: &[i32],
+    params: &OsdParams,
+    trace: &mut dyn FnMut(&BlobTrace<'_>),
+) -> Result<OsdDetection> {
     let mut det = OsdDetection::default();
     let min_chars = params.min_characters_to_try;
     let max_chars = 5 * min_chars;
     let n = blobs.len() as i32;
     let real_max = n.min(max_chars);
     if real_max < min_chars / 2 {
-        det.messages.push("Too few characters. Skipping this page\n".into());
+        det.messages
+            .push("Too few characters. Skipping this page\n".into());
         return Ok(det);
     }
     let ids = ScriptIds::new(model);
@@ -515,7 +595,12 @@ pub fn os_detect_blobs_traced(model: &OsdModel, ols: &Outlines, blobs: &[CBlob],
         osr.update_best_orientation();
         let o = osr.best_result.orientation_id;
         osr.update_best_script(o);
-        trace(&BlobTrace { seq_index: idx, tblob: &tblob, ratings: &ratings, osr });
+        trace(&BlobTrace {
+            seq_index: idx,
+            tblob: &tblob,
+            ratings: &ratings,
+            osr,
+        });
         evaluated += 1;
     }
     osr.update_best_orientation();
@@ -579,7 +664,9 @@ pub fn prepare_page_blobs(bin: &Bitmap, xres: i32) -> PageBlobs {
     let mut pix = bin.clone();
     // remove_nontext_regions
     let resolution = if K_MIN_CREDIBLE_RESOLUTION > xres {
-        messages.push(format!("Warning. Invalid resolution {xres} dpi. Using {K_MIN_CREDIBLE_RESOLUTION} instead.\n"));
+        messages.push(format!(
+            "Warning. Invalid resolution {xres} dpi. Using {K_MIN_CREDIBLE_RESOLUTION} instead.\n"
+        ));
         K_MIN_CREDIBLE_RESOLUTION
     } else {
         xres
@@ -588,18 +675,38 @@ pub fn prepare_page_blobs(bin: &Bitmap, xres: i32) -> PageBlobs {
     let v_lines = tvs.new_list();
     let h_lines = tvs.new_list();
     let (mut vx, mut vy) = (0, 1);
-    crate::page::linefind::find_and_remove_lines(resolution, &mut pix, &mut vx, &mut vy, &mut tvs, v_lines, h_lines);
+    crate::page::linefind::find_and_remove_lines(
+        resolution, &mut pix, &mut vx, &mut vy, &mut tvs, v_lines, h_lines,
+    );
     let im = crate::page::imagefind::find_images(&pix);
     crate::page::lept::subtract_in_place(&mut pix, &im);
     let (mut h, _block, tb) = crate::page::tordmain::find_components(&pix, false);
     // port_blocks is not empty: filter_blobs again (after the one from find_components)
     crate::page::tordmain::filter_blobs(&mut h, tb);
-    PageBlobs { heap: h, to_block: tb, resolution, vertical_x: vx, vertical_y: vy, pix, messages }
+    PageBlobs {
+        heap: h,
+        to_block: tb,
+        resolution,
+        vertical_x: vx,
+        vertical_y: vy,
+        pix,
+        messages,
+    }
 }
 
 /// `orientation_and_script_detection(filename, osr, tess)` (assumes there is no UNLV region file).
-pub fn orientation_and_script_detection(model: &OsdModel, bin: &Bitmap, xres: i32, params: &OsdParams) -> Result<OsdDetection> {
-    let PageBlobs { heap: h, to_block: tb, mut messages, .. } = prepare_page_blobs(bin, xres);
+pub fn orientation_and_script_detection(
+    model: &OsdModel,
+    bin: &Bitmap,
+    xres: i32,
+    params: &OsdParams,
+) -> Result<OsdDetection> {
+    let PageBlobs {
+        heap: h,
+        to_block: tb,
+        mut messages,
+        ..
+    } = prepare_page_blobs(bin, xres);
     let blobs = os_detect_filter(&h, &[tb]);
     let mut det = os_detect_blobs(model, &h.ols, &blobs, &[], params)?;
     messages.append(&mut det.messages);
@@ -611,14 +718,25 @@ pub fn orientation_and_script_detection(model: &OsdModel, bin: &Bitmap, xres: i3
 /// (`threshold`), then [`orientation_and_script_detection`]. `xres`: the horizontal
 /// resolution of the image file (`pixGetXRes`, 0 = none; not affected by `user_defined_dpi`). `Ok((None, messages))`:
 /// not enough characters (in Tesseract `GetOsdText` returns null, the CLI prints "Error during processing.").
-pub fn detect_page(model: &OsdModel, img: crate::image::ImageRef<'_>, xres: i32, dpi: i32, threshold: &crate::page::thresh::ThresholdParams, params: &OsdParams) -> Result<(Option<OsdResult>, OsdDetection)> {
+pub fn detect_page(
+    model: &OsdModel,
+    img: crate::image::ImageRef<'_>,
+    xres: i32,
+    dpi: i32,
+    threshold: &crate::page::thresh::ThresholdParams,
+    params: &OsdParams,
+) -> Result<(Option<OsdResult>, OsdDetection)> {
     let pix = match img {
         crate::image::ImageRef::Gray(g) => crate::netinput::Pix::Gray(g.clone()),
         crate::image::ImageRef::Pix(p) => p.clone(),
     };
     let bin = crate::page::thresh::threshold(&pix, dpi, threshold);
     let det = orientation_and_script_detection(model, &bin, xres, params)?;
-    let r = if det.blobs_evaluated > 0 { Some(OsdResult::from_osr(model, &det.osr)) } else { None };
+    let r = if det.blobs_evaluated > 0 {
+        Some(OsdResult::from_osr(model, &det.osr))
+    } else {
+        None
+    };
     Ok((r, det))
 }
 
@@ -634,7 +752,13 @@ pub struct AutoOsdDecision {
 
 /// See [`AutoOsdDecision`]. `vertical_text`: result of the vertical text test; `num_blobs`: number of blobs
 /// given to OSD (for the message).
-pub fn auto_osd_orientation(model: &OsdModel, osr: &OsResults, vertical_text: bool, num_blobs: usize, params: &OsdParams) -> AutoOsdDecision {
+pub fn auto_osd_orientation(
+    model: &OsdModel,
+    osr: &OsResults,
+    vertical_text: bool,
+    num_blobs: usize,
+    params: &OsdParams,
+) -> AutoOsdDecision {
     let mut osd_orientation = osr.best_result.orientation_id;
     let osd_score = osr.orientations[osd_orientation as usize] as f64;
     let mut osd_margin = params.min_orientation_margin * 2.0;
@@ -654,13 +778,23 @@ pub fn auto_osd_orientation(model: &OsdModel, osr: &OsResults, vertical_text: bo
     let mut message = None;
     if osd_margin < params.min_orientation_margin {
         if !cjk && !vertical_text && osd_orientation == 2 {
-            message = Some(format!("OSD: Weak margin ({}), horiz textlines, not CJK: Don't rotate.\n", c_fixed2(osd_margin)));
+            message = Some(format!(
+                "OSD: Weak margin ({}), horiz textlines, not CJK: Don't rotate.\n",
+                c_fixed2(osd_margin)
+            ));
             osd_orientation = 0;
         } else {
-            message = Some(format!("OSD: Weak margin ({}) for {num_blobs} blob text block, but using orientation anyway: {osd_orientation}\n", c_fixed2(osd_margin)));
+            message = Some(format!(
+                "OSD: Weak margin ({}) for {num_blobs} blob text block, but using orientation anyway: {osd_orientation}\n",
+                c_fixed2(osd_margin)
+            ));
         }
     }
-    AutoOsdDecision { osd_orientation, cjk, message }
+    AutoOsdDecision {
+        osd_orientation,
+        cjk,
+        message,
+    }
 }
 
 /// OSD context handed to the page layout (PSM 1/12): Tesseract's separate `osd_tesseract_` instance and
@@ -673,11 +807,17 @@ pub struct OsdCtx {
 }
 
 impl std::fmt::Debug for OsdCtx {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { f.debug_struct("OsdCtx").field("allowed_scripts", &self.allowed_scripts).finish() }
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("OsdCtx")
+            .field("allowed_scripts", &self.allowed_scripts)
+            .finish()
+    }
 }
 
 impl PartialEq for OsdCtx {
-    fn eq(&self, o: &Self) -> bool { std::sync::Arc::ptr_eq(&self.model, &o.model) && self.allowed_scripts == o.allowed_scripts }
+    fn eq(&self, o: &Self) -> bool {
+        std::sync::Arc::ptr_eq(&self.model, &o.model) && self.allowed_scripts == o.allowed_scripts
+    }
 }
 
 impl OsdCtx {
@@ -685,8 +825,21 @@ impl OsdCtx {
     /// (`osd_blobs`, C_BLOBs in the `ols` store) it runs `os_detect_blobs` + the orientation decision. Tesseract's
     /// `tprintf` messages are appended to `msgs` (`None`: silent). `osd_only` (PSM 0): only `os_detect_blobs`
     /// (no orientation decision or message). Returns: the decision to pass to `CorrectOrientation`.
-    pub fn detect_for_layout(&self, ols: &Outlines, osd_blobs: &[CBlob], vertical_text: bool, osd_only: bool, msgs: Option<&crate::page::lparams::Messages>) -> Result<AutoOsdDecision> {
-        let det = os_detect_blobs(&self.model, ols, osd_blobs, &self.allowed_scripts, &self.params)?;
+    pub fn detect_for_layout(
+        &self,
+        ols: &Outlines,
+        osd_blobs: &[CBlob],
+        vertical_text: bool,
+        osd_only: bool,
+        msgs: Option<&crate::page::lparams::Messages>,
+    ) -> Result<AutoOsdDecision> {
+        let det = os_detect_blobs(
+            &self.model,
+            ols,
+            osd_blobs,
+            &self.allowed_scripts,
+            &self.params,
+        )?;
         let say = |m: &str| {
             if let Some(s) = msgs {
                 s.push(m.trim_end_matches('\n'));
@@ -696,9 +849,19 @@ impl OsdCtx {
             say(m);
         }
         if osd_only {
-            return Ok(AutoOsdDecision { osd_orientation: 0, cjk: false, message: None });
+            return Ok(AutoOsdDecision {
+                osd_orientation: 0,
+                cjk: false,
+                message: None,
+            });
         }
-        let d = auto_osd_orientation(&self.model, &det.osr, vertical_text, osd_blobs.len(), &self.params);
+        let d = auto_osd_orientation(
+            &self.model,
+            &det.osr,
+            vertical_text,
+            osd_blobs.len(),
+            &self.params,
+        );
         if let Some(m) = &d.message {
             say(m);
         }

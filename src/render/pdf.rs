@@ -40,8 +40,8 @@
 use super::fmt::{fma64, g};
 use super::{Doc, PageInput, RenderOptions, Renderer, TESSERACT_VERSION};
 use crate::io::{Image, ImageFormat};
-use crate::result::iter::{Level, ResultIter, StrongDirection};
 use crate::result::WritingDirection;
+use crate::result::iter::{Level, ResultIter, StrongDirection};
 use std::fmt::Write as _;
 use std::io::Write;
 
@@ -61,7 +61,12 @@ pub struct PdfImage {
 
 impl PdfImage {
     /// From the `pixRead` output (with Tesseract's SetImage transforms applied) and the file bytes.
-    pub fn new(read: &Image, file: Option<Vec<u8>>) -> PdfImage { PdfImage { pix: read.tesseract_input(), file } }
+    pub fn new(read: &Image, file: Option<Vec<u8>>) -> PdfImage {
+        PdfImage {
+            pix: read.tesseract_input(),
+            file,
+        }
+    }
 }
 
 /// Leptonica `L_COMP_DATA`
@@ -87,7 +92,9 @@ enum Enc {
 }
 
 /// Leptonica `zlibCompress` (zlib 1.2.12 deflate port; see [`super::zlib`]).
-pub fn zlib_compress(data: &[u8]) -> Vec<u8> { super::zlib::leptonica_compress(data) }
+pub fn zlib_compress(data: &[u8]) -> Vec<u8> {
+    super::zlib::leptonica_compress(data)
+}
 
 /// `pixGetRasterData` (1/2/4/8 bpp packed, 16 bpp two bytes, 32 bpp RGB). For 1/2/4/8 bpp this is the
 /// image storage itself (packed rows, padding bits 0).
@@ -172,7 +179,17 @@ fn pix_flate(p: &Image) -> Cid {
         }
         None => (0, String::new()),
     };
-    Cid { kind: Enc::Flate, data: zlib_compress(&raster_data(&t)), w: t.w, h: t.h, bps, spp, ncolors, cmaphex, predictor: false }
+    Cid {
+        kind: Enc::Flate,
+        data: zlib_compress(&raster_data(&t)),
+        w: t.w,
+        h: t.h,
+        bps,
+        spp,
+        ncolors,
+        cmaphex,
+        predictor: false,
+    }
 }
 
 /// `readHeaderJpeg`: (w, h, spp)
@@ -245,7 +262,12 @@ fn png_flate(file: &[u8], pix: &Image) -> Option<Cid> {
             if n / 3 > (1 << bps) {
                 return None;
             }
-            cols = Some(file[i..i + n].chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect());
+            cols = Some(
+                file[i..i + n]
+                    .chunks_exact(3)
+                    .map(|c| [c[0], c[1], c[2]])
+                    .collect(),
+            );
         }
         i += n + 12;
     }
@@ -256,7 +278,17 @@ fn png_flate(file: &[u8], pix: &Image) -> Option<Cid> {
         Some(c) if !c.is_empty() => (c.len(), cmap_hex(&c)),
         _ => (0, String::new()),
     };
-    Some(Cid { kind: Enc::Flate, data, w, h, bps, spp, ncolors, cmaphex, predictor: true })
+    Some(Cid {
+        kind: Enc::Flate,
+        data,
+        w,
+        h,
+        bps,
+        spp,
+        ncolors,
+        cmaphex,
+        predictor: true,
+    })
 }
 
 /// `selectDefaultPdfEncoding`
@@ -270,7 +302,11 @@ fn default_encoding(p: &Image) -> Enc {
                     seen[(p.get(x, y) & 0xff) as usize] = true;
                 }
             }
-            if seen.iter().filter(|&&s| s).count() < 20 { Enc::Flate } else { Enc::Jpeg }
+            if seen.iter().filter(|&&s| s).count() < 20 {
+                Enc::Flate
+            } else {
+                Enc::Jpeg
+            }
         }
         1 => Enc::G4,
         _ if p.cmap.is_some() || p.depth == 2 || p.depth == 4 => Enc::Flate,
@@ -340,7 +376,10 @@ fn generate_cid(img: &PdfImage, quality: i32) -> Option<Cid> {
         return None;
     }
     let mut kind = default_encoding(pix);
-    if pix.cmap.is_some() || (pix.depth < 8 && kind == Enc::Jpeg) || (pix.depth > 1 && kind == Enc::G4) {
+    if pix.cmap.is_some()
+        || (pix.depth < 8 && kind == Enc::Jpeg)
+        || (pix.depth > 1 && kind == Enc::G4)
+    {
         kind = Enc::Flate;
     }
     Some(match kind {
@@ -356,8 +395,19 @@ fn generate_cid(img: &PdfImage, quality: i32) -> Option<Cid> {
             predictor: false,
         },
         Enc::Jpeg => {
-            let (data, spp) = super::jpegenc::encode_pix(pix, if quality <= 0 { 75 } else { quality });
-            Cid { kind: Enc::Jpeg, data, w: pix.w, h: pix.h, bps: 8, spp, ncolors: 0, cmaphex: String::new(), predictor: false }
+            let (data, spp) =
+                super::jpegenc::encode_pix(pix, if quality <= 0 { 75 } else { quality });
+            Cid {
+                kind: Enc::Jpeg,
+                data,
+                w: pix.w,
+                h: pix.h,
+                bps: 8,
+                spp,
+                ncolors: 0,
+                cmaphex: String::new(),
+                predictor: false,
+            }
         }
         // default_encoding never selects JPX
         Enc::Flate | Enc::Jp2k => pix_flate(pix),
@@ -374,10 +424,16 @@ fn image_to_pdf_obj(img: &PdfImage, objnum: usize, quality: i32) -> Option<Vec<u
         Enc::Jp2k => ("/JPXDecode", ""),
     };
     let colorspace = if cid.ncolors > 0 {
-        format!("  /ColorSpace [ /Indexed /DeviceRGB {} {} ]\n", cid.ncolors - 1, cid.cmaphex)
+        format!(
+            "  /ColorSpace [ /Indexed /DeviceRGB {} {} ]\n",
+            cid.ncolors - 1,
+            cid.cmaphex
+        )
     } else {
         match cid.spp {
-            1 if cid.bps == 1 && img.pix.format == ImageFormat::Png => "  /ColorSpace /DeviceGray\n  /Decode [1 0]\n".to_string(),
+            1 if cid.bps == 1 && img.pix.format == ImageFormat::Png => {
+                "  /ColorSpace /DeviceGray\n  /Decode [1 0]\n".to_string()
+            }
             1 => "  /ColorSpace /DeviceGray\n".to_string(),
             3 => "  /ColorSpace /DeviceRGB\n".to_string(),
             _ => return None,
@@ -385,7 +441,11 @@ fn image_to_pdf_obj(img: &PdfImage, objnum: usize, quality: i32) -> Option<Vec<u
     };
     let predictor = if cid.predictor { 14 } else { 1 };
     let mut o = Vec::new();
-    let _ = write!(o, "{objnum} 0 obj\n<<\n  /Length {}\n  /Subtype /Image\n", cid.data.len());
+    let _ = write!(
+        o,
+        "{objnum} 0 obj\n<<\n  /Length {}\n  /Subtype /Image\n",
+        cid.data.len()
+    );
     o.extend_from_slice(colorspace.as_bytes());
     let _ = write!(
         o,
@@ -409,7 +469,13 @@ fn dist2(x1: i32, y1: i32, x2: i32, y2: i32) -> i64 {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn word_baseline(wd: WritingDirection, ppi: f64, height: f64, w: [i32; 4], line: [i32; 4]) -> (f64, f64, f64) {
+fn word_baseline(
+    wd: WritingDirection,
+    ppi: f64,
+    height: f64,
+    w: [i32; 4],
+    line: [i32; 4],
+) -> (f64, f64, f64) {
     let [mut wx1, mut wy1, mut wx2, mut wy2] = w;
     if wd == WritingDirection::RightToLeft {
         std::mem::swap(&mut wx1, &mut wx2);
@@ -463,15 +529,27 @@ fn utf16be(code: u32, s: &mut String) -> bool {
         let _ = write!(s, "{code:04X}");
     } else {
         let a = code - 0x10000;
-        let _ = write!(s, "{:04X}{:04X}", (0x03FF & (a >> 10)) + 0xD800, (0x03FF & a) + 0xDC00);
+        let _ = write!(
+            s,
+            "{:04X}{:04X}",
+            (0x03FF & (a >> 10)) + 0xD800,
+            (0x03FF & a) + 0xDC00
+        );
     }
     true
 }
 
-fn d8(x: f64) -> String { g(x, 8) }
+fn d8(x: f64) -> String {
+    g(x, 8)
+}
 
 /// `GetPDFTextObjects`: page content stream (uncompressed).
-pub fn pdf_text_objects(page: &crate::result::Page, width: f64, height: f64, textonly: bool) -> String {
+pub fn pdf_text_objects(
+    page: &crate::result::Page,
+    width: f64,
+    height: f64,
+    textonly: bool,
+) -> String {
     let ppi = page.dpi as f64;
     let (mut old_x, mut old_y) = (0.0f64, 0.0f64);
     let mut old_fontsize = 0;
@@ -498,9 +576,10 @@ pub fn pdf_text_objects(page: &crate::result::Page, width: f64, height: f64, tex
             new_block = true;
         }
         if it.is_at_beginning_of(Level::TextLine)
-            && let Some([x1, y1, x2, y2]) = it.baseline(Level::TextLine) {
-                line = clip_baseline(ppi, x1, y1, x2, y2);
-            }
+            && let Some([x1, y1, x2, y2]) = it.baseline(Level::TextLine)
+        {
+            line = clip_baseline(ppi, x1, y1, x2, y2);
+        }
         if it.empty(Level::Word) {
             it.next(Level::Word);
             continue;
@@ -515,14 +594,29 @@ pub fn pdf_text_objects(page: &crate::result::Page, width: f64, height: f64, tex
         }
         let wb = it.baseline(Level::Word).unwrap_or_default();
         // C++ GetWordBaseline(int writing_direction, int ppi, int height, ...): truncated to an integer
-        let (x, y, word_length) = word_baseline(wd, ppi as i32 as f64, height as i32 as f64, wb, line);
+        let (x, y, word_length) =
+            word_baseline(wd, ppi as i32 as f64, height as i32 as f64, wb, line);
         if wd != old_wd || new_block {
             (a, b, c, d) = affine(wd, line);
-            let _ = write!(s, " {} {} {} {} {} {} Tm ", d8(prec(a)), d8(prec(b)), d8(prec(c)), d8(prec(d)), d8(prec(x)), d8(prec(y)));
+            let _ = write!(
+                s,
+                " {} {} {} {} {} {} Tm ",
+                d8(prec(a)),
+                d8(prec(b)),
+                d8(prec(c)),
+                d8(prec(d)),
+                d8(prec(x)),
+                d8(prec(y))
+            );
             new_block = false;
         } else {
             let (dx, dy) = (x - old_x, y - old_y);
-            let _ = write!(s, " {} {} Td ", d8(prec(fma64(dx, a, dy * b))), d8(prec(fma64(dx, c, dy * d))));
+            let _ = write!(
+                s,
+                " {} {} Td ",
+                d8(prec(fma64(dx, a, dy * b))),
+                d8(prec(fma64(dx, c, dy * d)))
+            );
         }
         old_x = x;
         old_y = y;
@@ -556,7 +650,8 @@ pub fn pdf_text_objects(page: &crate::result::Page, width: f64, height: f64, tex
             pdf_word.push_str("0020");
         }
         if word_length > 0.0 && pdf_word_len > 0 {
-            let h_stretch = K_CHAR_WIDTH as f64 * prec(100.0 * word_length / (fontsize * pdf_word_len) as f64);
+            let h_stretch =
+                K_CHAR_WIDTH as f64 * prec(100.0 * word_length / (fontsize * pdf_word_len) as f64);
             let _ = write!(s, "{} Tz [ <{pdf_word}> ] TJ", d8(h_stretch));
         }
         if last_word_in_line {
@@ -582,12 +677,26 @@ pub struct PdfRenderer<W: Write> {
 impl<W: Write> PdfRenderer<W> {
     /// If `datadir` is given, `<datadir>/pdf.ttf` is read (as in Tesseract), otherwise the embedded font.
     pub fn new(out: W, opts: RenderOptions, datadir: Option<&std::path::Path>) -> Self {
-        let font = datadir.and_then(|d| std::fs::read(d.join("pdf.ttf")).ok()).filter(|f| !f.is_empty()).unwrap_or_else(|| PDF_TTF.to_vec());
-        PdfRenderer { doc: Doc::new(out), opts, obj: 0, offsets: vec![0], pages: Vec::new(), font }
+        let font = datadir
+            .and_then(|d| std::fs::read(d.join("pdf.ttf")).ok())
+            .filter(|f| !f.is_empty())
+            .unwrap_or_else(|| PDF_TTF.to_vec());
+        PdfRenderer {
+            doc: Doc::new(out),
+            opts,
+            obj: 0,
+            offsets: vec![0],
+            pages: Vec::new(),
+            font,
+        }
     }
-    pub fn into_inner(self) -> W { self.doc.out }
+    pub fn into_inner(self) -> W {
+        self.doc.out
+    }
 
-    fn append(&mut self, b: &[u8]) -> std::io::Result<()> { self.doc.out.write_all(b) }
+    fn append(&mut self, b: &[u8]) -> std::io::Result<()> {
+        self.doc.out.write_all(b)
+    }
     fn append_object_diy(&mut self, size: usize) {
         let last = *self.offsets.last().unwrap();
         self.offsets.push(size as u64 + last);
@@ -600,7 +709,11 @@ impl<W: Write> PdfRenderer<W> {
     /// object with a compressed stream
     fn stream_object(&mut self, head_extra: &str, data: &[u8]) -> std::io::Result<()> {
         let comp = zlib_compress(data);
-        let head = format!("{} 0 obj\n<<\n  /Length {}{head_extra} /Filter /FlateDecode\n>>\nstream\n", self.obj, comp.len());
+        let head = format!(
+            "{} 0 obj\n<<\n  /Length {}{head_extra} /Filter /FlateDecode\n>>\nstream\n",
+            self.obj,
+            comp.len()
+        );
         self.append(head.as_bytes())?;
         self.append(&comp)?;
         self.append(b"endstream\nendobj\n")?;
@@ -627,7 +740,10 @@ impl<W: Write> Renderer for PdfRenderer<W> {
         let map: Vec<u8> = (0..2 * (1 << 16)).map(|i| (i % 2) as u8).collect();
         self.stream_object("", &map)?;
         const CMAP: &str = "/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n/CIDSystemInfo\n<<\n  /Registry (Adobe)\n  /Ordering (UCS)\n  /Supplement 0\n>> def\n/CMapName /Adobe-Identify-UCS def\n/CMapType 2 def\n1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n1 beginbfrange\n<0000> <FFFF> <0000>\nendbfrange\nendcmap\nCMapName currentdict /CMap defineresource pop\nend\nend\n";
-        let s = format!("6 0 obj\n<< /Length {} >>\nstream\n{CMAP}endstream\nendobj\n", CMAP.len());
+        let s = format!(
+            "6 0 obj\n<< /Length {} >>\nstream\n{CMAP}endstream\nendobj\n",
+            CMAP.len()
+        );
         self.append_object(s.as_bytes())?;
         let s = format!(
             "7 0 obj\n<<\n  /Ascent 1000\n  /CapHeight 1000\n  /Descent -1\n  /Flags 5\n  /FontBBox  [ 0 0 {} 1000 ]\n  /FontFile2 8 0 R\n  /FontName /GlyphLessFont\n  /ItalicAngle 0\n  /StemV 80\n  /Type /FontDescriptor\n>>\nendobj\n",
@@ -635,7 +751,11 @@ impl<W: Write> Renderer for PdfRenderer<W> {
         );
         self.append_object(s.as_bytes())?;
         let font = std::mem::take(&mut self.font);
-        let head = format!("8 0 obj\n<<\n  /Length {}\n  /Length1 {}\n>>\nstream\n", font.len(), font.len());
+        let head = format!(
+            "8 0 obj\n<<\n  /Length {}\n  /Length1 {}\n>>\nstream\n",
+            font.len(),
+            font.len()
+        );
         self.append(head.as_bytes())?;
         self.append(&font)?;
         self.append(b"endstream\nendobj\n")?;
@@ -653,12 +773,19 @@ impl<W: Write> Renderer for PdfRenderer<W> {
             None => (page.width as f64, page.height as f64),
         };
         if ppi <= 0 {
-            return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "PDF: missing resolution (dpi)"));
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "PDF: missing resolution (dpi)",
+            ));
         }
         let width = pw * 72.0 / ppi as f64;
         let height = ph * 72.0 / ppi as f64;
         let textonly = self.opts.textonly_pdf || input.image.is_none();
-        let xobject = if !textonly { format!("/XObject << /Im1 {} 0 R >>\n", self.obj + 2) } else { String::new() };
+        let xobject = if !textonly {
+            format!("/XObject << /Im1 {} 0 R >>\n", self.obj + 2)
+        } else {
+            String::new()
+        };
         let s = format!(
             "{} 0 obj\n<<\n  /Type /Page\n  /Parent 2 0 R\n  /MediaBox [0 0 {width:.2} {height:.2}]\n  /Contents {} 0 R\n  /Resources\n  <<\n    {xobject}    /ProcSet [ /PDF /Text /ImageB /ImageI /ImageC ]\n    /Font << /f-0-0 3 0 R >>\n  >>\n>>\nendobj\n",
             self.obj,
@@ -670,8 +797,12 @@ impl<W: Write> Renderer for PdfRenderer<W> {
         self.stream_object("", text.as_bytes())?;
         if !textonly {
             let img = input.image.unwrap();
-            let obj = image_to_pdf_obj(img, self.obj, self.opts.jpg_quality)
-                .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidData, "PDF: could not build image object"))?;
+            let obj = image_to_pdf_obj(img, self.obj, self.opts.jpg_quality).ok_or_else(|| {
+                std::io::Error::new(
+                    std::io::ErrorKind::InvalidData,
+                    "PDF: could not build image object",
+                )
+            })?;
             self.append(&obj)?;
             self.append_object_diy(obj.len());
         }
@@ -693,7 +824,12 @@ impl<W: Write> Renderer for PdfRenderer<W> {
         for ch in self.doc.title.clone().chars() {
             utf16be(ch as u32, &mut title);
         }
-        let date = self.opts.timestamp.as_ref().map(|t| t.pdf.clone()).unwrap_or_else(pdf_date_now);
+        let date = self
+            .opts
+            .timestamp
+            .as_ref()
+            .map(|t| t.pdf.clone())
+            .unwrap_or_else(pdf_date_now);
         let s = format!(
             "{} 0 obj\n<<\n  /Producer (Tesseract {TESSERACT_VERSION})\n  /CreationDate (D:{date})\n  /Title <{title}>\n>>\nendobj\n",
             self.obj
@@ -720,7 +856,10 @@ impl<W: Write> Renderer for PdfRenderer<W> {
 /// library exactly as Leptonica computes them (`gmtime_r` → `mktime` difference, `localtime_r`), so
 /// `TZ` is honoured; elsewhere UTC is written.
 pub fn pdf_date_now() -> String {
-    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
     let (local, offset) = local_time(secs).unwrap_or((secs, 0));
     format_pdf_date(local, offset)
 }
@@ -734,7 +873,11 @@ fn format_pdf_date(local: i64, offset: i64) -> String {
         _ => 'Z',
     };
     let a = offset.abs();
-    format!("{y:04}{mo:02}{d:02}{h:02}{mi:02}{s:02}{sep}{:02}'{:02}'", a / 3600, (a % 3600) / 60)
+    format!(
+        "{y:04}{mo:02}{d:02}{h:02}{mi:02}{s:02}{sep}{:02}'{:02}'",
+        a / 3600,
+        (a % 3600) / 60
+    )
 }
 
 /// (local wall-clock time as Unix seconds, Leptonica `gmt_offset`) for the Unix time `ut`.
@@ -778,11 +921,16 @@ fn local_time(ut: i64) -> Option<(i64, i64)> {
     // Leptonica: gmt_offset = (l_int32)difftime(ut, lt)
     let offset = ut - lt as i64;
     let days = days_from_civil(l.year as i64 + 1900, l.mon as i64 + 1, l.mday as i64);
-    Some((days * 86400 + l.hour as i64 * 3600 + l.min as i64 * 60 + l.sec as i64, offset))
+    Some((
+        days * 86400 + l.hour as i64 * 3600 + l.min as i64 * 60 + l.sec as i64,
+        offset,
+    ))
 }
 
 #[cfg(not(unix))]
-fn local_time(_ut: i64) -> Option<(i64, i64)> { None }
+fn local_time(_ut: i64) -> Option<(i64, i64)> {
+    None
+}
 
 /// Days since 1970-01-01 for a proleptic Gregorian date (inverse of `pagexml::civil`).
 #[cfg(any(unix, test))]
@@ -805,8 +953,14 @@ mod tests {
         // 2026-11-11 06:59:08 UTC
         let ut = 1_794_380_348;
         assert_eq!(format_pdf_date(ut, 0), "20261111065908Z00'00'");
-        assert_eq!(format_pdf_date(ut + 3 * 3600, 3 * 3600), "20261111095908+03'00'");
-        assert_eq!(format_pdf_date(ut - 16_200, -16_200), "20261111022908-04'30'");
+        assert_eq!(
+            format_pdf_date(ut + 3 * 3600, 3 * 3600),
+            "20261111095908+03'00'"
+        );
+        assert_eq!(
+            format_pdf_date(ut - 16_200, -16_200),
+            "20261111022908-04'30'"
+        );
         for (y, m, d) in [(1970, 1, 1), (2000, 2, 29), (2026, 11, 11), (2100, 12, 31)] {
             let (yy, mm, dd, ..) = super::super::pagexml::civil(days_from_civil(y, m, d) * 86400);
             assert_eq!((yy, mm as i64, dd as i64), (y, m, d));
@@ -815,13 +969,25 @@ mod tests {
         let now = pdf_date_now();
         let b = now.as_bytes();
         assert_eq!(b.len(), 21, "{now}");
-        assert!(b[..14].iter().all(u8::is_ascii_digit) && b"Z+-".contains(&b[14]) && &b[17..18] == b"'" && &b[20..] == b"'", "{now}");
+        assert!(
+            b[..14].iter().all(u8::is_ascii_digit)
+                && b"Z+-".contains(&b[14])
+                && &b[17..18] == b"'"
+                && &b[20..] == b"'",
+            "{now}"
+        );
         #[cfg(unix)]
         {
             // local time minus the offset is UTC again
-            let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64;
+            let secs = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_secs() as i64;
             let (local, offset) = local_time(secs).unwrap();
-            assert!((local - offset - secs).abs() <= 3600, "{local} {offset} {secs}"); // DST transitions aside
+            assert!(
+                (local - offset - secs).abs() <= 3600,
+                "{local} {offset} {secs}"
+            ); // DST transitions aside
         }
     }
 
@@ -841,9 +1007,18 @@ mod tests {
             let want = std::fs::read(dir.join(format!("{name}.obj"))).unwrap();
             let read = crate::io::decode(&file).unwrap().remove(0);
             let img = PdfImage::new(&read, Some(file));
-            assert_eq!(super::super::g4::encode(&img.pix).len() % 2 == 1, padded, "{name}");
+            assert_eq!(
+                super::super::g4::encode(&img.pix).len() % 2 == 1,
+                padded,
+                "{name}"
+            );
             let got = image_to_pdf_obj(&img, 11, 0).unwrap();
-            assert!(got == want, "{name}:\n{}\n---\n{}", String::from_utf8_lossy(&got), String::from_utf8_lossy(&want));
+            assert!(
+                got == want,
+                "{name}:\n{}\n---\n{}",
+                String::from_utf8_lossy(&got),
+                String::from_utf8_lossy(&want)
+            );
         }
     }
 }

@@ -46,7 +46,11 @@ pub enum Stl {
 }
 
 /// The C++ library Tesseract links against by default on this build target.
-pub const STL: Stl = if cfg!(any(target_vendor = "apple", target_os = "android", target_os = "freebsd")) {
+pub const STL: Stl = if cfg!(any(
+    target_vendor = "apple",
+    target_os = "android",
+    target_os = "freebsd"
+)) {
     Stl::Libcxx
 } else if cfg!(target_env = "msvc") {
     Stl::Msvc
@@ -261,7 +265,12 @@ mod libcxx {
         }
         true
     }
-    fn partition_right<T: Copy>(v: &mut [T], first0: usize, last0: usize, c: C<T>) -> (usize, bool) {
+    fn partition_right<T: Copy>(
+        v: &mut [T],
+        first0: usize,
+        last0: usize,
+        c: C<T>,
+    ) -> (usize, bool) {
         let begin = first0;
         let pivot = v[first0];
         let mut first = first0;
@@ -476,7 +485,14 @@ mod libcxx {
         }
     }
 
-    fn introsort<T: Copy>(v: &mut [T], mut first: usize, mut last: usize, c: C<T>, mut depth: i64, mut leftmost: bool) {
+    fn introsort<T: Copy>(
+        v: &mut [T],
+        mut first: usize,
+        mut last: usize,
+        c: C<T>,
+        mut depth: i64,
+        mut leftmost: bool,
+    ) {
         const LIMIT: usize = 24;
         const NINTHER: usize = 128;
         loop {
@@ -599,7 +615,13 @@ mod libstdcxx {
     /// branches they are well predicted on ordered or tied input.
     macro_rules! arm {
         ($comment:literal) => {
-            #[cfg(any(target_arch = "x86", target_arch = "x86_64", target_arch = "arm", target_arch = "aarch64", target_arch = "riscv64"))]
+            #[cfg(any(
+                target_arch = "x86",
+                target_arch = "x86_64",
+                target_arch = "arm",
+                target_arch = "aarch64",
+                target_arch = "riscv64"
+            ))]
             // SAFETY: an assembler comment; it emits nothing and touches no register or memory.
             unsafe {
                 core::arch::asm!($comment, options(nomem, nostack, preserves_flags))
@@ -619,7 +641,13 @@ mod libstdcxx {
     /// The SGI `__median` comparison tree over the elements at `a`, `b`, `c`: the position of the
     /// chosen element and its value.
     #[inline(always)]
-    fn median_of<T: Copy, F: Fn(&T, &T) -> bool>(v: &[T], a: usize, b: usize, c: usize, lt: &F) -> (usize, T) {
+    fn median_of<T: Copy, F: Fn(&T, &T) -> bool>(
+        v: &[T],
+        a: usize,
+        b: usize,
+        c: usize,
+        lt: &F,
+    ) -> (usize, T) {
         let (x, y, z) = (v[a], v[b], v[c]);
         if lt(&x, &y) {
             if lt(&y, &z) {
@@ -648,7 +676,12 @@ mod libstdcxx {
     /// `hi - 1` is swapped to `lo` and stays there as the pivot; `[lo + 1, hi)` is partitioned
     /// around it with the SGI unguarded loop. Returns the cut.
     #[inline]
-    fn partition_step<T: Copy, F: Fn(&T, &T) -> bool>(v: &mut [T], lo: usize, hi: usize, lt: &F) -> usize {
+    fn partition_step<T: Copy, F: Fn(&T, &T) -> bool>(
+        v: &mut [T],
+        lo: usize,
+        hi: usize,
+        lt: &F,
+    ) -> usize {
         lo + partition(&mut v[lo..hi], lt)
     }
 
@@ -683,7 +716,12 @@ mod libstdcxx {
     /// SGI `__unguarded_linear_insert` of `val == v[hole]`: moves it down while it is less than
     /// the element before it; something not greater than `val` must exist further left.
     #[inline(always)]
-    fn shift_down_unguarded<T: Copy, F: Fn(&T, &T) -> bool>(v: &mut [T], mut hole: usize, val: T, lt: &F) {
+    fn shift_down_unguarded<T: Copy, F: Fn(&T, &T) -> bool>(
+        v: &mut [T],
+        mut hole: usize,
+        val: T,
+        lt: &F,
+    ) {
         let mut prev = hole - 1;
         if !lt(&val, &v[prev]) {
             return; // already in place
@@ -742,7 +780,13 @@ mod libstdcxx {
     /// entry to [`adjust_heap`], a child below `h.len()` by the loop condition, or a parent of an
     /// index already in bounds. None depends on what the comparator returns.
     #[inline(always)]
-    fn push_heap<T: Copy, F: Fn(&T, &T) -> bool>(h: &mut [T], mut hole: usize, top: usize, val: T, lt: &F) {
+    fn push_heap<T: Copy, F: Fn(&T, &T) -> bool>(
+        h: &mut [T],
+        mut hole: usize,
+        top: usize,
+        val: T,
+        lt: &F,
+    ) {
         while hole > top {
             let parent = (hole - 1) / 2;
             // SAFETY: parent < hole < h.len()
@@ -794,13 +838,25 @@ mod libstdcxx {
     /// SGI three-iterator `__pop_heap`: the top of the heap `[base, base + len)` goes to `out`,
     /// `val` is sifted into the heap from the root.
     #[inline]
-    fn pop_heap_into<T: Copy, F: Fn(&T, &T) -> bool>(v: &mut [T], base: usize, len: usize, out: usize, val: T, lt: &F) {
+    fn pop_heap_into<T: Copy, F: Fn(&T, &T) -> bool>(
+        v: &mut [T],
+        base: usize,
+        len: usize,
+        out: usize,
+        val: T,
+        lt: &F,
+    ) {
         v[out] = v[base];
         adjust_heap(&mut v[base..base + len], 0, val, lt);
     }
 
     /// `make_heap` on `v[f..l]`.
-    pub(super) fn make_heap<T: Copy, F: Fn(&T, &T) -> bool>(v: &mut [T], f: usize, l: usize, lt: &F) {
+    pub(super) fn make_heap<T: Copy, F: Fn(&T, &T) -> bool>(
+        v: &mut [T],
+        f: usize,
+        l: usize,
+        lt: &F,
+    ) {
         let h = &mut v[f..l];
         let len = h.len();
         if len < 2 {
@@ -818,7 +874,12 @@ mod libstdcxx {
     }
 
     /// `sort_heap` on the heap `v[f..l]`.
-    pub(super) fn sort_heap<T: Copy, F: Fn(&T, &T) -> bool>(v: &mut [T], f: usize, l: usize, lt: &F) {
+    pub(super) fn sort_heap<T: Copy, F: Fn(&T, &T) -> bool>(
+        v: &mut [T],
+        f: usize,
+        l: usize,
+        lt: &F,
+    ) {
         let mut h = &mut v[f..l];
         while h.len() > 1 {
             // pop_heap: the top goes to the last slot, the last element is sifted in from the root
@@ -840,7 +901,13 @@ mod libstdcxx {
     }
 
     /// Introsort loop over `[lo, hi)`; the left part is continued in place, the right part recursed.
-    fn introsort_loop<T: Copy, F: Fn(&T, &T) -> bool>(v: &mut [T], lo: usize, mut hi: usize, mut depth: usize, lt: &F) {
+    fn introsort_loop<T: Copy, F: Fn(&T, &T) -> bool>(
+        v: &mut [T],
+        lo: usize,
+        mut hi: usize,
+        mut depth: usize,
+        lt: &F,
+    ) {
         while hi - lo > THRESHOLD {
             if depth == 0 {
                 heap_sort(v, lo, hi, lt);
@@ -869,7 +936,13 @@ mod libstdcxx {
     /// largest of them, is swapped to `nth`.
     #[cold]
     #[inline(never)]
-    fn heap_select<T: Copy, F: Fn(&T, &T) -> bool>(v: &mut [T], lo: usize, nth: usize, hi: usize, lt: &F) {
+    fn heap_select<T: Copy, F: Fn(&T, &T) -> bool>(
+        v: &mut [T],
+        lo: usize,
+        nth: usize,
+        hi: usize,
+        lt: &F,
+    ) {
         let mid = nth + 1;
         make_heap(v, lo, mid, lt);
         for i in mid..hi {
@@ -957,7 +1030,13 @@ mod msvc {
         }
     }
     /// `_Partition_by_pivot_unchecked(first, pfirst, last)` -> (pfirst, plast): equals in the middle
-    fn partition_by_pivot<T: Copy>(v: &mut [T], first: usize, mut pfirst: usize, last: usize, c: C<T>) -> (usize, usize) {
+    fn partition_by_pivot<T: Copy>(
+        v: &mut [T],
+        first: usize,
+        mut pfirst: usize,
+        last: usize,
+        c: C<T>,
+    ) -> (usize, usize) {
         let mut plast = pfirst + 1;
         while first < pfirst && !c(&v[pfirst - 1], &v[pfirst]) && !c(&v[pfirst], &v[pfirst - 1]) {
             pfirst -= 1;
@@ -1019,7 +1098,14 @@ mod msvc {
             }
         }
     }
-    fn push_heap_by_index<T: Copy>(v: &mut [T], f: usize, mut hole: usize, top: usize, val: T, c: C<T>) {
+    fn push_heap_by_index<T: Copy>(
+        v: &mut [T],
+        f: usize,
+        mut hole: usize,
+        top: usize,
+        val: T,
+        c: C<T>,
+    ) {
         while top < hole {
             let idx = (hole - 1) >> 1;
             if !c(&v[f + idx], &val) {
@@ -1030,7 +1116,14 @@ mod msvc {
         }
         v[f + hole] = val;
     }
-    fn pop_heap_hole_by_index<T: Copy>(v: &mut [T], f: usize, mut hole: usize, bottom: usize, val: T, c: C<T>) {
+    fn pop_heap_hole_by_index<T: Copy>(
+        v: &mut [T],
+        f: usize,
+        mut hole: usize,
+        bottom: usize,
+        val: T,
+        c: C<T>,
+    ) {
         let top = hole;
         let mut idx = hole;
         let max_non_leaf = (bottom - 1) >> 1;
@@ -1066,7 +1159,13 @@ mod msvc {
             pop_heap_hole_by_index(v, f, 0, l - f, val, c);
         }
     }
-    fn sort_unchecked<T: Copy>(v: &mut [T], mut first: usize, mut last: usize, mut ideal: isize, c: C<T>) {
+    fn sort_unchecked<T: Copy>(
+        v: &mut [T],
+        mut first: usize,
+        mut last: usize,
+        mut ideal: isize,
+        c: C<T>,
+    ) {
         loop {
             if last - first <= ISORT_MAX {
                 insertion_sort(v, first, last, c);
@@ -1128,7 +1227,10 @@ mod msvc {
 mod tests {
     use super::*;
 
-    const NS: [usize; 27] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 15, 16, 17, 23, 24, 25, 31, 32, 33, 40, 41, 60, 64, 100, 129, 150, 300, 1000];
+    const NS: [usize; 27] = [
+        0, 1, 2, 3, 4, 5, 6, 7, 8, 15, 16, 17, 23, 24, 25, 31, 32, 33, 40, 41, 60, 64, 100, 129,
+        150, 300, 1000,
+    ];
     const KS: [u32; 5] = [2, 3, 5, 17, 1000];
 
     /// Same inputs and same output format as `docker/cxxsort_ref.cpp`.
@@ -1150,7 +1252,10 @@ mod tests {
                     } else {
                         heap_sort_with(stl, &mut p, |a, b| a.0 < b.0);
                     }
-                    assert!(p.windows(2).all(|w| w[0].0 <= w[1].0), "{stl:?} not sorted k={k} n={n}");
+                    assert!(
+                        p.windows(2).all(|w| w[0].0 <= w[1].0),
+                        "{stl:?} not sorted k={k} n={n}"
+                    );
                     let mut s = format!("{} {k} {n}:", if kind == 0 { "sort" } else { "heap" });
                     for e in &p {
                         s += &format!(" {}", e.1);
@@ -1184,12 +1289,17 @@ mod tests {
                     })
                     .collect();
                 match stl {
-                    Stl::Libcxx if STL == Stl::Libcxx => crate::page::sort::nth_element(&mut p, n / 2, |a, b| a.0 < b.0),
+                    Stl::Libcxx if STL == Stl::Libcxx => {
+                        crate::page::sort::nth_element(&mut p, n / 2, |a, b| a.0 < b.0)
+                    }
                     Stl::Libcxx => return None,
                     _ => nth_element_with(stl, &mut p, n / 2, |a, b| a.0 < b.0),
                 }
                 if n > 0 {
-                    assert!(p[..n / 2].iter().all(|e| e.0 <= p[n / 2].0) && p[n / 2..].iter().all(|e| e.0 >= p[n / 2].0));
+                    assert!(
+                        p[..n / 2].iter().all(|e| e.0 <= p[n / 2].0)
+                            && p[n / 2..].iter().all(|e| e.0 >= p[n / 2].0)
+                    );
                 }
                 let mut s = format!("nth {k} {n}:");
                 for e in &p {
@@ -1254,7 +1364,10 @@ mod tests {
     fn msvc_sorted_and_permutation() {
         for l in dump(Stl::Msvc) {
             let (_, rest) = l.split_once(':').unwrap();
-            let mut idx: Vec<usize> = rest.split_whitespace().map(|t| t.parse().unwrap()).collect();
+            let mut idx: Vec<usize> = rest
+                .split_whitespace()
+                .map(|t| t.parse().unwrap())
+                .collect();
             let n = idx.len();
             idx.sort();
             assert_eq!(idx, (0..n).collect::<Vec<_>>());
@@ -1265,7 +1378,9 @@ mod tests {
     /// the platform's real C++ output (docker/cxxsort_ref.cpp) (on CI, on every platform).
     #[test]
     fn platform_ref_file() {
-        let Some(p) = std::env::var_os("TESSEROXIDE_CXXSORT_REF") else { return };
+        let Some(p) = std::env::var_os("TESSEROXIDE_CXXSORT_REF") else {
+            return;
+        };
         // TESSEROXIDE_CXXSORT_STL=libcxx|libstdcxx|msvc: compare against another library instead of the default
         let stl = match std::env::var("TESSEROXIDE_CXXSORT_STL").as_deref() {
             Ok("libcxx") => Stl::Libcxx,
@@ -1334,12 +1449,20 @@ mod tests {
 
     fn vids(v: &[u32]) -> String {
         let s: String = v.iter().map(|x| format!(" {x}")).collect();
-        if v.len() <= 2000 { s } else { format!(" #{:016x}", fnv_str(0xcbf2_9ce4_8422_2325, &s)) }
+        if v.len() <= 2000 {
+            s
+        } else {
+            format!(" #{:016x}", fnv_str(0xcbf2_9ce4_8422_2325, &s))
+        }
     }
 
     /// op: 0 sort, 1 make_heap + sort_heap, 2 nth_element at `at`; returns the original indices.
     fn vrun(stl: Stl, keys: &[u32], op: usize, at: usize) -> Vec<u32> {
-        let mut v: Vec<(u32, u32)> = keys.iter().enumerate().map(|(i, &k)| (k, i as u32)).collect();
+        let mut v: Vec<(u32, u32)> = keys
+            .iter()
+            .enumerate()
+            .map(|(i, &k)| (k, i as u32))
+            .collect();
         let less = |a: &(u32, u32), b: &(u32, u32)| a.0 < b.0;
         match op {
             0 => sort_with(stl, &mut v, less),
@@ -1392,7 +1515,10 @@ mod tests {
                 for rep in 0..3 {
                     let k = vkeys(&mut r, n, d);
                     for op in 0..2 {
-                        out.push(("small", vhead("small", op, n, d as u64, rep) + &vids(&vrun(stl, &k, op, 0))));
+                        out.push((
+                            "small",
+                            vhead("small", op, n, d as u64, rep) + &vids(&vrun(stl, &k, op, 0)),
+                        ));
                     }
                 }
             }
@@ -1402,7 +1528,10 @@ mod tests {
                 for _rep in 0..2 {
                     let k = vkeys(&mut r, n, d);
                     for at in 0..=n {
-                        out.push(("nth", vhead("nth", 2, n, d as u64, at as u64) + &vids(&vrun(stl, &k, 2, at))));
+                        out.push((
+                            "nth",
+                            vhead("nth", 2, n, d as u64, at as u64) + &vids(&vrun(stl, &k, 2, at)),
+                        ));
                     }
                 }
             }
@@ -1414,7 +1543,10 @@ mod tests {
                 let at = r.below(n as u64) as usize;
                 for op in 0..3 {
                     let b = if op == 2 { at as u64 } else { rep };
-                    out.push(("thresh", vhead("thresh", op, n, d as u64, b) + &vids(&vrun(stl, &k, op, at))));
+                    out.push((
+                        "thresh",
+                        vhead("thresh", op, n, d as u64, b) + &vids(&vrun(stl, &k, op, at)),
+                    ));
                 }
             }
         }
@@ -1422,25 +1554,43 @@ mod tests {
             for d in 0..ND {
                 let k = vkeys(&mut r, n, d);
                 for op in 0..2 {
-                    out.push(("large", vhead("large", op, n, d as u64, 0) + &vids(&vrun(stl, &k, op, 0))));
+                    out.push((
+                        "large",
+                        vhead("large", op, n, d as u64, 0) + &vids(&vrun(stl, &k, op, 0)),
+                    ));
                 }
                 for at in [0, n / 3, n / 2, n - 1] {
-                    out.push(("large", vhead("large", 2, n, d as u64, at as u64) + &vids(&vrun(stl, &k, 2, at))));
+                    out.push((
+                        "large",
+                        vhead("large", 2, n, d as u64, at as u64) + &vids(&vrun(stl, &k, 2, at)),
+                    ));
                 }
             }
         }
         for n in [17, 18, 33, 64, 100, 257, 1000, 4096, 20000] {
             for op in [0, 2] {
-                let ats = if op == 0 { vec![n / 2] } else { vec![n / 2, n / 3, 0, 1, n - 2, n - 1] };
+                let ats = if op == 0 {
+                    vec![n / 2]
+                } else {
+                    vec![n / 2, n / 3, 0, 1, n - 2, n - 1]
+                };
                 for at in ats {
                     let (k, nc) = antiqsort(stl, n, op, at);
                     out.push(("anti", vhead("anti", op, n, at as u64, nc) + &vids(&k)));
                     for op2 in 0..3 {
-                        out.push(("anti", vhead("antifix", op2, n, at as u64, op as u64) + &vids(&vrun(stl, &k, op2, at))));
+                        out.push((
+                            "anti",
+                            vhead("antifix", op2, n, at as u64, op as u64)
+                                + &vids(&vrun(stl, &k, op2, at)),
+                        ));
                     }
                     let half: Vec<u32> = k.iter().map(|x| x / 2).collect();
                     for op2 in 0..3 {
-                        out.push(("anti", vhead("antitie", op2, n, at as u64, op as u64) + &vids(&vrun(stl, &half, op2, at))));
+                        out.push((
+                            "anti",
+                            vhead("antitie", op2, n, at as u64, op as u64)
+                                + &vids(&vrun(stl, &half, op2, at)),
+                        ));
                     }
                 }
             }
@@ -1462,13 +1612,21 @@ mod tests {
     fn extended_vectors_match_real_output() {
         let lines = vectors(Stl::Libstdcxx);
         for (cat, want) in VECTORS_LIBSTDCXX {
-            let got = lines.iter().filter(|l| l.0 == cat).fold(0xcbf2_9ce4_8422_2325, |h, l| fnv_str(fnv_str(h, &l.1), "\n"));
+            let got = lines
+                .iter()
+                .filter(|l| l.0 == cat)
+                .fold(0xcbf2_9ce4_8422_2325, |h, l| {
+                    fnv_str(fnv_str(h, &l.1), "\n")
+                });
             assert_eq!(got, want, "libstdc++ {cat}: {got:016x}");
         }
         // TESSEROXIDE_CXXSORT_VECTORS=<generator output>: line-by-line comparison (to locate a difference)
         if let Some(p) = std::env::var_os("TESSEROXIDE_CXXSORT_VECTORS") {
             let want = std::fs::read_to_string(p).unwrap();
-            let want: Vec<&str> = want.lines().filter(|l| !l.starts_with("fnv ") && !l.starts_with("hash ")).collect();
+            let want: Vec<&str> = want
+                .lines()
+                .filter(|l| !l.starts_with("fnv ") && !l.starts_with("hash "))
+                .collect();
             assert_eq!(want.len(), lines.len());
             for (g, w) in lines.iter().zip(want) {
                 assert_eq!(g.1, w);

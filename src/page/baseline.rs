@@ -8,8 +8,11 @@
 #![allow(dead_code)]
 
 use super::blobbox::Heap;
-use super::geom::{int_cast_rounded, DetLineFit, FCoord, ICoord, Llsq, QSpline, Stats, TBox};
-use super::makerow::{compute_block_xheight, compute_row_xheight, make_spline_rows, pre_associate_blobs, separate_underlines};
+use super::geom::{DetLineFit, FCoord, ICoord, Llsq, QSpline, Stats, TBox, int_cast_rounded};
+use super::makerow::{
+    compute_block_xheight, compute_row_xheight, make_spline_rows, pre_associate_blobs,
+    separate_underlines,
+};
 use std::f64::consts::PI;
 
 const K_MAX_DISPLACEMENTS_MODES: usize = 3;
@@ -83,7 +86,9 @@ impl BaselineRow {
         h.row_set_parallel_line(self.row, gradient as f32, para_c, self.error as f32);
     }
     fn space_between(&self, o: &BaselineRow) -> f64 {
-        let x = ((self.bounding_box.l.max(o.bounding_box.l) + self.bounding_box.r.min(o.bounding_box.r)) as f32) / 2.0;
+        let x = ((self.bounding_box.l.max(o.bounding_box.l)
+            + self.bounding_box.r.min(o.bounding_box.r)) as f32)
+            / 2.0;
         let y = ((self.straight_y_at_x(x as f64) + o.straight_y_at_x(x as f64)) / 2.0) as f32;
         let pt = FCoord::new(x, y);
         (self.perp_distance_from_baseline(pt) + o.perp_distance_from_baseline(pt)) as f64
@@ -121,7 +126,8 @@ impl BaselineRow {
             let bx = h.bb[b as usize].bx;
             let x_middle = (bx.l + bx.r) / 2;
             let bp = h.bb[b as usize].baseline_y;
-            self.fitter.add_hw(ICoord::new(x_middle, bp), bx.width() / 2);
+            self.fitter
+                .add_hw(ICoord::new(x_middle, bp), bx.width() / 2);
             llsq.add(x_middle as f64, bp as f64);
         }
         let (err, p1, p2) = self.fitter.fit();
@@ -161,7 +167,13 @@ impl BaselineRow {
         let t = self.displacement_modes[0];
         self.fit_constrained_if_better(direction, 0.0, t);
     }
-    fn adjust_to_grid(&mut self, h: &Heap, direction: FCoord, line_spacing: f64, line_offset: f64) -> f64 {
+    fn adjust_to_grid(
+        &mut self,
+        h: &Heap,
+        direction: FCoord,
+        line_spacing: f64,
+        line_offset: f64,
+    ) -> f64 {
         if h.bbl.empty(h.rows[self.row as usize].blobs) {
             return line_offset;
         }
@@ -191,7 +203,10 @@ impl BaselineRow {
         let (mut mn, mut mx) = (f32::MAX as f64, -(f32::MAX as f64));
         for b in h.bbl.ids(h.rows[self.row as usize].blobs) {
             let bx = h.bb[b as usize].bx;
-            let pos = FCoord::new((bx.l + bx.r) as f32 / 2.0, h.bb[b as usize].baseline_y as f32);
+            let pos = FCoord::new(
+                (bx.l + bx.r) as f32 / 2.0,
+                h.bb[b as usize].baseline_y as f32,
+            );
             let off = direction.cross(pos) as f64;
             dists.push(off);
             if off < mn {
@@ -210,14 +225,27 @@ impl BaselineRow {
             self.displacement_modes.push(q * key as f64);
         }
     }
-    fn fit_constrained_if_better(&mut self, direction: FCoord, cheat_allowance: f64, target_offset: f64) {
+    fn fit_constrained_if_better(
+        &mut self,
+        direction: FCoord,
+        cheat_allowance: f64,
+        target_offset: f64,
+    ) {
         let halfrange = self.fit_halfrange * direction.length() as f64;
-        let (err, line_pt) = self.fitter.constrained_fit(direction, target_offset - halfrange, target_offset + halfrange);
+        let (err, line_pt) = self.fitter.constrained_fit(
+            direction,
+            target_offset - halfrange,
+            target_offset + halfrange,
+        );
         let new_error = err - cheat_allowance;
         let old_angle = self.angle();
         let new_angle = direction.angle() as f64;
-        let new_good = new_error <= self.max_baseline_error && (cheat_allowance > 0.0 || self.fitter.sufficient_points());
-        if new_error <= self.error || (!self.good && new_good) || (new_angle - old_angle).abs() > K_MAX_SKEW_DEVIATION {
+        let new_good = new_error <= self.max_baseline_error
+            && (cheat_allowance > 0.0 || self.fitter.sufficient_points());
+        if new_error <= self.error
+            || (!self.good && new_good)
+            || (new_angle - old_angle).abs() > K_MAX_SKEW_DEVIATION
+        {
             self.error = new_error;
             self.pt1 = FCoord::from_i(line_pt);
             self.pt2 = self.pt1 + direction;
@@ -257,7 +285,16 @@ impl BaselineBlock {
             });
             rows.push(BaselineRow::new(h, ls, r));
         }
-        BaselineBlock { tb, non_text, good_skew_angle: false, skew_angle: 0.0, line_spacing: ls, line_offset: 0.0, model_error: 0.0, rows }
+        BaselineBlock {
+            tb,
+            non_text,
+            good_skew_angle: false,
+            skew_angle: 0.0,
+            line_spacing: ls,
+            line_offset: 0.0,
+            model_error: 0.0,
+            rows,
+        }
     }
 
     fn fit_baselines_and_find_skew(&mut self, h: &mut Heap, use_box_bottoms: bool) -> bool {
@@ -300,9 +337,17 @@ impl BaselineBlock {
             return;
         }
         let mut best_row = 0usize;
-        let mut best_error = spacing_model_error(self.rows[0].perp_disp(direction), self.line_spacing, self.line_offset);
+        let mut best_error = spacing_model_error(
+            self.rows[0].perp_disp(direction),
+            self.line_spacing,
+            self.line_offset,
+        );
         for r in 1..self.rows.len() {
-            let error = spacing_model_error(self.rows[r].perp_disp(direction), self.line_spacing, self.line_offset);
+            let error = spacing_model_error(
+                self.rows[r].perp_disp(direction),
+                self.line_spacing,
+                self.line_offset,
+            );
             if error < best_error {
                 best_error = error;
                 best_row = r;
@@ -401,12 +446,30 @@ impl BaselineBlock {
         let mut offsets = [0f64; 3];
         let mut errors = [0f64; 3];
         let mut index_range = 0;
-        errors[0] = self.fit_line_spacing_model(positions, self.line_spacing, &mut spacings[0], &mut offsets[0], Some(&mut index_range));
+        errors[0] = self.fit_line_spacing_model(
+            positions,
+            self.line_spacing,
+            &mut spacings[0],
+            &mut offsets[0],
+            Some(&mut index_range),
+        );
         if index_range > 1 {
             let spacing_plus = self.line_spacing / (1.0 + 1.0 / index_range as f64);
-            errors[1] = self.fit_line_spacing_model(positions, spacing_plus, &mut spacings[1], &mut offsets[1], None);
+            errors[1] = self.fit_line_spacing_model(
+                positions,
+                spacing_plus,
+                &mut spacings[1],
+                &mut offsets[1],
+                None,
+            );
             let spacing_minus = self.line_spacing / (1.0 - 1.0 / index_range as f64);
-            errors[2] = self.fit_line_spacing_model(positions, spacing_minus, &mut spacings[2], &mut offsets[2], None);
+            errors[2] = self.fit_line_spacing_model(
+                positions,
+                spacing_minus,
+                &mut spacings[2],
+                &mut offsets[2],
+                None,
+            );
             for i in 1..=2 {
                 if errors[i] < errors[0] {
                     spacings[0] = spacings[i];
@@ -422,7 +485,14 @@ impl BaselineBlock {
         }
     }
 
-    fn fit_line_spacing_model(&self, positions: &[f64], m_in: f64, m_out: &mut f64, c_out: &mut f64, index_delta: Option<&mut i32>) -> f64 {
+    fn fit_line_spacing_model(
+        &self,
+        positions: &[f64],
+        m_in: f64,
+        m_out: &mut f64,
+        c_out: &mut f64,
+        index_delta: Option<&mut i32>,
+    ) -> f64 {
         if m_in == 0.0 || positions.len() < 2 {
             *m_out = m_in;
             *c_out = 0.0;
@@ -479,7 +549,8 @@ impl BaselineBlock {
             let ls = h.to_blocks[tb as usize].line_size;
             for r in h.rowl.ids(h.to_blocks[tb as usize].rows) {
                 let (m, c) = (h.rows[r as usize].m, h.rows[r as usize].c);
-                h.rows[r as usize].baseline = QSpline::from_coeffs(&[bb.l, bb.r], &[(0.0, m as f64, c as f64)]);
+                h.rows[r as usize].baseline =
+                    QSpline::from_coeffs(&[bb.l, bb.r], &[(0.0, m as f64, c as f64)]);
                 compute_row_xheight(h, tb, r, m, ls as i32);
             }
         }
@@ -494,7 +565,13 @@ impl BaselineBlock {
 
 /// `BaselineDetect::ComputeStraightBaselines` + `ComputeBaselineSplinesAndXheights`.
 /// `page_skew`: the reskew passed to textord; `enable_splines` = pageseg_mode != PSM_RAW_LINE.
-pub fn baseline_detect(h: &mut Heap, tbs: &[u32], page_skew: FCoord, use_box_bottoms: bool, enable_splines: bool) {
+pub fn baseline_detect(
+    h: &mut Heap,
+    tbs: &[u32],
+    page_skew: FCoord,
+    use_box_bottoms: bool,
+    enable_splines: bool,
+) {
     let mut blocks: Vec<BaselineBlock> = tbs
         .iter()
         .map(|&tb| {
@@ -505,9 +582,17 @@ pub fn baseline_detect(h: &mut Heap, tbs: &[u32], page_skew: FCoord, use_box_bot
     // ComputeStraightBaselines. The rows' fits are independent: each reads only its own blobs, whose
     // baseline positions (written by FitBaseline, per blob) are estimated first. Estimates and fits run in
     // parallel; the results are used in block/row order.
-    let fit_rows: Vec<(usize, usize)> = blocks.iter().enumerate().filter(|(_, b)| !b.non_text).flat_map(|(bi, b)| (0..b.rows.len()).map(move |ri| (bi, ri))).collect();
+    let fit_rows: Vec<(usize, usize)> = blocks
+        .iter()
+        .enumerate()
+        .filter(|(_, b)| !b.non_text)
+        .flat_map(|(bi, b)| (0..b.rows.len()).map(move |ri| (bi, ri)))
+        .collect();
     if !use_box_bottoms {
-        let blobs: Vec<u32> = fit_rows.iter().flat_map(|&(bi, ri)| h.bbl.ids(h.rows[blocks[bi].rows[ri].row as usize].blobs)).collect();
+        let blobs: Vec<u32> = fit_rows
+            .iter()
+            .flat_map(|&(bi, ri)| h.bbl.ids(h.rows[blocks[bi].rows[ri].row as usize].blobs))
+            .collect();
         let hr: &Heap = h;
         let ys = super::par::map(&blobs, 256, |&b| hr.estimated_baseline_position(b));
         for (&b, y) in blobs.iter().zip(ys) {
@@ -549,9 +634,15 @@ pub fn baseline_detect(h: &mut Heap, tbs: &[u32], page_skew: FCoord, use_box_bot
     }
     if std::env::var_os("BLDBG").is_some() {
         for b in &blocks {
-            eprintln!("BLBLOCK skew {} spacing {} offset {} err {}", b.skew_angle, b.line_spacing, b.line_offset, b.model_error);
+            eprintln!(
+                "BLBLOCK skew {} spacing {} offset {} err {}",
+                b.skew_angle, b.line_spacing, b.line_offset, b.model_error
+            );
             for r in &b.rows {
-                eprintln!(" BLROW {} {} {} {} err {} good {}", r.pt1.x, r.pt1.y, r.pt2.x, r.pt2.y, r.error, r.good as i32);
+                eprintln!(
+                    " BLROW {} {} {} {} err {} good {}",
+                    r.pt1.x, r.pt1.y, r.pt2.x, r.pt2.y, r.error, r.good as i32
+                );
             }
         }
     }

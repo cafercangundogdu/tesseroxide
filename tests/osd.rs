@@ -9,12 +9,18 @@ use tesseroxide::osd::{self, OsdModel, OsdParams};
 
 #[test]
 fn ref_osd_psm0() {
-    let Some(r) = ref_dir("ref_osd_psm0") else { return };
+    let Some(r) = ref_dir("ref_osd_psm0") else {
+        return;
+    };
     let exp = r.join("osd/expected");
     let list = exp.join("list.txt");
     let model_path = r.join("qa/tessdata/fast/osd.traineddata");
     if !list.is_file() || !model_path.is_file() {
-        eprintln!("[skipped] ref_osd_psm0: {} or {} missing", list.display(), model_path.display());
+        eprintln!(
+            "[skipped] ref_osd_psm0: {} or {} missing",
+            list.display(),
+            model_path.display()
+        );
         return;
     }
     let model = OsdModel::load(&model_path).unwrap();
@@ -37,11 +43,18 @@ fn ref_osd_psm0() {
                         let pix = im.tesseract_input().to_pix();
                         let dpi = tesseroxide::page::thresh::effective_dpi(im.yres, 0);
                         // 1 bpp input is not thresholded (Tesseract uses the raw bits)
-                        let tp = tesseroxide::page::thresh::ThresholdParams { binary_input: im.depth == 1, ..*tp };
-                        let (res, _) = osd::detect_page(model, (&pix).into(), im.xres, dpi, &tp, params).unwrap();
+                        let tp = tesseroxide::page::thresh::ThresholdParams {
+                            binary_input: im.depth == 1,
+                            ..*tp
+                        };
+                        let (res, _) =
+                            osd::detect_page(model, (&pix).into(), im.xres, dpi, &tp, params)
+                                .unwrap();
                         let got = res.map(|r| r.to_tesseract_text(0)).unwrap_or_default();
                         if got != want {
-                            fails.push(format!("  {img}:\n    tesseroxide: {got:?}\n    ref:    {want:?}"));
+                            fails.push(format!(
+                                "  {img}:\n    tesseroxide: {got:?}\n    ref:    {want:?}"
+                            ));
                         }
                     }
                     fails

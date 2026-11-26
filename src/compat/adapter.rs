@@ -17,7 +17,7 @@ use crate::multilang::MultiEngine;
 use crate::netinput::Pix;
 use crate::params;
 pub use crate::params::Params;
-use crate::render::{self, pdf::PdfImage, Format, PageInput, RenderOptions};
+use crate::render::{self, Format, PageInput, RenderOptions, pdf::PdfImage};
 use crate::result::Page;
 use std::path::Path;
 use std::sync::Arc;
@@ -27,7 +27,12 @@ use std::sync::Arc;
 /// Loads the `-l a+b+c` languages from `datadir` (`Tesseract::init_tesseract`): language config, `configs`
 /// (config file names), `vars` (`-c name=value`; `--oem` arrives here as `tessedit_ocr_engine_mode`).
 /// Returns: the engine (`None` if no language could be loaded) + the messages Tesseract would write to stderr.
-pub fn load_languages(datadir: &str, langs: &str, configs: &[String], vars: &[(String, String)]) -> (Option<MultiEngine>, Vec<String>) {
+pub fn load_languages(
+    datadir: &str,
+    langs: &str,
+    configs: &[String],
+    vars: &[(String, String)],
+) -> (Option<MultiEngine>, Vec<String>) {
     match MultiEngine::load_logged(Path::new(datadir), langs, configs, vars) {
         Ok(mut m) => {
             let w = std::mem::take(&mut m.warnings);
@@ -79,17 +84,23 @@ pub fn load_language_bytes(
     let r = params::load_engine(data, "", &p).and_then(|(engine, w)| {
         warn.extend(w);
         let us = params::lstm_unicharset_ext(data, &engine)?;
-        Ok(MultiEngine::from_engines(vec![(lang.to_string(), engine, p, us)]))
+        Ok(MultiEngine::from_engines(vec![(
+            lang.to_string(),
+            engine,
+            p,
+            us,
+        )]))
     });
     match r {
         Ok(m) => Ok((m, warn)),
         Err(e) => {
-            warn.extend(crate::multilang::load_failure_messages(data, &path, lang, oem, &e));
+            warn.extend(crate::multilang::load_failure_messages(
+                data, &path, lang, oem, &e,
+            ));
             Err(super::with_tessdata_hint(warn))
         }
     }
 }
-
 
 // ============================================================ 3. image reading
 
@@ -104,7 +115,9 @@ pub struct SourceImage {
 
 impl SourceImage {
     /// `render::pdf::PdfImage` (with the SetImage conversions applied)
-    pub fn pdf_image(&self) -> PdfImage { PdfImage::new(&self.image, self.file.as_ref().map(|f| f.to_vec())) }
+    pub fn pdf_image(&self) -> PdfImage {
+        PdfImage::new(&self.image, self.file.as_ref().map(|f| f.to_vec()))
+    }
 
     /// [`SourceImage::pdf_image`] consuming the source: the pixels are moved, not copied, when Tesseract's
     /// SetImage keeps the image as is.
@@ -113,15 +126,27 @@ impl SourceImage {
             std::borrow::Cow::Owned(o) => Some(o),
             std::borrow::Cow::Borrowed(_) => None,
         };
-        let file = self.file.map(|f| Arc::try_unwrap(f).unwrap_or_else(|a| (*a).clone()));
-        PdfImage { pix: converted.unwrap_or(self.image), file }
+        let file = self
+            .file
+            .map(|f| Arc::try_unwrap(f).unwrap_or_else(|a| (*a).clone()));
+        PdfImage {
+            pix: converted.unwrap_or(self.image),
+            file,
+        }
     }
 
     /// Image built from a raw buffer/`Pix` (no file): 8 bpp gray or 32 bpp RGB.
     pub fn from_pix(p: &Pix) -> SourceImage {
         let image = match p {
             Pix::Gray(g) => io::Image::from_raster(g.w, g.h, 8, g.data.clone()),
-            Pix::Rgb(c) => io::Image::from_words(c.w, c.h, c.data.chunks_exact(3).map(|q| ((q[0] as u32) << 24) | ((q[1] as u32) << 16) | ((q[2] as u32) << 8)).collect()),
+            Pix::Rgb(c) => io::Image::from_words(
+                c.w,
+                c.h,
+                c.data
+                    .chunks_exact(3)
+                    .map(|q| ((q[0] as u32) << 24) | ((q[1] as u32) << 16) | ((q[2] as u32) << 8))
+                    .collect(),
+            ),
         };
         SourceImage { image, file: None }
     }
@@ -143,13 +168,25 @@ pub fn decode_image(bytes: &[u8]) -> Result<Option<Vec<DecodedPage>>> {
         return Ok(None);
     }
     let imgs = io::decode(bytes)?;
-    let file = if imgs.len() == 1 { Some(Arc::new(bytes.to_vec())) } else { None };
-    Ok(Some(imgs.into_iter().map(|image| page_from_image(image, file.clone())).collect()))
+    let file = if imgs.len() == 1 {
+        Some(Arc::new(bytes.to_vec()))
+    } else {
+        None
+    };
+    Ok(Some(
+        imgs.into_iter()
+            .map(|image| page_from_image(image, file.clone()))
+            .collect(),
+    ))
 }
 
 /// Page from a decoded image (`file`: bytes of a single-page file, for direct PDF embedding).
 pub fn page_from_image(image: io::Image, file: Option<Arc<Vec<u8>>>) -> DecodedPage {
-    DecodedPage { pix: image.to_pix(), dpi: image.yres, source: Arc::new(SourceImage { image, file }) }
+    DecodedPage {
+        pix: image.to_pix(),
+        dpi: image.yres,
+        source: Arc::new(SourceImage { image, file }),
+    }
 }
 
 /// The first page of an in-memory image file and whether the file has more than one page (`None`: unknown
@@ -185,15 +222,34 @@ impl PixBackedSource {
         let h = &self.header;
         let mut image = match pix {
             Pix::Gray(g) if h.depth == 8 => io::Image::from_raster(g.w, g.h, 8, g.data.clone()),
-            Pix::Gray(g) => io::Image::from_words(g.w, g.h, g.data.iter().map(|&v| v as u32 * 0x0101_0100 | self.alpha as u32).collect()),
+            Pix::Gray(g) => io::Image::from_words(
+                g.w,
+                g.h,
+                g.data
+                    .iter()
+                    .map(|&v| v as u32 * 0x0101_0100 | self.alpha as u32)
+                    .collect(),
+            ),
             Pix::Rgb(c) => io::Image::from_words(
                 c.w,
                 c.h,
-                c.data.chunks_exact(3).map(|q| (q[0] as u32) << 24 | (q[1] as u32) << 16 | (q[2] as u32) << 8 | self.alpha as u32).collect(),
+                c.data
+                    .chunks_exact(3)
+                    .map(|q| {
+                        (q[0] as u32) << 24
+                            | (q[1] as u32) << 16
+                            | (q[2] as u32) << 8
+                            | self.alpha as u32
+                    })
+                    .collect(),
             ),
         };
-        (image.spp, image.cmap, image.xres, image.yres, image.format) = (h.spp, h.cmap.clone(), h.xres, h.yres, h.format);
-        SourceImage { image, file: self.file.clone() }
+        (image.spp, image.cmap, image.xres, image.yres, image.format) =
+            (h.spp, h.cmap.clone(), h.xres, h.yres, h.format);
+        SourceImage {
+            image,
+            file: self.file.clone(),
+        }
     }
 }
 
@@ -202,7 +258,10 @@ impl SourceImage {
     /// the source can be rebuilt exactly from the recognition image: 8 bpp gray without palette (the same
     /// bytes; the buffer is moved, not copied) and 32 bpp RGB (spp 3, no palette) whose alpha bytes are all
     /// equal. Otherwise (palette, 1/2/4/16 bpp, alpha channel) the source is kept as decoded.
-    pub fn split(image: io::Image, file: Option<Arc<Vec<u8>>>) -> (Pix, std::result::Result<SourceImage, PixBackedSource>) {
+    pub fn split(
+        image: io::Image,
+        file: Option<Arc<Vec<u8>>>,
+    ) -> (Pix, std::result::Result<SourceImage, PixBackedSource>) {
         let alpha = match (image.depth, image.spp, &image.cmap) {
             (8, _, None) => Some(0),
             (32, 3, None) => {
@@ -215,7 +274,14 @@ impl SourceImage {
         match alpha {
             Some(alpha) => {
                 let header = image.header_only();
-                (image.into_pix(), Err(PixBackedSource { header, alpha, file }))
+                (
+                    image.into_pix(),
+                    Err(PixBackedSource {
+                        header,
+                        alpha,
+                        file,
+                    }),
+                )
             }
             None => (image.to_pix(), Ok(SourceImage { image, file })),
         }
@@ -254,16 +320,29 @@ pub fn page_threads() -> usize {
     static N: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
     let d = *N.get_or_init(|| {
         crate::platform::apply_caller_placement();
-        let env = |k: &str| std::env::var(k).ok().and_then(|v| v.trim().parse::<usize>().ok()).filter(|&n| n > 0);
-        env("TESSEROXIDE_THREADS").or_else(|| env("OMP_THREAD_LIMIT")).unwrap_or_else(|| {
-            // Hybrid CPUs: at most one thread per physical P-core. Page layout is half serial and
-            // the parallel parts gain nothing past ~4-8 threads; E-core / SMT-sibling threads only
-            // add stragglers (i9-14900K PSM 3, 38 pages: 8 threads on P 2.28 s, 16 on P+HT 2.25 s,
-            // 32 on P+E 2.59-2.66 s).
-            let topo = crate::platform::cpu_topology();
-            let cap = if topo.is_hybrid() { topo.perf_phys.len().clamp(1, DEFAULT_MAX_THREADS) } else { DEFAULT_MAX_THREADS };
-            std::thread::available_parallelism().map_or(1, |n| n.get()).min(cap)
-        })
+        let env = |k: &str| {
+            std::env::var(k)
+                .ok()
+                .and_then(|v| v.trim().parse::<usize>().ok())
+                .filter(|&n| n > 0)
+        };
+        env("TESSEROXIDE_THREADS")
+            .or_else(|| env("OMP_THREAD_LIMIT"))
+            .unwrap_or_else(|| {
+                // Hybrid CPUs: at most one thread per physical P-core. Page layout is half serial and
+                // the parallel parts gain nothing past ~4-8 threads; E-core / SMT-sibling threads only
+                // add stragglers (i9-14900K PSM 3, 38 pages: 8 threads on P 2.28 s, 16 on P+HT 2.25 s,
+                // 32 on P+E 2.59-2.66 s).
+                let topo = crate::platform::cpu_topology();
+                let cap = if topo.is_hybrid() {
+                    topo.perf_phys.len().clamp(1, DEFAULT_MAX_THREADS)
+                } else {
+                    DEFAULT_MAX_THREADS
+                };
+                std::thread::available_parallelism()
+                    .map_or(1, |n| n.get())
+                    .min(cap)
+            })
     });
     page_threads_override().unwrap_or(d)
 }
@@ -272,7 +351,9 @@ static THREADS_OVERRIDE: std::sync::atomic::AtomicUsize = std::sync::atomic::Ato
 
 /// Fixes the in-page thread budget for the whole process (CLI `--threads N`), above the environment
 /// variables of [`page_threads`]; also the per-worker budget of page batches (`--jobs`). 0 = policy.
-pub fn set_page_threads(n: usize) { THREADS_OVERRIDE.store(n, std::sync::atomic::Ordering::Relaxed); }
+pub fn set_page_threads(n: usize) {
+    THREADS_OVERRIDE.store(n, std::sync::atomic::Ordering::Relaxed);
+}
 
 /// The value set by [`set_page_threads`], if any.
 pub fn page_threads_override() -> Option<usize> {
@@ -288,14 +369,24 @@ pub struct Recognized {
 }
 
 /// PSM values supported in this version (all of them; 0/1/12 require `osd.traineddata`).
-pub fn psm_supported(p: i32) -> bool { (0..=13).contains(&p) }
+pub fn psm_supported(p: i32) -> bool {
+    (0..=13).contains(&p)
+}
 
 /// Recognizes a page (or a `SetRectangle` region); PSM and the other settings come from the main language's
 /// parameters (`PageOptions::from_params`). `dpi`: source resolution (0 = unknown).
 /// `osd`: PSM 1/12 orientation and script detection context (`None`: no OSD). `binary`: input is 1 bpp (not thresholded).
 /// `messages`: the layout analysis `tprintf` messages (in Tesseract order) are appended here.
 /// `input_name`: `SetInputName` (UNLV zone file lookup, see [`crate::page::uzn`]).
-pub fn recognize_page(m: &MultiEngine, img: &Pix, dpi: i32, osd: Option<Arc<crate::osd::OsdCtx>>, binary: bool, messages: Option<crate::page::lparams::Messages>, input_name: Option<&str>) -> Result<Recognized> {
+pub fn recognize_page(
+    m: &MultiEngine,
+    img: &Pix,
+    dpi: i32,
+    osd: Option<Arc<crate::osd::OsdCtx>>,
+    binary: bool,
+    messages: Option<crate::page::lparams::Messages>,
+    input_name: Option<&str>,
+) -> Result<Recognized> {
     let mut opt = crate::page::api::PageOptions::from_params(m.main_params(), dpi);
     opt.threads = page_threads();
     opt.osd = osd;
@@ -330,7 +421,11 @@ pub fn recognize_page_threads(
 /// `AnalyseLayout` path; `Recognize` itself recognizes, and PSM 2 and 3 are the same mode for every
 /// `PSM_*_ENABLED` predicate (publictypes.h), so it runs as PSM 3 here. The page engine's own PSM 2 is
 /// the layout-only result ([`analyse_layout_page`]).
-fn recognize_with(m: &MultiEngine, img: &Pix, mut opt: crate::page::api::PageOptions) -> Result<Recognized> {
+fn recognize_with(
+    m: &MultiEngine,
+    img: &Pix,
+    mut opt: crate::page::api::PageOptions,
+) -> Result<Recognized> {
     if opt.psm == psm::AUTO_ONLY {
         opt.psm = psm::AUTO;
     }
@@ -341,7 +436,13 @@ fn recognize_with(m: &MultiEngine, img: &Pix, mut opt: crate::page::api::PageOpt
 /// `TessBaseAPI::AnalyseLayout` (`FindLines` without recognition) with the main language's PSM: blocks
 /// with their orientation (PSM 2: layout-only page; another PSM, which the CLI `--psm 2` branch can meet
 /// when a config file set the mode, gives the blocks of a normal recognition).
-pub fn analyse_layout_page(m: &MultiEngine, img: &Pix, dpi: i32, binary: bool, messages: Option<crate::page::lparams::Messages>) -> Result<Recognized> {
+pub fn analyse_layout_page(
+    m: &MultiEngine,
+    img: &Pix,
+    dpi: i32,
+    binary: bool,
+    messages: Option<crate::page::lparams::Messages>,
+) -> Result<Recognized> {
     let mut opt = crate::page::api::PageOptions::from_params(m.main_params(), dpi);
     opt.threads = page_threads();
     opt.messages = messages;
@@ -429,29 +530,62 @@ pub struct RenderPage<'a> {
     pub source: Option<&'a SourceImage>,
 }
 
-fn unsupported(fmt: OutputFormat) -> Error { Error::Unsupported(format!("{} output is not implemented", fmt.name())) }
+fn unsupported(fmt: OutputFormat) -> Error {
+    Error::Unsupported(format!("{} output is not implemented", fmt.name()))
+}
 
 /// Renders the whole document in a single format (BeginDocument + AddImage* + EndDocument). `params`: the
 /// main language's parameters; `datadir`: search path for the PDF font (`pdf.ttf`).
-pub fn render(fmt: OutputFormat, pages: &[RenderPage<'_>], title: &str, params: &Params, datadir: Option<&str>) -> Result<Vec<u8>> {
+pub fn render(
+    fmt: OutputFormat,
+    pages: &[RenderPage<'_>],
+    title: &str,
+    params: &Params,
+    datadir: Option<&str>,
+) -> Result<Vec<u8>> {
     let f = fmt.format().ok_or_else(|| unsupported(fmt))?;
     let opts = RenderOptions::from_params(params);
-    let pdf: Vec<Option<PdfImage>> =
-        pages.iter().map(|p| if f == Format::Pdf { p.source.map(|s| s.pdf_image()) } else { None }).collect();
+    let pdf: Vec<Option<PdfImage>> = pages
+        .iter()
+        .map(|p| {
+            if f == Format::Pdf {
+                p.source.map(|s| s.pdf_image())
+            } else {
+                None
+            }
+        })
+        .collect();
     let inputs: Vec<PageInput<'_>> = pages
         .iter()
         .zip(&pdf)
-        .map(|(p, img)| PageInput { page: p.page, input_name: Some(p.image_name), image: img.as_ref() })
+        .map(|(p, img)| PageInput {
+            page: p.page,
+            input_name: Some(p.image_name),
+            image: img.as_ref(),
+        })
         .collect();
-    render::render_document(f, &inputs, title, &opts, datadir.map(Path::new))
-        .map_err(|e| Error::Io { path: String::new(), source: e })
+    render::render_document(f, &inputs, title, &opts, datadir.map(Path::new)).map_err(|e| {
+        Error::Io {
+            path: String::new(),
+            source: e,
+        }
+    })
 }
 
 /// Output of a single page (API `GetUTF8Text` / `GetTSVText(page)` / `GetHOCRText(page)` / `GetAltoText(page)` ...);
 /// `page_number` is 0-based. `Unsupported` for PDF and UNLV.
-pub fn render_single(fmt: OutputFormat, page: &RenderPage<'_>, page_number: usize, params: &Params) -> Result<String> {
+pub fn render_single(
+    fmt: OutputFormat,
+    page: &RenderPage<'_>,
+    page_number: usize,
+    params: &Params,
+) -> Result<String> {
     let f = fmt.format().ok_or_else(|| unsupported(fmt))?;
     let opts = RenderOptions::from_params(params);
-    let input = PageInput { page: page.page, input_name: Some(page.image_name), image: None };
+    let input = PageInput {
+        page: page.page,
+        input_name: Some(page.image_name),
+        image: None,
+    };
     render::page_text(f, &input, page_number as i32, &opts).ok_or_else(|| unsupported(fmt))
 }

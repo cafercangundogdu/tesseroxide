@@ -29,7 +29,8 @@ const MAX_CUTOFF: u16 = 1000;
 /// intproto.h MAX_NUM_CLASS_PRUNERS
 const MAX_NUM_CLASS_PRUNERS: usize = MAX_NUM_CLASSES.div_ceil(32);
 /// `Classify::InitAdaptiveClassifier` (5.5.4) after `ReadIntTemplates` rejected the component
-const MSG_BAD_INTTEMP: &str = "Error: invalid inttemp component in traineddata, cannot initialize the legacy engine.";
+const MSG_BAD_INTTEMP: &str =
+    "Error: invalid inttemp component in traineddata, cannot initialize the legacy engine.";
 /// Prefix of [`OsdModel::from_bytes`] errors from the unicharset component
 const UNICHARSET_ERR: &str = "unicharset: ";
 
@@ -39,8 +40,13 @@ const UNICHARSET_ERR: &str = "unicharset: ";
 pub fn tesseract_load_messages(err: &str, path: &str) -> Option<Vec<String>> {
     if let Some(inner) = err.strip_prefix(UNICHARSET_ERR) {
         // init_tesseract_lang_data: the unicharset did not load -> treated as missing legacy components
-        let mut v: Vec<String> = crate::model::tesseract_load_message(inner).map(str::to_string).into_iter().collect();
-        v.push(format!("Error: Tesseract (legacy) engine requested, but components are not present in {path}!!"));
+        let mut v: Vec<String> = crate::model::tesseract_load_message(inner)
+            .map(str::to_string)
+            .into_iter()
+            .collect();
+        v.push(format!(
+            "Error: Tesseract (legacy) engine requested, but components are not present in {path}!!"
+        ));
         return Some(v);
     }
     if err.starts_with("Error: invalid counts ") {
@@ -157,10 +163,18 @@ impl<'a> Bin<'a> {
         self.p += n;
         Ok(s)
     }
-    fn u8(&mut self) -> Result<u8, String> { Ok(self.take(1)?[0]) }
-    fn u16(&mut self) -> Result<u16, String> { Ok(u16::from_le_bytes(self.take(2)?.try_into().unwrap())) }
-    fn u32(&mut self) -> Result<u32, String> { Ok(u32::from_le_bytes(self.take(4)?.try_into().unwrap())) }
-    fn i32(&mut self) -> Result<i32, String> { Ok(self.u32()? as i32) }
+    fn u8(&mut self) -> Result<u8, String> {
+        Ok(self.take(1)?[0])
+    }
+    fn u16(&mut self) -> Result<u16, String> {
+        Ok(u16::from_le_bytes(self.take(2)?.try_into().unwrap()))
+    }
+    fn u32(&mut self) -> Result<u32, String> {
+        Ok(u32::from_le_bytes(self.take(4)?.try_into().unwrap()))
+    }
+    fn i32(&mut self) -> Result<i32, String> {
+        Ok(self.u32()? as i32)
+    }
 }
 
 /// Text component lines (TFile::FGets; line endings are dropped).
@@ -169,7 +183,10 @@ fn lines(t: &[u8]) -> impl Iterator<Item = &[u8]> {
 }
 
 fn toks(l: &[u8]) -> Vec<&str> {
-    l.split(|b| b.is_ascii_whitespace()).filter(|t| !t.is_empty()).map(|t| std::str::from_utf8(t).unwrap_or("")).collect()
+    l.split(|b| b.is_ascii_whitespace())
+        .filter(|t| !t.is_empty())
+        .map(|t| std::str::from_utf8(t).unwrap_or(""))
+        .collect()
 }
 
 /// `CHAR_FRAGMENT::parse_from_string(s) != nullptr`
@@ -216,7 +233,8 @@ pub fn is_fragment(s: &[u8]) -> bool {
 impl OsdModel {
     /// Loads from an `osd.traineddata` file.
     pub fn load(path: impl AsRef<std::path::Path>) -> Result<OsdModel, String> {
-        let data = std::fs::read(path.as_ref()).map_err(|e| format!("{}: {e}", path.as_ref().display()))?;
+        let data = std::fs::read(path.as_ref())
+            .map_err(|e| format!("{}: {e}", path.as_ref().display()))?;
         Self::from_bytes(&data)
     }
 
@@ -226,39 +244,77 @@ impl OsdModel {
         if comps.get(TESSDATA_SHAPE_TABLE).is_some_and(|c| c.is_some()) {
             return Err("shapetable-component legacy models not supported for OSD".into());
         }
-        let get = |i: usize, name: &str| comps.get(i).and_then(|c| c.as_deref()).ok_or_else(|| format!("missing {name} component in traineddata (legacy OSD model required)"));
+        let get = |i: usize, name: &str| {
+            comps.get(i).and_then(|c| c.as_deref()).ok_or_else(|| {
+                format!("missing {name} component in traineddata (legacy OSD model required)")
+            })
+        };
         let (us, script_of, fragment, mut scripts) =
-            load_unicharset(get(TESSDATA_UNICHARSET, "unicharset")?).map_err(|e| format!("{UNICHARSET_ERR}{e}"))?;
-        let (templates, font_props, font_sets) = read_int_templates(get(TESSDATA_INTTEMP, "inttemp")?)?;
+            load_unicharset(get(TESSDATA_UNICHARSET, "unicharset")?)
+                .map_err(|e| format!("{UNICHARSET_ERR}{e}"))?;
+        let (templates, font_props, font_sets) =
+            read_int_templates(get(TESSDATA_INTTEMP, "inttemp")?)?;
         let cutoffs = read_cutoffs(get(TESSDATA_PFFMTABLE, "pffmtable")?, &us)?;
         let norm_protos = read_norm_protos(get(TESSDATA_NORMPROTO, "normproto")?, &us)?;
         // ScriptDetector constructor (osdetect.cpp) adds these scripts to the unicharset (add_script).
-        for s in ["Katakana", "Hiragana", "Han", "Hangul", "Latin", "Fraktur", "Japanese", "Korean"] {
+        for s in [
+            "Katakana", "Hiragana", "Han", "Hangul", "Latin", "Fraktur", "Japanese", "Korean",
+        ] {
             add_script(&mut scripts, s);
         }
-        Ok(OsdModel { us, script_of, fragment, scripts, templates, cutoffs, norm_protos, font_props, font_sets, se_table: super::classify::similarity_evidence_table() })
+        Ok(OsdModel {
+            us,
+            script_of,
+            fragment,
+            scripts,
+            templates,
+            cutoffs,
+            norm_protos,
+            font_props,
+            font_sets,
+            se_table: super::classify::similarity_evidence_table(),
+        })
     }
 
     /// unicharset size
-    pub fn unicharset_size(&self) -> usize { self.us.len() }
+    pub fn unicharset_size(&self) -> usize {
+        self.us.len()
+    }
 
     /// `UNICHARSET::get_script_from_script_id` (out of range -> "NULL")
     pub fn script_name(&self, id: i32) -> &str {
-        if id < 0 || id as usize >= self.scripts.len() { "NULL" } else { &self.scripts[id as usize] }
+        if id < 0 || id as usize >= self.scripts.len() {
+            "NULL"
+        } else {
+            &self.scripts[id as usize]
+        }
     }
 
     /// `UNICHARSET::get_script_id_from_name` (0 if absent)
-    pub fn script_id(&self, name: &str) -> i32 { self.scripts.iter().position(|s| s == name).map_or(0, |i| i as i32) }
+    pub fn script_id(&self, name: &str) -> i32 {
+        self.scripts
+            .iter()
+            .position(|s| s == name)
+            .map_or(0, |i| i as i32)
+    }
 
     /// `id_to_unichar` representation (bytes)
     pub fn unichar(&self, id: i32) -> &[u8] {
-        if id < 0 || id as usize >= self.us.reps.len() { b"" } else { &self.us.reps[id as usize] }
+        if id < 0 || id as usize >= self.us.reps.len() {
+            b""
+        } else {
+            &self.us.reps[id as usize]
+        }
     }
 
     /// `AddAllScriptsConverted(sid_set, osd_set)`: converts the recognition language's script names (in
     /// unicharset script-table order, excluding "NULL") into OSD script ids. Scripts absent from OSD become 0.
     pub fn allowed_scripts<'s>(&self, script_names: impl IntoIterator<Item = &'s str>) -> Vec<i32> {
-        script_names.into_iter().filter(|s| *s != "NULL").map(|s| self.script_id(s)).collect()
+        script_names
+            .into_iter()
+            .filter(|s| *s != "NULL")
+            .map(|s| self.script_id(s))
+            .collect()
     }
 }
 
@@ -277,7 +333,13 @@ fn line_script<'a>(tk: &[&'a str]) -> &'a str {
         return "NULL";
     }
     let commas = tk[2].bytes().filter(|&b| b == b',').count();
-    if (commas == 9 || commas == 3) && tk.len() >= 4 && tk[2].bytes().next().is_some_and(|b| b.is_ascii_digit() || b == b'-') {
+    if (commas == 9 || commas == 3)
+        && tk.len() >= 4
+        && tk[2]
+            .bytes()
+            .next()
+            .is_some_and(|b| b.is_ascii_digit() || b == b'-')
+    {
         tk[3]
     } else {
         tk[2]
@@ -287,13 +349,18 @@ fn line_script<'a>(tk: &[&'a str]) -> &'a str {
 /// `UNICHARSET::load_via_fgets`: unichars, script table and fragment flags.
 /// [`unicharset_script_names`] is used to extract the script names (in table order) from the
 /// recognition language's unicharset text.
-fn load_unicharset(text: &[u8]) -> Result<(UnicharsetExt, Vec<i32>, Vec<bool>, Vec<String>), String> {
+fn load_unicharset(
+    text: &[u8],
+) -> Result<(UnicharsetExt, Vec<i32>, Vec<bool>, Vec<String>), String> {
     let us = UnicharsetExt::parse(text)?;
     let n = us.len();
     let mut scripts = vec!["NULL".to_string()];
     let mut script_of = vec![0i32; n];
     let mut ls = lines(text);
-    let cnt: usize = String::from_utf8_lossy(ls.next().unwrap_or_default()).trim().parse().map_err(|_| "unicharset size")?;
+    let cnt: usize = String::from_utf8_lossy(ls.next().unwrap_or_default())
+        .trim()
+        .parse()
+        .map_err(|_| "unicharset size")?;
     for id in 0..cnt {
         let l = ls.next().ok_or("unicharset too short")?;
         let tk = toks(l);
@@ -311,7 +378,10 @@ fn load_unicharset(text: &[u8]) -> Result<(UnicharsetExt, Vec<i32>, Vec<bool>, V
 pub fn unicharset_script_names(text: &[u8]) -> Vec<String> {
     let mut scripts = vec!["NULL".to_string()];
     let mut ls = lines(text);
-    let cnt: usize = String::from_utf8_lossy(ls.next().unwrap_or_default()).trim().parse().unwrap_or(0);
+    let cnt: usize = String::from_utf8_lossy(ls.next().unwrap_or_default())
+        .trim()
+        .parse()
+        .unwrap_or(0);
     for _ in 0..cnt {
         let Some(l) = ls.next() else { break };
         let tk = toks(l);
@@ -334,7 +404,10 @@ fn read_int_templates(d: &[u8]) -> Result<(IntTemplates, Vec<u32>, Vec<Vec<i32>>
         num_classes = version_id as usize;
     }
     // 5.5.4: counts that would overflow the fixed-size arrays are rejected (before the version handling)
-    if unicharset_size as usize > MAX_NUM_CLASSES || num_class_pruners > MAX_NUM_CLASS_PRUNERS || num_classes > MAX_NUM_CLASSES {
+    if unicharset_size as usize > MAX_NUM_CLASSES
+        || num_class_pruners > MAX_NUM_CLASS_PRUNERS
+        || num_classes > MAX_NUM_CLASSES
+    {
         return Err(format!(
             "Error: invalid counts in inttemp: unicharset_size={unicharset_size}, NumClassPruners={num_class_pruners}, NumClasses={num_classes}\n{MSG_BAD_INTTEMP}"
         ));
@@ -345,15 +418,26 @@ fn read_int_templates(d: &[u8]) -> Result<(IntTemplates, Vec<u32>, Vec<Vec<i32>>
     let mut class_pruners = Vec::with_capacity(num_class_pruners);
     for _ in 0..num_class_pruners {
         let b = r.take(CP_WORDS * 4)?;
-        class_pruners.push(b.chunks_exact(4).map(|c| u32::from_le_bytes(c.try_into().unwrap())).collect::<Vec<u32>>());
+        class_pruners.push(
+            b.chunks_exact(4)
+                .map(|c| u32::from_le_bytes(c.try_into().unwrap()))
+                .collect::<Vec<u32>>(),
+        );
     }
     let mut classes = Vec::with_capacity(num_classes);
     for _ in 0..num_classes {
         let num_protos = r.u16()?;
         let num_proto_sets = r.u8()?;
         let num_configs = r.u8()?;
-        let nc = if version_id < 4 { MAX_NUM_CONFIGS } else { num_configs as usize };
-        if num_protos as usize > MAX_NUM_PROTOS || num_proto_sets as usize > MAX_NUM_PROTOS / PROTOS_PER_PROTO_SET || nc > MAX_NUM_CONFIGS {
+        let nc = if version_id < 4 {
+            MAX_NUM_CONFIGS
+        } else {
+            num_configs as usize
+        };
+        if num_protos as usize > MAX_NUM_PROTOS
+            || num_proto_sets as usize > MAX_NUM_PROTOS / PROTOS_PER_PROTO_SET
+            || nc > MAX_NUM_CONFIGS
+        {
             return Err(format!(
                 "Error: invalid counts for class {} in inttemp: NumProtos={num_protos}, NumProtoSets={num_proto_sets}, NumConfigs={num_configs}\n{MSG_BAD_INTTEMP}",
                 classes.len()
@@ -368,7 +452,10 @@ fn read_int_templates(d: &[u8]) -> Result<(IntTemplates, Vec<u32>, Vec<Vec<i32>>
         let mut proto_sets = Vec::with_capacity(num_proto_sets as usize);
         for _ in 0..num_proto_sets {
             let b = r.take(PP_WORDS * 4)?;
-            let pruner = b.chunks_exact(4).map(|c| u32::from_le_bytes(c.try_into().unwrap())).collect();
+            let pruner = b
+                .chunks_exact(4)
+                .map(|c| u32::from_le_bytes(c.try_into().unwrap()))
+                .collect();
             let mut protos = Vec::with_capacity(PROTOS_PER_PROTO_SET);
             for _ in 0..PROTOS_PER_PROTO_SET {
                 let a = r.u8()? as i8;
@@ -377,7 +464,13 @@ fn read_int_templates(d: &[u8]) -> Result<(IntTemplates, Vec<u32>, Vec<Vec<i32>>
                 let angle = r.u8()?;
                 let configs0 = r.u32()?;
                 let _configs1 = r.u32()?;
-                protos.push(IntProto { a, b, c, angle, configs0 });
+                protos.push(IntProto {
+                    a,
+                    b,
+                    c,
+                    angle,
+                    configs0,
+                });
             }
             proto_sets.push(ProtoSet { pruner, protos });
         }
@@ -385,7 +478,14 @@ fn read_int_templates(d: &[u8]) -> Result<(IntTemplates, Vec<u32>, Vec<Vec<i32>>
         if (num_protos as usize) > np {
             return Err("inttemp: invalid prototype count".into());
         }
-        classes.push(IntClass { num_protos, num_configs, config_lengths, proto_lengths, proto_sets, font_set_id });
+        classes.push(IntClass {
+            num_protos,
+            num_configs,
+            config_lengths,
+            proto_lengths,
+            proto_sets,
+            font_set_id,
+        });
     }
     let mut font_props = Vec::new();
     let mut font_sets = Vec::new();
@@ -439,7 +539,16 @@ fn read_int_templates(d: &[u8]) -> Result<(IntTemplates, Vec<u32>, Vec<Vec<i32>>
         }
     }
     let cp_rows = cp_rows_of(&class_pruners);
-    Ok((IntTemplates { num_classes, class_pruners, cp_rows, classes }, font_props, font_sets))
+    Ok((
+        IntTemplates {
+            num_classes,
+            class_pruners,
+            cp_rows,
+            classes,
+        },
+        font_props,
+        font_sets,
+    ))
 }
 
 /// `Classify::ReadNewCutoffs` (no shape table)
@@ -451,7 +560,11 @@ fn read_cutoffs(t: &[u8], us: &UnicharsetExt) -> Result<Vec<u16>, String> {
             break;
         }
         let Ok(c) = tk[1].parse::<i32>() else { break };
-        let id = if tk[0] == "NULL" { us.unichar_to_id(b" ") } else { us.unichar_to_id(tk[0].as_bytes()) };
+        let id = if tk[0] == "NULL" {
+            us.unichar_to_id(b" ")
+        } else {
+            us.unichar_to_id(tk[0].as_bytes())
+        };
         if id < 0 || id as usize >= MAX_NUM_CLASSES {
             return Err(format!("pffmtable: unknown class {}", tk[0]));
         }
@@ -465,18 +578,25 @@ fn read_norm_protos(t: &[u8], us: &UnicharsetExt) -> Result<Vec<Vec<NormProto>>,
     let mut out = vec![Vec::new(); us.len()];
     let mut ls = lines(t);
     // ReadSampleSize + ReadParamDesc
-    let n: usize = toks(ls.next().ok_or("normproto empty")?).first().and_then(|s| s.parse().ok()).ok_or("normproto size")?;
+    let n: usize = toks(ls.next().ok_or("normproto empty")?)
+        .first()
+        .and_then(|s| s.parse().ok())
+        .ok_or("normproto size")?;
     if n != 4 {
         return Err(format!("normproto size {n} (expected 4)"));
     }
     for _ in 0..n {
-        ls.next().ok_or("incomplete normproto parameter definition")?;
+        ls.next()
+            .ok_or("incomplete normproto parameter definition")?;
     }
     let floats = |l: Option<&[u8]>| -> Result<[f32; 4], String> {
         let tk = toks(l.ok_or("normproto: end of file")?);
         let mut v = [0f32; 4];
         for (i, x) in v.iter_mut().enumerate() {
-            *x = tk.get(i).and_then(|s| s.parse::<f32>().ok()).ok_or("normproto: could not read number")?;
+            *x = tk
+                .get(i)
+                .and_then(|s| s.parse::<f32>().ok())
+                .ok_or("normproto: could not read number")?;
         }
         Ok(v)
     };
@@ -485,7 +605,9 @@ fn read_norm_protos(t: &[u8], us: &UnicharsetExt) -> Result<Vec<Vec<NormProto>>,
         if tk.len() < 2 {
             continue;
         }
-        let Ok(num) = tk[1].parse::<i32>() else { continue };
+        let Ok(num) = tk[1].parse::<i32>() else {
+            continue;
+        };
         let id = us.unichar_to_id(tk[0].as_bytes());
         for _ in 0..num.max(0) {
             // ReadPrototype: "significant elliptical N", mean, variance
@@ -495,7 +617,12 @@ fn read_norm_protos(t: &[u8], us: &UnicharsetExt) -> Result<Vec<Vec<NormProto>>,
             }
             let mean = floats(ls.next())?;
             let var = floats(ls.next())?;
-            let weight = [1.0f32 / var[0], 1.0f32 / var[1], 1.0f32 / var[2], 1.0f32 / var[3]];
+            let weight = [
+                1.0f32 / var[0],
+                1.0f32 / var[1],
+                1.0f32 / var[2],
+                1.0f32 / var[3],
+            ];
             if id >= 0 {
                 out[id as usize].push(NormProto { mean, weight });
             }

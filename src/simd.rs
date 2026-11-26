@@ -46,33 +46,63 @@ pub(crate) struct Sc(pub [i32; 4]);
 
 impl I32x4 for Sc {
     #[inline(always)]
-    unsafe fn splat(v: i32) -> Self { Sc([v; 4]) }
+    unsafe fn splat(v: i32) -> Self {
+        Sc([v; 4])
+    }
     #[inline(always)]
-    unsafe fn load(p: *const i32) -> Self { Sc(unsafe { std::ptr::read_unaligned(p as *const [i32; 4]) }) }
+    unsafe fn load(p: *const i32) -> Self {
+        Sc(unsafe { std::ptr::read_unaligned(p as *const [i32; 4]) })
+    }
     #[inline(always)]
-    unsafe fn store(self, p: *mut i32) { unsafe { std::ptr::write_unaligned(p as *mut [i32; 4], self.0) } }
+    unsafe fn store(self, p: *mut i32) {
+        unsafe { std::ptr::write_unaligned(p as *mut [i32; 4], self.0) }
+    }
     #[inline(always)]
-    unsafe fn add(self, b: Self) -> Self { Sc(std::array::from_fn(|i| self.0[i].wrapping_add(b.0[i]))) }
+    unsafe fn add(self, b: Self) -> Self {
+        Sc(std::array::from_fn(|i| self.0[i].wrapping_add(b.0[i])))
+    }
     #[inline(always)]
-    unsafe fn sub(self, b: Self) -> Self { Sc(std::array::from_fn(|i| self.0[i].wrapping_sub(b.0[i]))) }
+    unsafe fn sub(self, b: Self) -> Self {
+        Sc(std::array::from_fn(|i| self.0[i].wrapping_sub(b.0[i])))
+    }
     #[inline(always)]
-    unsafe fn mul(self, b: Self) -> Self { Sc(std::array::from_fn(|i| self.0[i].wrapping_mul(b.0[i]))) }
+    unsafe fn mul(self, b: Self) -> Self {
+        Sc(std::array::from_fn(|i| self.0[i].wrapping_mul(b.0[i])))
+    }
     #[inline(always)]
-    unsafe fn and(self, b: Self) -> Self { Sc(std::array::from_fn(|i| self.0[i] & b.0[i])) }
+    unsafe fn and(self, b: Self) -> Self {
+        Sc(std::array::from_fn(|i| self.0[i] & b.0[i]))
+    }
     #[inline(always)]
-    unsafe fn min(self, b: Self) -> Self { Sc(std::array::from_fn(|i| self.0[i].min(b.0[i]))) }
+    unsafe fn min(self, b: Self) -> Self {
+        Sc(std::array::from_fn(|i| self.0[i].min(b.0[i])))
+    }
     #[inline(always)]
-    unsafe fn max(self, b: Self) -> Self { Sc(std::array::from_fn(|i| self.0[i].max(b.0[i]))) }
+    unsafe fn max(self, b: Self) -> Self {
+        Sc(std::array::from_fn(|i| self.0[i].max(b.0[i])))
+    }
     #[inline(always)]
-    unsafe fn lt(self, b: Self) -> Self { Sc(std::array::from_fn(|i| -((self.0[i] < b.0[i]) as i32))) }
+    unsafe fn lt(self, b: Self) -> Self {
+        Sc(std::array::from_fn(|i| -((self.0[i] < b.0[i]) as i32)))
+    }
     #[inline(always)]
-    unsafe fn shl<const N: i32>(self) -> Self { Sc(self.0.map(|v| v << N)) }
+    unsafe fn shl<const N: i32>(self) -> Self {
+        Sc(self.0.map(|v| v << N))
+    }
     #[inline(always)]
-    unsafe fn sar<const N: i32>(self) -> Self { Sc(self.0.map(|v| v >> N)) }
+    unsafe fn sar<const N: i32>(self) -> Self {
+        Sc(self.0.map(|v| v >> N))
+    }
     #[inline(always)]
-    unsafe fn shr_var(self, s: Self) -> Self { Sc(std::array::from_fn(|i| ((self.0[i] as u32) >> (s.0[i] & 31)) as i32)) }
+    unsafe fn shr_var(self, s: Self) -> Self {
+        Sc(std::array::from_fn(|i| {
+            ((self.0[i] as u32) >> (s.0[i] & 31)) as i32
+        }))
+    }
     #[inline(always)]
-    unsafe fn transpose(a: [Self; 4]) -> [Self; 4] { std::array::from_fn(|j| Sc(std::array::from_fn(|i| a[i].0[j]))) }
+    unsafe fn transpose(a: [Self; 4]) -> [Self; 4] {
+        std::array::from_fn(|j| Sc(std::array::from_fn(|i| a[i].0[j])))
+    }
 }
 
 #[cfg(target_arch = "aarch64")]
@@ -90,38 +120,72 @@ mod neon {
 
     impl I32x4 for Neon {
         #[inline(always)]
-        unsafe fn splat(v: i32) -> Self { Neon(vdupq_n_s32(v)) }
+        unsafe fn splat(v: i32) -> Self {
+            Neon(vdupq_n_s32(v))
+        }
         #[inline(always)]
-        unsafe fn load(p: *const i32) -> Self { Neon(unsafe { vld1q_s32(p) }) }
+        unsafe fn load(p: *const i32) -> Self {
+            Neon(unsafe { vld1q_s32(p) })
+        }
         #[inline(always)]
-        unsafe fn store(self, p: *mut i32) { unsafe { vst1q_s32(p, self.0) } }
+        unsafe fn store(self, p: *mut i32) {
+            unsafe { vst1q_s32(p, self.0) }
+        }
         #[inline(always)]
-        unsafe fn add(self, b: Self) -> Self { Neon(vaddq_s32(self.0, b.0)) }
+        unsafe fn add(self, b: Self) -> Self {
+            Neon(vaddq_s32(self.0, b.0))
+        }
         #[inline(always)]
-        unsafe fn sub(self, b: Self) -> Self { Neon(vsubq_s32(self.0, b.0)) }
+        unsafe fn sub(self, b: Self) -> Self {
+            Neon(vsubq_s32(self.0, b.0))
+        }
         #[inline(always)]
-        unsafe fn mul(self, b: Self) -> Self { Neon(vmulq_s32(self.0, b.0)) }
+        unsafe fn mul(self, b: Self) -> Self {
+            Neon(vmulq_s32(self.0, b.0))
+        }
         #[inline(always)]
-        unsafe fn and(self, b: Self) -> Self { Neon(vandq_s32(self.0, b.0)) }
+        unsafe fn and(self, b: Self) -> Self {
+            Neon(vandq_s32(self.0, b.0))
+        }
         #[inline(always)]
-        unsafe fn min(self, b: Self) -> Self { Neon(vminq_s32(self.0, b.0)) }
+        unsafe fn min(self, b: Self) -> Self {
+            Neon(vminq_s32(self.0, b.0))
+        }
         #[inline(always)]
-        unsafe fn max(self, b: Self) -> Self { Neon(vmaxq_s32(self.0, b.0)) }
+        unsafe fn max(self, b: Self) -> Self {
+            Neon(vmaxq_s32(self.0, b.0))
+        }
         #[inline(always)]
-        unsafe fn lt(self, b: Self) -> Self { Neon(vreinterpretq_s32_u32(vcltq_s32(self.0, b.0))) }
+        unsafe fn lt(self, b: Self) -> Self {
+            Neon(vreinterpretq_s32_u32(vcltq_s32(self.0, b.0)))
+        }
         #[inline(always)]
-        unsafe fn shl<const N: i32>(self) -> Self { Neon(vshlq_n_s32::<N>(self.0)) }
+        unsafe fn shl<const N: i32>(self) -> Self {
+            Neon(vshlq_n_s32::<N>(self.0))
+        }
         #[inline(always)]
-        unsafe fn sar<const N: i32>(self) -> Self { Neon(vshrq_n_s32::<N>(self.0)) }
+        unsafe fn sar<const N: i32>(self) -> Self {
+            Neon(vshrq_n_s32::<N>(self.0))
+        }
         #[inline(always)]
-        unsafe fn shr_var(self, s: Self) -> Self { Neon(vreinterpretq_s32_u32(vshlq_u32(vreinterpretq_u32_s32(self.0), vnegq_s32(s.0)))) }
+        unsafe fn shr_var(self, s: Self) -> Self {
+            Neon(vreinterpretq_s32_u32(vshlq_u32(
+                vreinterpretq_u32_s32(self.0),
+                vnegq_s32(s.0),
+            )))
+        }
         #[inline(always)]
         unsafe fn transpose(a: [Self; 4]) -> [Self; 4] {
             let t0 = vtrn1q_s32(a[0].0, a[1].0);
             let t1 = vtrn2q_s32(a[0].0, a[1].0);
             let t2 = vtrn1q_s32(a[2].0, a[3].0);
             let t3 = vtrn2q_s32(a[2].0, a[3].0);
-            let (u0, u1, u2, u3) = (vreinterpretq_s64_s32(t0), vreinterpretq_s64_s32(t1), vreinterpretq_s64_s32(t2), vreinterpretq_s64_s32(t3));
+            let (u0, u1, u2, u3) = (
+                vreinterpretq_s64_s32(t0),
+                vreinterpretq_s64_s32(t1),
+                vreinterpretq_s64_s32(t2),
+                vreinterpretq_s64_s32(t3),
+            );
             [
                 Neon(vreinterpretq_s32_s64(vtrn1q_s64(u0, u2))),
                 Neon(vreinterpretq_s32_s64(vtrn1q_s64(u1, u3))),
@@ -146,29 +210,53 @@ mod sse {
 
     impl I32x4 for Sse41 {
         #[inline(always)]
-        unsafe fn splat(v: i32) -> Self { Sse41(unsafe { _mm_set1_epi32(v) }) }
+        unsafe fn splat(v: i32) -> Self {
+            Sse41(unsafe { _mm_set1_epi32(v) })
+        }
         #[inline(always)]
-        unsafe fn load(p: *const i32) -> Self { Sse41(unsafe { _mm_loadu_si128(p as *const __m128i) }) }
+        unsafe fn load(p: *const i32) -> Self {
+            Sse41(unsafe { _mm_loadu_si128(p as *const __m128i) })
+        }
         #[inline(always)]
-        unsafe fn store(self, p: *mut i32) { unsafe { _mm_storeu_si128(p as *mut __m128i, self.0) } }
+        unsafe fn store(self, p: *mut i32) {
+            unsafe { _mm_storeu_si128(p as *mut __m128i, self.0) }
+        }
         #[inline(always)]
-        unsafe fn add(self, b: Self) -> Self { Sse41(unsafe { _mm_add_epi32(self.0, b.0) }) }
+        unsafe fn add(self, b: Self) -> Self {
+            Sse41(unsafe { _mm_add_epi32(self.0, b.0) })
+        }
         #[inline(always)]
-        unsafe fn sub(self, b: Self) -> Self { Sse41(unsafe { _mm_sub_epi32(self.0, b.0) }) }
+        unsafe fn sub(self, b: Self) -> Self {
+            Sse41(unsafe { _mm_sub_epi32(self.0, b.0) })
+        }
         #[inline(always)]
-        unsafe fn mul(self, b: Self) -> Self { Sse41(unsafe { _mm_mullo_epi32(self.0, b.0) }) }
+        unsafe fn mul(self, b: Self) -> Self {
+            Sse41(unsafe { _mm_mullo_epi32(self.0, b.0) })
+        }
         #[inline(always)]
-        unsafe fn and(self, b: Self) -> Self { Sse41(unsafe { _mm_and_si128(self.0, b.0) }) }
+        unsafe fn and(self, b: Self) -> Self {
+            Sse41(unsafe { _mm_and_si128(self.0, b.0) })
+        }
         #[inline(always)]
-        unsafe fn min(self, b: Self) -> Self { Sse41(unsafe { _mm_min_epi32(self.0, b.0) }) }
+        unsafe fn min(self, b: Self) -> Self {
+            Sse41(unsafe { _mm_min_epi32(self.0, b.0) })
+        }
         #[inline(always)]
-        unsafe fn max(self, b: Self) -> Self { Sse41(unsafe { _mm_max_epi32(self.0, b.0) }) }
+        unsafe fn max(self, b: Self) -> Self {
+            Sse41(unsafe { _mm_max_epi32(self.0, b.0) })
+        }
         #[inline(always)]
-        unsafe fn lt(self, b: Self) -> Self { Sse41(unsafe { _mm_cmplt_epi32(self.0, b.0) }) }
+        unsafe fn lt(self, b: Self) -> Self {
+            Sse41(unsafe { _mm_cmplt_epi32(self.0, b.0) })
+        }
         #[inline(always)]
-        unsafe fn shl<const N: i32>(self) -> Self { Sse41(unsafe { _mm_slli_epi32::<N>(self.0) }) }
+        unsafe fn shl<const N: i32>(self) -> Self {
+            Sse41(unsafe { _mm_slli_epi32::<N>(self.0) })
+        }
         #[inline(always)]
-        unsafe fn sar<const N: i32>(self) -> Self { Sse41(unsafe { _mm_srai_epi32::<N>(self.0) }) }
+        unsafe fn sar<const N: i32>(self) -> Self {
+            Sse41(unsafe { _mm_srai_epi32::<N>(self.0) })
+        }
         #[inline(always)]
         unsafe fn shr_var(self, s: Self) -> Self {
             unsafe {
@@ -203,7 +291,24 @@ mod tests {
 
     /// Is every operation of every implementation identical to the scalar reference (on x86-64 with SSE4.1)
     fn check<V: I32x4>(to: impl Fn(V) -> [i32; 4]) {
-        let vals = [0, 1, -1, 7, -7, 1000, -1000, i32::MAX, i32::MIN, 0x1234_5678, -0x7654_3210, 255, 256, 639, 640, 1023];
+        let vals = [
+            0,
+            1,
+            -1,
+            7,
+            -7,
+            1000,
+            -1000,
+            i32::MAX,
+            i32::MIN,
+            0x1234_5678,
+            -0x7654_3210,
+            255,
+            256,
+            639,
+            640,
+            1023,
+        ];
         for w in vals.windows(8) {
             let a4 = [w[0], w[1], w[2], w[3]];
             let b4 = [w[4], w[5], w[6], w[7]];
@@ -246,7 +351,9 @@ mod tests {
         #[cfg(target_arch = "x86_64")]
         if is_x86_feature_detected!("sse4.1") {
             #[target_feature(enable = "sse4.1")]
-            unsafe fn run() { check::<Sse41>(arr) }
+            unsafe fn run() {
+                check::<Sse41>(arr)
+            }
             unsafe { run() }
         }
     }
