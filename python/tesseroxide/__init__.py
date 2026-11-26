@@ -1,3 +1,8 @@
+# Derived from pytesseract 0.3.14 (https://github.com/madmaze/pytesseract),
+# Apache License, Version 2.0: pytesseract/pytesseract.py (public API: function names and
+# signatures, Output, TesseractError, the OSD key table, the TSV-to-dict conversion)
+# Adapted and modified by the tesseroxide Authors. See NOTICE, section 8.
+
 """tesseroxide — Tesseract-compatible OCR (pure Rust LSTM engine), pytesseract-like API.
 
     import tesseroxide
