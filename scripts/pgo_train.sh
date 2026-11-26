@@ -9,17 +9,21 @@
 set -euo pipefail
 T=${1:?usage: pgo_train.sh <tox> <data dir>}
 D=$(cd "${2:?data dir}" && pwd)
-FAST=$D/tessdata/fast; BEST=$D/tessdata/best; P=$D/pages
-OUT=$(mktemp -d); trap 'rm -rf "$OUT"' EXIT
+FAST=$D/tessdata/fast
+BEST=$D/tessdata/best
+P=$D/pages
+OUT=$(mktemp -d)
+trap 'rm -rf "$OUT"' EXIT
 REP=${PGO_REPEAT:-4}
 
-ocr() { "$T" "$@" > /dev/null 2>> "$OUT/stderr.log"; }
+ocr() { "$T" "$@" >/dev/null 2>>"$OUT/stderr.log"; }
 
 # --- lines (image lists: one process, many lines; weight with REP copies)
-: > "$OUT/eng.lst"; : > "$OUT/tur.lst"
+: >"$OUT/eng.lst"
+: >"$OUT/tur.lst"
 for _ in $(seq "$REP"); do
-  ls "$D"/lines/eng*.png "$D"/lines/hard*.png "$D"/lines/sc*.png >> "$OUT/eng.lst"
-  ls "$D"/lines/tur*.png >> "$OUT/tur.lst"
+  ls "$D"/lines/eng*.png "$D"/lines/hard*.png "$D"/lines/sc*.png >>"$OUT/eng.lst"
+  ls "$D"/lines/tur*.png >>"$OUT/tur.lst"
 done
 for td in "$FAST" "$BEST"; do
   ocr "$OUT/eng.lst" stdout --tessdata-dir "$td" -l eng --psm 7
@@ -31,7 +35,7 @@ ocr "$OUT/tur.lst" stdout --tessdata-dir "$FAST" -l tur+eng --psm 7
 
 # --- pages: every format, PSM 3, all renderers
 for img in "$P"/*.png "$P"/*.jpg "$P"/*.tif "$P"/*.jp2; do
-  case $img in *_rot90.png) continue;; esac
+  case $img in *_rot90.png) continue ;; esac
   ocr "$img" "$OUT/page" --tessdata-dir "$FAST" -l eng --psm 3 txt hocr tsv pdf alto page makebox
 done
 ocr "$P/eurotext_gray.png" stdout --tessdata-dir "$FAST" -l eng --psm 6
@@ -45,7 +49,7 @@ ocr "$P/eurotext_rot90.png" stdout --tessdata-dir "$FAST" -l eng --psm 1
 
 # --- multi-page batch (page-parallel path) + image list of pages
 ocr "$P/multi.tif" "$OUT/multi" --tessdata-dir "$FAST" -l eng --psm 3 --jobs 2 txt pdf
-ls "$P"/phototest.png "$P"/eurotext.jpg "$P"/phototest_color.png > "$OUT/pages.lst"
+ls "$P"/phototest.png "$P"/eurotext.jpg "$P"/phototest_color.png >"$OUT/pages.lst"
 ocr "$OUT/pages.lst" stdout --tessdata-dir "$FAST" -l eng --psm 3
 
-echo "pgo_train: ok ($(wc -l < "$OUT/stderr.log") stderr lines)"
+echo "pgo_train: ok ($(wc -l <"$OUT/stderr.log") stderr lines)"

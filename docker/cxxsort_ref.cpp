@@ -17,8 +17,8 @@ struct E {
 };
 
 int main() {
-  const int ns[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 15, 16, 17, 23, 24, 25, 31, 32, 33, 40, 41, 60, 64,
-                    100, 129, 150, 300, 1000};
+  const int ns[] = {0,  1,  2,  3,  4,  5,  6,  7,  8,   15,  16,  17,  23,  24,
+                    25, 31, 32, 33, 40, 41, 60, 64, 100, 129, 150, 300, 1000};
   const int ks[] = {2, 3, 5, 17, 1000};
   uint32_t x = 12345;
   for (int kind = 0; kind < 2; ++kind) {
@@ -31,7 +31,8 @@ int main() {
         }
         // Pointer array + lambda comparator as in Tesseract (ELIST::sort, recodebeam)
         std::vector<const E *> p(n);
-        for (int i = 0; i < n; ++i) p[i] = &v[i];
+        for (int i = 0; i < n; ++i)
+          p[i] = &v[i];
         auto less = [](const E *a, const E *b) { return a->key < b->key; };
         if (kind == 0) {
           std::sort(p.begin(), p.end(), less);
@@ -40,7 +41,8 @@ int main() {
           std::sort_heap(p.begin(), p.end(), less);
         }
         std::printf("%s %d %d:", kind == 0 ? "sort" : "heap", k, n);
-        for (auto *e : p) std::printf(" %d", e->idx);
+        for (auto *e : p)
+          std::printf(" %d", e->idx);
         std::printf("\n");
       }
     }
@@ -54,11 +56,13 @@ int main() {
         v[i] = E{static_cast<int>((x >> 16) % static_cast<uint32_t>(k)), i};
       }
       std::vector<const E *> p(n);
-      for (int i = 0; i < n; ++i) p[i] = &v[i];
+      for (int i = 0; i < n; ++i)
+        p[i] = &v[i];
       auto less = [](const E *a, const E *b) { return a->key < b->key; };
       std::nth_element(p.begin(), p.begin() + n / 2, p.end(), less);
       std::printf("nth %d %d:", k, n);
-      for (auto *e : p) std::printf(" %d", e->idx);
+      for (auto *e : p)
+        std::printf(" %d", e->idx);
       std::printf("\n");
     }
   }

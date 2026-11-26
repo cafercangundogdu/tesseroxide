@@ -21,7 +21,10 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 find_ref() {
   local d="$ROOT"
   while [ "$d" != "/" ]; do
-    [ -d "$d/ref/bin" ] && { echo "$d/ref"; return; }
+    [ -d "$d/ref/bin" ] && {
+      echo "$d/ref"
+      return
+    }
     d="$(dirname "$d")"
   done
 }
@@ -45,7 +48,7 @@ for k in best fast; do
     2>&1 | grep -v 'post.stringData' >&2 || true
 done
 
-run_one() {  # kind lang
+run_one() { # kind lang
   local kind="$1" lang="$2"
   local td="$QA/tessdata/$kind" d="$QA/langimg/${lang//\//_}" o="$QA/langres$TAG/$kind/${lang//\//_}"
   [ -f "$td/$lang.traineddata" ] && [ -d "$d" ] || return 0
@@ -53,22 +56,26 @@ run_one() {  # kind lang
   local imgs=("$d"/*.png)
   if [ -n "${RSCLI:-}" ]; then
     # Tesseract-compatible CLI (embedded config, multiple languages etc. are applied): same TSV format, time = process time
-    { echo "#load	ok	0	cli"
+    {
+      echo "#load	ok	0	cli"
       for i in "${imgs[@]}"; do for p in 13 7; do
-        t="$(nice -n 10 "$RSCLI" "$i" - -l "$lang" --tessdata-dir "$td" --psm $p 2>>"$o.rs.err" | tr '\n\t' '  ')" \
-          && st=ok || st="err:exit"
+        t="$(nice -n 10 "$RSCLI" "$i" - -l "$lang" --tessdata-dir "$td" --psm $p 2>>"$o.rs.err" | tr '\n\t' '  ')" &&
+          st=ok || st="err:exit"
         printf '%s\t%s\t%s\t0\t%s\n' "$i" "$p" "$st" "$t"
-      done; done; } > "$o.rs.tsv"
+      done; done
+    } >"$o.rs.tsv"
   else
-    nice -n 10 "$RS" "$td/$lang.traineddata" "${imgs[@]}" > "$o.rs.tsv" 2> "$o.rs.err" || echo "#exit $?" >> "$o.rs.tsv"
+    nice -n 10 "$RS" "$td/$lang.traineddata" "${imgs[@]}" >"$o.rs.tsv" 2>"$o.rs.err" || echo "#exit $?" >>"$o.rs.tsv"
   fi
   # tessocr stderr: "n=.. p50=..ms p90=..ms ort=..ms" (excluding Init, per-line SetImage+GetUTF8Text)
   for p in 13 7; do
     local prev="$QA/langres/$kind/${lang//\//_}.t$p"
-    if [ -n "$TAG" ] && [ -f "$prev.tsv" ]; then  # Tesseract results are mode-independent: reuse
-      cp "$prev.tsv" "$o.t$p.tsv"; cp "$prev.err" "$o.t$p.err"; continue
+    if [ -n "$TAG" ] && [ -f "$prev.tsv" ]; then # Tesseract results are mode-independent: reuse
+      cp "$prev.tsv" "$o.t$p.tsv"
+      cp "$prev.err" "$o.t$p.err"
+      continue
     fi
-    nice -n 10 "$TESS" "$td" "$lang" "$p" 1 "${imgs[@]}" > "$o.t$p.tsv" 2> "$o.t$p.err" || echo "#exit $?" >> "$o.t$p.tsv"
+    nice -n 10 "$TESS" "$td" "$lang" "$p" 1 "${imgs[@]}" >"$o.t$p.tsv" 2>"$o.t$p.err" || echo "#exit $?" >>"$o.t$p.tsv"
   done
   echo "$kind $lang" >&2
 }
@@ -77,17 +84,21 @@ TAG="${TAG-$([ -n "${RSCLI:-}" ] && echo -cli || true)}"
 export QA RS TESS RSCLI TAG
 
 list_langs() {
-  if [ $# -gt 0 ]; then printf '%s\n' "$@"; return; fi
+  if [ $# -gt 0 ]; then
+    printf '%s\n' "$@"
+    return
+  fi
   for f in "$QA"/tessdata/*/*.traineddata "$QA"/tessdata/*/script/*.traineddata; do
     [ -f "$f" ] || continue
-    l="${f#"$QA"/tessdata/*/}"; l="${l%.traineddata}"
-    case "$l" in osd|equ) continue;; esac
+    l="${f#"$QA"/tessdata/*/}"
+    l="${l%.traineddata}"
+    case "$l" in osd | equ) continue ;; esac
     echo "$l"
   done | sort -u
 }
-list_langs "$@" > "$QA/.langs"
-for k in $KINDS; do while read -r l; do echo "$k $l"; done < "$QA/.langs"; done \
-  | xargs -P "$JOBS" -L 1 bash -c 'run_one "$0" "$1"'
+list_langs "$@" >"$QA/.langs"
+for k in $KINDS; do while read -r l; do echo "$k $l"; done <"$QA/.langs"; done |
+  xargs -P "$JOBS" -L 1 bash -c 'run_one "$0" "$1"'
 
-TAG="$TAG" "$PY" "$ROOT/harness/langreport.py" "$QA" > "$QA/lang_summary$TAG.txt"
+TAG="$TAG" "$PY" "$ROOT/harness/langreport.py" "$QA" >"$QA/lang_summary$TAG.txt"
 cat "$QA/lang_summary$TAG.txt"

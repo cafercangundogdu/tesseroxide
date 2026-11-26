@@ -21,7 +21,10 @@ REPO=$(cd "$HERE/.." && pwd)
 default_ref() {
   local d=$REPO
   while [ "$d" != "/" ]; do
-    [ -d "$d/../ref/tesseract" ] && { (cd "$d/../ref" && pwd); return; }
+    [ -d "$d/../ref/tesseract" ] && {
+      (cd "$d/../ref" && pwd)
+      return
+    }
     d=$(dirname "$d")
   done
   echo "$REPO/../ref"
@@ -33,8 +36,14 @@ BIN=${1:-${BIN:-$REF/bin}}
 CXX=${CXX:-$(command -v clang++ || command -v g++)}
 mkdir -p "$BIN"
 
-[ -f "$TESS_BUILD/libtesseract.a" ] || { echo "ERROR: $TESS_BUILD/libtesseract.a missing (set TESS_BUILD)"; exit 1; }
-[ -d "$TESS_SRC/src/lstm" ] || { echo "ERROR: $TESS_SRC/src/lstm missing (set TESS_SRC)"; exit 1; }
+[ -f "$TESS_BUILD/libtesseract.a" ] || {
+  echo "ERROR: $TESS_BUILD/libtesseract.a missing (set TESS_BUILD)"
+  exit 1
+}
+[ -d "$TESS_SRC/src/lstm" ] || {
+  echo "ERROR: $TESS_SRC/src/lstm missing (set TESS_SRC)"
+  exit 1
+}
 
 INC=(-I"$TESS_BUILD" -I"$TESS_BUILD/include" -I"$TESS_SRC/include")
 for d in api arch ccmain ccstruct ccutil classify cutil dict lstm textord viewer wordrec; do
@@ -46,7 +55,7 @@ if pkg-config --exists lept 2>/dev/null; then
   LEPT_CFLAGS=$(pkg-config --cflags lept)
   LEPT_LIBS=$(pkg-config --libs lept)
 else
-  P=$( [ -d /opt/homebrew ] && echo /opt/homebrew || echo /usr/local )
+  P=$([ -d /opt/homebrew ] && echo /opt/homebrew || echo /usr/local)
   LEPT_CFLAGS="-I$P/include/leptonica"
   LEPT_LIBS="-L$P/lib -lleptonica"
 fi
@@ -60,10 +69,10 @@ has HAVE_LIBARCHIVE && DEPS+=($(pkg-config --libs libarchive 2>/dev/null || echo
 has HAVE_LIBCURL && DEPS+=($(pkg-config --libs libcurl 2>/dev/null || echo -lcurl))
 has HAVE_TIFFIO_H && DEPS+=($(pkg-config --libs libtiff-4 2>/dev/null || echo -ltiff))
 case "$(uname -s)" in
-  Darwin) grep -q "HAVE_FRAMEWORK_ACCELERATE" "$TESS_BUILD/config_auto.h" && DEPS+=(-framework Accelerate) || true ;;
-  # Windows: libtesseract links Ws2_32 privately (CMakeLists.txt), so a static consumer must add it
-  MINGW*|MSYS*|CYGWIN*) DEPS+=(-lws2_32 -lpthread -lm) ;;
-  *) DEPS+=(-lpthread -lm) ;;
+Darwin) grep -q "HAVE_FRAMEWORK_ACCELERATE" "$TESS_BUILD/config_auto.h" && DEPS+=(-framework Accelerate) || true ;;
+# Windows: libtesseract links Ws2_32 privately (CMakeLists.txt), so a static consumer must add it
+MINGW* | MSYS* | CYGWIN*) DEPS+=(-lws2_32 -lpthread -lm) ;;
+*) DEPS+=(-lpthread -lm) ;;
 esac
 # For a libtesseract built with OpenMP
 grep -q "^OPENMP_BUILD:BOOL=ON" "$TESS_BUILD/CMakeCache.txt" 2>/dev/null && DEPS+=(-fopenmp)

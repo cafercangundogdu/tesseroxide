@@ -27,7 +27,8 @@ int main(int argc, char **argv) {
     float conf = 0, sconf = 0;
     const char *script = NULL;
     if (TessBaseAPIDetectOrientationScript(api, &deg, &conf, &script, &sconf)) {
-      printf("%s deg=%d conf=%.2f script=%s sconf=%.2f\n", argv[i], deg, conf, script ? script : "(null)", sconf);
+      printf("%s deg=%d conf=%.2f script=%s sconf=%.2f\n", argv[i], deg, conf,
+             script ? script : "(null)", sconf);
     } else {
       printf("%s FAIL\n", argv[i]);
     }

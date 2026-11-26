@@ -12,7 +12,10 @@ for m in fast best; do
   mkdir -p "$DEST/$m"
   for L in $LANGS; do
     f="$DEST/$m/$L.traineddata"
-    if [ -s "$f" ]; then echo "present: $f"; continue; fi
+    if [ -s "$f" ]; then
+      echo "present: $f"
+      continue
+    fi
     echo "downloading: tessdata_$m/$L.traineddata"
     curl -fsSL --retry 3 -o "$f.tmp" "$BASE/tessdata_$m/main/$L.traineddata"
     mv "$f.tmp" "$f"
@@ -24,8 +27,10 @@ for SYS in /opt/homebrew/share/tessdata /usr/local/share/tessdata /usr/share/tes
   [ -d "$SYS" ] || continue
   for L in $LANGS; do
     [ -e "$SYS/$L.traineddata" ] || continue
-    if cmp -s "$SYS/$L.traineddata" "$DEST/fast/$L.traineddata"; then r="SAME as tessdata_fast"
-    elif cmp -s "$SYS/$L.traineddata" "$DEST/best/$L.traineddata"; then r="SAME as tessdata_best"
+    if cmp -s "$SYS/$L.traineddata" "$DEST/fast/$L.traineddata"; then
+      r="SAME as tessdata_fast"
+    elif cmp -s "$SYS/$L.traineddata" "$DEST/best/$L.traineddata"; then
+      r="SAME as tessdata_best"
     else r="DIFFERENT (neither fast nor best)"; fi
     echo "$SYS/$L.traineddata: $r"
   done

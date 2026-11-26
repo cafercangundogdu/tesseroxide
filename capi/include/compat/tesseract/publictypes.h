@@ -10,7 +10,7 @@
 #define TESSERACT_CCSTRUCT_PUBLICTYPES_H_
 
 #ifndef __cplusplus
-#  error "tesseract/publictypes.h is a C++ header; C programs use tesseract/capi.h"
+#error "tesseract/publictypes.h is a C++ header; C programs use tesseract/capi.h"
 #endif
 
 namespace tesseract {
@@ -39,15 +39,20 @@ enum PolyBlockType {
   PT_COUNT
 };
 
-inline bool PTIsLineType(PolyBlockType type) { return type == PT_HORZ_LINE || type == PT_VERT_LINE; }
+inline bool PTIsLineType(PolyBlockType type) {
+  return type == PT_HORZ_LINE || type == PT_VERT_LINE;
+}
 inline bool PTIsImageType(PolyBlockType type) {
   return type == PT_FLOWING_IMAGE || type == PT_HEADING_IMAGE || type == PT_PULLOUT_IMAGE;
 }
 inline bool PTIsTextType(PolyBlockType type) {
-  return type == PT_FLOWING_TEXT || type == PT_HEADING_TEXT || type == PT_PULLOUT_TEXT || type == PT_TABLE ||
-         type == PT_VERTICAL_TEXT || type == PT_CAPTION_TEXT || type == PT_INLINE_EQUATION;
+  return type == PT_FLOWING_TEXT || type == PT_HEADING_TEXT || type == PT_PULLOUT_TEXT ||
+         type == PT_TABLE || type == PT_VERTICAL_TEXT || type == PT_CAPTION_TEXT ||
+         type == PT_INLINE_EQUATION;
 }
-inline bool PTIsPulloutType(PolyBlockType type) { return type == PT_PULLOUT_IMAGE || type == PT_PULLOUT_TEXT; }
+inline bool PTIsPulloutType(PolyBlockType type) {
+  return type == PT_PULLOUT_IMAGE || type == PT_PULLOUT_TEXT;
+}
 
 enum Orientation {
   ORIENTATION_PAGE_UP = 0,
@@ -93,7 +98,8 @@ inline bool PSM_SPARSE(int m) { return m == PSM_SPARSE_TEXT || m == PSM_SPARSE_T
 inline bool PSM_BLOCK_FIND_ENABLED(int m) { return m >= PSM_AUTO_OSD && m <= PSM_SINGLE_COLUMN; }
 inline bool PSM_LINE_FIND_ENABLED(int m) { return m >= PSM_AUTO_OSD && m <= PSM_SINGLE_BLOCK; }
 inline bool PSM_WORD_FIND_ENABLED(int m) {
-  return (m >= PSM_AUTO_OSD && m <= PSM_SINGLE_LINE) || m == PSM_SPARSE_TEXT || m == PSM_SPARSE_TEXT_OSD;
+  return (m >= PSM_AUTO_OSD && m <= PSM_SINGLE_LINE) || m == PSM_SPARSE_TEXT ||
+         m == PSM_SPARSE_TEXT_OSD;
 }
 
 enum PageIteratorLevel { RIL_BLOCK, RIL_PARA, RIL_TEXTLINE, RIL_WORD, RIL_SYMBOL };

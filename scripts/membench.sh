@@ -13,12 +13,19 @@
 # (see src/memprof.rs).
 set -uo pipefail
 export LC_ALL=C
-T=${1:?tox binary}; TESS=${2:-}
+T=${1:?tox binary}
+TESS=${2:-}
 HERE=$(cd "$(dirname "$0")/.." && pwd)
 REF=${REF:-$HERE/../ref}
-REPS=${REPS:-3}; JOBS=${JOBS:-8}; PIN=${PIN:-}; ONLY=${ONLY:-.}
-FAST=$REF/tessdata/fast; BEST=$REF/tessdata/best; IMG=$REF/layout/img
-TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
+REPS=${REPS:-3}
+JOBS=${JOBS:-8}
+PIN=${PIN:-}
+ONLY=${ONLY:-.}
+FAST=$REF/tessdata/fast
+BEST=$REF/tessdata/best
+IMG=$REF/layout/img
+TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' EXIT
 if [ "$(uname)" = Darwin ]; then TIMEV="/usr/bin/time -l"; else TIMEV="/usr/bin/time -v"; fi
 # keep the defaults of both engines: no thread limits from the caller's environment
 unset OMP_THREAD_LIMIT TESSEROXIDE_THREADS TESSEROXIDE_JOBS
@@ -37,11 +44,12 @@ median() { sort -g | awk '{a[NR]=$1} END {if (NR) print a[int((NR+1)/2)]; else p
 
 # run1 <binary> <args...>: prints "<rss MB> <footprint MB> <seconds>" (medians of REPS runs)
 run1() {
-  local bin=$1; shift
-  : > "$TMP/runs"
+  local bin=$1
+  shift
+  : >"$TMP/runs"
   for _ in $(seq "$REPS"); do
     env ${RUNENV:-} $PIN $TIMEV "$bin" "$@" >/dev/null 2>"$TMP/t.log" </dev/null
-    parse "$TMP/t.log" >> "$TMP/runs"
+    parse "$TMP/t.log" >>"$TMP/runs"
   done
   echo "$(cut -d' ' -f1 "$TMP/runs" | median) $(cut -d' ' -f2 "$TMP/runs" | median) $(cut -d' ' -f3 "$TMP/runs" | median)"
 }
@@ -50,9 +58,13 @@ ratio() { awk -v x="$1" -v y="$2" 'BEGIN {if (y+0>0) printf "%.2f", x/y; else pr
 
 # row <name> <tox args...> -- <tesseract args...>
 row() {
-  local name=$1; shift
+  local name=$1
+  shift
   local targs=() sargs=()
-  while [ $# -gt 0 ] && [ "$1" != -- ]; do targs+=("$1"); shift; done
+  while [ $# -gt 0 ] && [ "$1" != -- ]; do
+    targs+=("$1")
+    shift
+  done
   shift
   sargs=("$@")
   local a b
@@ -65,13 +77,17 @@ row() {
 
 # scenario <name> <tessdata dir> <input> <args after the output base...>
 scenario() {
-  local name=$1 td=$2 in=$3; shift 3
+  local name=$1 td=$2 in=$3
+  shift 3
   [[ $name =~ $ONLY ]] || return 0
-  [ -e "$in" ] || { printf '%s\tmissing input %s\n' "$name" "$in"; return 0; }
+  [ -e "$in" ] || {
+    printf '%s\tmissing input %s\n' "$name" "$in"
+    return 0
+  }
   row "$name" "$in" "$TMP/out" --tessdata-dir "$td" -l eng "$@" -- "$in" "$TMP/out" --tessdata-dir "$td" -l eng "$@"
 }
 
-ls "$IMG"/*.png > "$TMP/list38.txt"
+ls "$IMG"/*.png >"$TMP/list38.txt"
 
 printf 'scenario\ttox_rss\ttess_rss\tratio\ttox_fp\ttess_fp\tratio_fp\ttox_s\ttess_s\n'
 for p in trainingtimes 8071_093.3B 8087_054.3B phototest; do

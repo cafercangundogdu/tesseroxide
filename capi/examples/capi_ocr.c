@@ -52,9 +52,12 @@ static unsigned char *pix_to_raw(PIX *pix, int *w, int *h, int *bpp, int *bpl) {
 int main(int argc, char **argv) {
   int raw = 0, words = 0, psm = PSM_SINGLE_LINE, i = 1;
   for (; i < argc && argv[i][0] == '-'; i++) {
-    if (!strcmp(argv[i], "--raw")) raw = 1;
-    else if (!strcmp(argv[i], "--words")) words = 1;
-    else if (!strcmp(argv[i], "--psm") && i + 1 < argc) psm = atoi(argv[++i]);
+    if (!strcmp(argv[i], "--raw"))
+      raw = 1;
+    else if (!strcmp(argv[i], "--words"))
+      words = 1;
+    else if (!strcmp(argv[i], "--psm") && i + 1 < argc)
+      psm = atoi(argv[++i]);
   }
   if (argc - i < 2) {
     fprintf(stderr, "usage: %s [--raw] [--psm N] [--words] LANG IMAGE...\n", argv[0]);
@@ -95,9 +98,11 @@ int main(int argc, char **argv) {
     char *text = TessBaseAPIGetUTF8Text(api);
     if (text != NULL) {
       size_t n = strlen(text);
-      while (n > 0 && (text[n - 1] == '\n' || text[n - 1] == ' ')) text[--n] = '\0';
+      while (n > 0 && (text[n - 1] == '\n' || text[n - 1] == ' '))
+        text[--n] = '\0';
       for (char *c = text; *c; c++)
-        if (*c == '\n') *c = ' ';
+        if (*c == '\n')
+          *c = ' ';
       printf("%s\t%s\n", argv[i], text);
       TessDeleteText(text);
     }
@@ -105,7 +110,8 @@ int main(int argc, char **argv) {
       int *confs = TessBaseAPIAllWordConfidences(api);
       int nconf = 0;
       if (confs) {
-        while (confs[nconf] != -1) nconf++;
+        while (confs[nconf] != -1)
+          nconf++;
         TessDeleteIntArray(confs);
       }
       printf("  mean_conf=%d words=%d\n", TessBaseAPIMeanTextConf(api), nconf);
@@ -114,7 +120,8 @@ int main(int argc, char **argv) {
         TessPageIterator *pit = TessResultIteratorGetPageIterator(it);
         do {
           char *wtext = TessResultIteratorGetUTF8Text(it, RIL_WORD);
-          if (wtext == NULL) break;
+          if (wtext == NULL)
+            break;
           int l, t, r, b;
           TessPageIteratorBoundingBox(pit, RIL_WORD, &l, &t, &r, &b);
           printf("  word '%s' conf=%.2f box=%d,%d,%d,%d lang=%s\n", wtext,

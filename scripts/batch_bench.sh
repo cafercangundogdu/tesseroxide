@@ -11,15 +11,24 @@
 # Output (TSV): config, N, pages, median seconds, pages/min, peak RSS MB (largest single process).
 set -uo pipefail
 export LC_ALL=C
-T=${1:?tox binary}; LIST=${2:?image list}; shift 2
-NS=${*:-"4 8"}; PSM=${PSM:-3}; L=${LANG_:-eng}; REPS=${REPS:-3}; FMT=${FMT:-txt}; PIN=${PIN:-}
+T=${1:?tox binary}
+LIST=${2:?image list}
+shift 2
+NS=${*:-"4 8"}
+PSM=${PSM:-3}
+L=${LANG_:-eng}
+REPS=${REPS:-3}
+FMT=${FMT:-txt}
+PIN=${PIN:-}
 PAGES=$(grep -c . "$LIST")
-TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
+TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' EXIT
 if [ "$(uname)" = Darwin ]; then TIMEV="/usr/bin/time -l"; else TIMEV="/usr/bin/time -v"; fi
 
 # peak RSS (MB) from a time -l / -v log (the largest value in the file)
 rss() {
-  if [ "$(uname)" = Darwin ]; then awk '/maximum resident set size/ {if ($1>m) m=$1} END {printf "%.0f", m/1048576}' "$1"
+  if [ "$(uname)" = Darwin ]; then
+    awk '/maximum resident set size/ {if ($1>m) m=$1} END {printf "%.0f", m/1048576}' "$1"
   else awk -F: '/Maximum resident set size/ {gsub(/ /,"",$2); if ($2+0>m) m=$2+0} END {printf "%.0f", m/1024}' "$1"; fi
 }
 
@@ -27,18 +36,22 @@ now() { python3 -c 'import time; print(time.monotonic())'; }
 
 # measure <label> <N> <command...>: median wall time of REPS runs
 measure() {
-  local label=$1 n=$2; shift 2
+  local label=$1 n=$2
+  shift 2
   local ts=() t0 t1
   for _ in $(seq "$REPS"); do
-    : > "$TMP/time.log"
-    t0=$(now); "$@" 2>>"$TMP/time.log" >/dev/null; t1=$(now)
+    : >"$TMP/time.log"
+    t0=$(now)
+    "$@" 2>>"$TMP/time.log" >/dev/null
+    t1=$(now)
     ts+=("$(python3 -c "print($t1-$t0)")")
   done
-  local med; med=$(printf '%s\n' "${ts[@]}" | sort -g | awk '{a[NR]=$1} END {print a[int((NR+1)/2)]}')
+  local med
+  med=$(printf '%s\n' "${ts[@]}" | sort -g | awk '{a[NR]=$1} END {print a[int((NR+1)/2)]}')
   printf '%s\t%s\t%s\t%.2f\t%.0f\t%s\n' "$label" "$n" "$PAGES" "$med" "$(python3 -c "print($PAGES*60/$med)")" "$(rss "$TMP/time.log")"
 }
 
-one_page() {  # helper for xargs: one process per page
+one_page() { # helper for xargs: one process per page
   $PIN $TIMEV "$T" "$1" stdout -l "$L" --psm "$PSM" "$FMT"
 }
 one_page_tess() {

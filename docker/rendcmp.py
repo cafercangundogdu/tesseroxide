@@ -10,13 +10,29 @@ DIFFS (default 3: for the first N differing pages per format, a unified diff "Te
 written to $OUT/diffs/psm{N}_{L}/<name>.<fmt>.diff; 0 = none).
 Output: mismatching images print "DIFF <name>: txt== tsv≠ ..." and the last line is "== psmN L: n pages; txt a/n ...".
 """
+
 import argparse, difflib, os, shutil, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
 
 REGEN = bool(os.environ.get("REGEN"))
-CFG = {"txt": ("txt", "txt"), "tsv": ("tsv", "tsv"), "hocr": ("hocr", "hocr"), "alto": ("alto", "xml"),
-       "box": ("makebox", "box"), "lstmbox": ("lstmbox", "box"), "wordstrbox": ("wordstrbox", "box")}
-OURS = {"txt": "txt", "tsv": "tsv", "hocr": "hocr", "alto": "xml", "box": "box", "lstmbox": "lstm.box", "wordstrbox": "wordstr.box"}
+CFG = {
+    "txt": ("txt", "txt"),
+    "tsv": ("tsv", "tsv"),
+    "hocr": ("hocr", "hocr"),
+    "alto": ("alto", "xml"),
+    "box": ("makebox", "box"),
+    "lstmbox": ("lstmbox", "box"),
+    "wordstrbox": ("wordstrbox", "box"),
+}
+OURS = {
+    "txt": "txt",
+    "tsv": "tsv",
+    "hocr": "hocr",
+    "alto": "xml",
+    "box": "box",
+    "lstmbox": "lstm.box",
+    "wordstrbox": "wordstr.box",
+}
 
 
 def main():
@@ -27,7 +43,12 @@ def main():
     ap.add_argument("--jobs", type=int, default=int(os.environ.get("JOBS", "4")))
     ap.add_argument("imgs", nargs="+")
     a = ap.parse_args()
-    tess, pd, td, out = os.environ["TESS"], os.environ["PAGEDUMP"], os.environ["TD"], os.environ["OUT"]
+    tess, pd, td, out = (
+        os.environ["TESS"],
+        os.environ["PAGEDUMP"],
+        os.environ["TD"],
+        os.environ["OUT"],
+    )
     fmts = a.fmt.split(",")
     cache = os.path.join(out, "rend", f"psm{a.psm}_{a.lang}")
     os.makedirs(cache, exist_ok=True)
@@ -38,12 +59,31 @@ def main():
         with tempfile.TemporaryDirectory() as tmp:
             # Tesseract: every format except .box in a single run; makebox/lstmbox/wordstrbox share the
             # same .box extension, so each of them is run separately.
-            need = [f for f in fmts if REGEN or not os.path.exists(os.path.join(cache, f"{key}.{f}"))]
-            groups = [[f for f in need if CFG[f][1] != "box"]] + [[f] for f in need if CFG[f][1] == "box"]
+            need = [
+                f
+                for f in fmts
+                if REGEN or not os.path.exists(os.path.join(cache, f"{key}.{f}"))
+            ]
+            groups = [[f for f in need if CFG[f][1] != "box"]] + [
+                [f] for f in need if CFG[f][1] == "box"
+            ]
             for g in filter(None, groups):
                 base = os.path.join(tmp, "ref")
-                subprocess.run([tess, img, base, "--psm", str(a.psm), "-l", a.lang, "--tessdata-dir", td]
-                               + [CFG[f][0] for f in g], capture_output=True)
+                subprocess.run(
+                    [
+                        tess,
+                        img,
+                        base,
+                        "--psm",
+                        str(a.psm),
+                        "-l",
+                        a.lang,
+                        "--tessdata-dir",
+                        td,
+                    ]
+                    + [CFG[f][0] for f in g],
+                    capture_output=True,
+                )
                 for f in g:
                     rf, src = os.path.join(cache, f"{key}.{f}"), f"{base}.{CFG[f][1]}"
                     if os.path.exists(src):
@@ -51,8 +91,18 @@ def main():
                     else:
                         open(rf, "wb").close()
             got = os.path.join(tmp, "got")
-            env = dict(os.environ, PSM=str(a.psm), LANG_=a.lang, TD=td, FMT=",".join(fmts), OUT=got, NAME=img)
-            r = subprocess.run([pd, "render", img], capture_output=True, text=True, env=env)
+            env = dict(
+                os.environ,
+                PSM=str(a.psm),
+                LANG_=a.lang,
+                TD=td,
+                FMT=",".join(fmts),
+                OUT=got,
+                NAME=img,
+            )
+            r = subprocess.run(
+                [pd, "render", img], capture_output=True, text=True, env=env
+            )
             if r.returncode != 0:
                 return key, None, r.stderr.strip()[:300]
             res, outs = {}, {}
@@ -72,9 +122,16 @@ def main():
     def write_diff(key, f, ref, mine):
         os.makedirs(diffdir, exist_ok=True)
         dec = lambda b: b.decode("utf-8", "replace").splitlines(keepends=True)
-        lines = difflib.unified_diff(dec(ref), dec(mine) if mine is not None else ["<no output>\n"],
-                                     f"tesseract/{key}.{f}", f"tesseroxide/{key}.{f}", n=1)
-        with open(os.path.join(diffdir, f"{key}.{f}.diff"), "w", encoding="utf-8") as fh:
+        lines = difflib.unified_diff(
+            dec(ref),
+            dec(mine) if mine is not None else ["<no output>\n"],
+            f"tesseract/{key}.{f}",
+            f"tesseroxide/{key}.{f}",
+            n=1,
+        )
+        with open(
+            os.path.join(diffdir, f"{key}.{f}.diff"), "w", encoding="utf-8"
+        ) as fh:
             fh.writelines(lines)
 
     ok = {f: 0 for f in fmts}
@@ -88,12 +145,18 @@ def main():
             for f in fmts:
                 ok[f] += res[f]
             if not all(res.values()):
-                print(f"DIFF {key}: " + " ".join(f"{f}{'=' if res[f] else '≠'}" for f in fmts))
+                print(
+                    f"DIFF {key}: "
+                    + " ".join(f"{f}{'=' if res[f] else '≠'}" for f in fmts)
+                )
                 for f, (ref, mine) in outs.items():
                     if written[f] < ndiff:
                         written[f] += 1
                         write_diff(key, f, ref, mine)
-    print(f"== psm{a.psm} {a.lang}: {n} pages; " + " ".join(f"{f} {ok[f]}/{n}" for f in fmts))
+    print(
+        f"== psm{a.psm} {a.lang}: {n} pages; "
+        + " ".join(f"{f} {ok[f]}/{n}" for f in fmts)
+    )
     sys.stdout.flush()
 
 

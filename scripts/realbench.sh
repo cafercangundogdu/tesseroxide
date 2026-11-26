@@ -20,7 +20,10 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 find_ref() {
   local d="$ROOT"
   while [ "$d" != "/" ]; do
-    [ -d "$d/ref/bin" ] && { echo "$d/ref"; return; }
+    [ -d "$d/ref/bin" ] && {
+      echo "$d/ref"
+      return
+    }
     d="$(dirname "$d")"
   done
 }
@@ -29,7 +32,8 @@ QA="${QA:-$REF/qa}"
 RD="${RD:-$QA/realdata}"
 TD="${TD:-$QA/tessdata/fast}"
 PY="${PY:-python3}"
-MODE="${1:-line}"; shift || true
+MODE="${1:-line}"
+shift || true
 sets=("$@")
 [ ${#sets[@]} -gt 0 ] || sets=(funsd_test tess)
 
@@ -41,10 +45,13 @@ for s in "${sets[@]}"; do
   c="$RD/crops/$s"
   if [ ! -f "$c/manifest.tsv" ]; then
     case "$s" in
-      funsd_test)  "$PY" "$ROOT/scripts/realdata_crops.py" funsd "$RD/funsd/dataset" "$c" --split testing_data ;;
-      funsd_train) "$PY" "$ROOT/scripts/realdata_crops.py" funsd "$RD/funsd/dataset" "$c" --split training_data ;;
-      tess)        "$PY" "$ROOT/scripts/realdata_crops.py" tess "$RD/tess-test/testing" "$c" ;;
-      *) echo "unknown set: $s" >&2; exit 2 ;;
+    funsd_test) "$PY" "$ROOT/scripts/realdata_crops.py" funsd "$RD/funsd/dataset" "$c" --split testing_data ;;
+    funsd_train) "$PY" "$ROOT/scripts/realdata_crops.py" funsd "$RD/funsd/dataset" "$c" --split training_data ;;
+    tess) "$PY" "$ROOT/scripts/realdata_crops.py" tess "$RD/tess-test/testing" "$c" ;;
+    *)
+      echo "unknown set: $s" >&2
+      exit 2
+      ;;
     esac
   fi
   echo "== $s ($MODE)"
@@ -52,10 +59,11 @@ for s in "${sets[@]}"; do
     "$RB" page "$TD" "$c" || echo "(page mode not implemented yet)"
     continue
   fi
-  : > "$c/tesseract.tsv"; : > "$c/tesseract.err"
+  : >"$c/tesseract.tsv"
+  : >"$c/tesseract.err"
   for lang in $(cut -f2 "$c/manifest.tsv" | sort -u); do
-    awk -F'\t' -v l="$lang" -v d="$c" '$2==l {print d"/"$1}' "$c/manifest.tsv" \
-      | xargs nice -n 10 "$REF/bin/tessocr" "$TD" "$lang" 7 1 >> "$c/tesseract.tsv" 2>> "$c/tesseract.err"
+    awk -F'\t' -v l="$lang" -v d="$c" '$2==l {print d"/"$1}' "$c/manifest.tsv" |
+      xargs nice -n 10 "$REF/bin/tessocr" "$TD" "$lang" 7 1 >>"$c/tesseract.tsv" 2>>"$c/tesseract.err"
   done
   echo "Tesseract: $(grep -h 'ort=' "$c/tesseract.err" | tr '\n' ' ')"
   nice -n 10 "$RB" line "$TD" "$c" "$c/tesseract.tsv"

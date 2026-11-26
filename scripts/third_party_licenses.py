@@ -20,6 +20,7 @@ Usage:
 The output depends only on Cargo.lock and the crate sources, so a regeneration diff means the dependency
 set changed.
 """
+
 import argparse
 import json
 import os
@@ -27,8 +28,14 @@ import re
 import subprocess
 import sys
 
-ROOTS = [("cli", "tesseroxide"), ("capi", "tesseroxide-capi"), ("python", "tesseroxide-python")]
-LICENSE_RE = re.compile(r"^(LICEN[CS]E|COPYING|UNLICENSE|COPYRIGHT|NOTICE)([-._].*)?$", re.I)
+ROOTS = [
+    ("cli", "tesseroxide"),
+    ("capi", "tesseroxide-capi"),
+    ("python", "tesseroxide-python"),
+]
+LICENSE_RE = re.compile(
+    r"^(LICEN[CS]E|COPYING|UNLICENSE|COPYRIGHT|NOTICE)([-._].*)?$", re.I
+)
 
 
 def main():
@@ -37,9 +44,22 @@ def main():
     ap.add_argument("--check", action="store_true")
     a = ap.parse_args()
 
-    meta = json.loads(subprocess.run(
-        ["cargo", "metadata", "--format-version", "1", "--locked", "--manifest-path", os.path.join(repo, "Cargo.toml")],
-        check=True, capture_output=True, text=True).stdout)
+    meta = json.loads(
+        subprocess.run(
+            [
+                "cargo",
+                "metadata",
+                "--format-version",
+                "1",
+                "--locked",
+                "--manifest-path",
+                os.path.join(repo, "Cargo.toml"),
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout
+    )
     pkgs = {p["id"]: p for p in meta["packages"]}
     members = set(meta["workspace_members"])
     by_nv = {(p["name"], p["version"]): pid for pid, p in pkgs.items()}
@@ -47,9 +67,27 @@ def main():
     used = {}  # package id -> set of artifacts
     for art, root in ROOTS:
         tree = subprocess.run(
-            ["cargo", "tree", "--locked", "--manifest-path", os.path.join(repo, "Cargo.toml"), "-p", root,
-             "--target", "all", "-e", "normal,no-proc-macro", "--prefix", "none", "--format", "{p}"],
-            check=True, capture_output=True, text=True).stdout
+            [
+                "cargo",
+                "tree",
+                "--locked",
+                "--manifest-path",
+                os.path.join(repo, "Cargo.toml"),
+                "-p",
+                root,
+                "--target",
+                "all",
+                "-e",
+                "normal,no-proc-macro",
+                "--prefix",
+                "none",
+                "--format",
+                "{p}",
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout
         for line in tree.splitlines():
             m = re.match(r"^(\S+) v(\S+)", line)
             if not m:
@@ -72,18 +110,35 @@ def main():
     entries = sorted(used, key=lambda i: (pkgs[i]["name"], pkgs[i]["version"]))
     for pid in entries:
         p = pkgs[pid]
-        out.append(f"{p['name']} {p['version']}  [{', '.join(a for a, _ in ROOTS if a in used[pid])}]  {p.get('license') or p.get('license_file')}")
+        out.append(
+            f"{p['name']} {p['version']}  [{', '.join(a for a, _ in ROOTS if a in used[pid])}]  {p.get('license') or p.get('license_file')}"
+        )
     for pid in entries:
         p = pkgs[pid]
         d = os.path.dirname(p["manifest_path"])
-        files = sorted(f for f in os.listdir(d) if LICENSE_RE.match(f) and os.path.isfile(os.path.join(d, f)))
-        if os.path.isdir(os.path.join(d, "LICENSES")):  # REUSE layout: LICENSES/<SPDX id>.txt
-            files += sorted(os.path.join("LICENSES", f) for f in os.listdir(os.path.join(d, "LICENSES")))
+        files = sorted(
+            f
+            for f in os.listdir(d)
+            if LICENSE_RE.match(f) and os.path.isfile(os.path.join(d, f))
+        )
+        if os.path.isdir(
+            os.path.join(d, "LICENSES")
+        ):  # REUSE layout: LICENSES/<SPDX id>.txt
+            files += sorted(
+                os.path.join("LICENSES", f)
+                for f in os.listdir(os.path.join(d, "LICENSES"))
+            )
         if not files:
             missing.append(f"{p['name']} {p['version']} ({d})")
             continue
-        out += ["", "-" * 100, f"{p['name']} {p['version']}", f"license: {p.get('license')}",
-                f"source: {p.get('repository') or 'crates.io'}", "-" * 100]
+        out += [
+            "",
+            "-" * 100,
+            f"{p['name']} {p['version']}",
+            f"license: {p.get('license')}",
+            f"source: {p.get('repository') or 'crates.io'}",
+            "-" * 100,
+        ]
         for f in files:
             with open(os.path.join(d, f), encoding="utf-8", errors="replace") as fh:
                 text = fh.read().replace("\r\n", "\n").rstrip()
@@ -91,7 +146,10 @@ def main():
     if missing:
         sys.exit("no license file found for: " + "; ".join(missing))
     text = "\n".join(out) + "\n"
-    outs = [os.path.join(repo, "THIRD-PARTY-LICENSES"), os.path.join(repo, "python", "THIRD-PARTY-LICENSES")]
+    outs = [
+        os.path.join(repo, "THIRD-PARTY-LICENSES"),
+        os.path.join(repo, "python", "THIRD-PARTY-LICENSES"),
+    ]
     for out_path in outs:
         if a.check:
             try:
@@ -99,7 +157,9 @@ def main():
             except FileNotFoundError:
                 old = ""
             if old != text:
-                sys.exit(f"{out_path} is out of date: run scripts/third_party_licenses.py")
+                sys.exit(
+                    f"{out_path} is out of date: run scripts/third_party_licenses.py"
+                )
             print(f"{out_path} is up to date ({len(entries)} crates)")
         else:
             with open(out_path, "w", encoding="utf-8") as fh:

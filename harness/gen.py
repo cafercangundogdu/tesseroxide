@@ -2,6 +2,7 @@
 
 Usage: python3 harness/gen.py [output_dir]   (default: .)
 """
+
 import os
 import random
 import sys

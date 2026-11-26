@@ -12,7 +12,7 @@ DIR=${1:?usage: pgo_data.sh <dir>}
 mkdir -p "$DIR/pages" "$DIR/lines"
 DIR=$(cd "$DIR" && pwd)
 
-bash "$HERE/scripts/fetch_models.sh" "$DIR/tessdata" > /dev/null
+bash "$HERE/scripts/fetch_models.sh" "$DIR/tessdata" >/dev/null
 [ -s "$DIR/tessdata/fast/osd.traineddata" ] || curl -fsSL --retry 3 -o "$DIR/tessdata/fast/osd.traineddata" \
   https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/osd.traineddata
 
@@ -54,4 +54,5 @@ save(a, "phototest_g4.tif", compression="group4")
 # multi-page LZW TIFF (exercises the page-parallel batch path too)
 save(a, "multi.tif", compression="tiff_lzw", save_all=True, append_images=[c, a, c])
 PY
-ls "$DIR/pages" | tr '\n' ' '; echo
+ls "$DIR/pages" | tr '\n' ' '
+echo

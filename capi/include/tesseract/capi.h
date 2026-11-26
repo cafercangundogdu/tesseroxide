@@ -17,9 +17,9 @@
 #include <stddef.h>
 #include <stdio.h>
 #ifndef BOOL
-#  define BOOL int
-#  define TRUE 1
-#  define FALSE 0
+#define BOOL int
+#define TRUE 1
+#define FALSE 0
 #endif
 
 struct Pix;
@@ -101,7 +101,6 @@ typedef enum TessTextlineOrder {
   TEXTLINE_ORDER_TOP_TO_BOTTOM
 } TessTextlineOrder;
 
-
 // `ETEXT_DESC` progress/cancel monitor (accepted; progress becomes 100 at the end of recognition).
 typedef struct ETEXT_DESC ETEXT_DESC;
 
@@ -152,8 +151,7 @@ TessResultRenderer *TessPAGERendererCreate(const char *outputbase);
 
 TessResultRenderer *TessTsvRendererCreate(const char *outputbase);
 
-TessResultRenderer *TessPDFRendererCreate(const char *outputbase,
-                                          const char *_datadir,
+TessResultRenderer *TessPDFRendererCreate(const char *outputbase, const char *_datadir,
                                           BOOL textonly);
 
 TessResultRenderer *TessUnlvRendererCreate(const char *outputbase);
@@ -215,44 +213,23 @@ void TessBaseAPIPrintVariables(const TessBaseAPI *handle, FILE *fp);
 
 BOOL TessBaseAPIPrintVariablesToFile(const TessBaseAPI *handle, const char *filename);
 
-int TessBaseAPIInit1(TessBaseAPI *handle,
-                     const char *datapath,
-                     const char *language,
-                     TessOcrEngineMode oem,
-                     char **configs,
-                     int configs_size);
+int TessBaseAPIInit1(TessBaseAPI *handle, const char *datapath, const char *language,
+                     TessOcrEngineMode oem, char **configs, int configs_size);
 
-int TessBaseAPIInit2(TessBaseAPI *handle,
-                     const char *datapath,
-                     const char *language,
+int TessBaseAPIInit2(TessBaseAPI *handle, const char *datapath, const char *language,
                      TessOcrEngineMode oem);
 
 int TessBaseAPIInit3(TessBaseAPI *handle, const char *datapath, const char *language);
 
-int TessBaseAPIInit4(TessBaseAPI *handle,
-                     const char *datapath,
-                     const char *language,
-                     TessOcrEngineMode mode,
-                     char **configs,
-                     int configs_size,
-                     char **vars_vec,
-                     char **vars_values,
-                     size_t vars_vec_size,
-                     BOOL _set_only_non_debug_params);
+int TessBaseAPIInit4(TessBaseAPI *handle, const char *datapath, const char *language,
+                     TessOcrEngineMode mode, char **configs, int configs_size, char **vars_vec,
+                     char **vars_values, size_t vars_vec_size, BOOL _set_only_non_debug_params);
 
 // Model from memory (`data`, `data_size` bytes; single language). If `data` is NULL,
 // `language` is loaded from a file, like `TessBaseAPIInit4`.
-int TessBaseAPIInit5(TessBaseAPI *handle,
-                     const char *data,
-                     int data_size,
-                     const char *language,
-                     TessOcrEngineMode mode,
-                     char **configs,
-                     int configs_size,
-                     char **vars_vec,
-                     char **vars_values,
-                     size_t vars_vec_size,
-                     BOOL set_only_non_debug_params);
+int TessBaseAPIInit5(TessBaseAPI *handle, const char *data, int data_size, const char *language,
+                     TessOcrEngineMode mode, char **configs, int configs_size, char **vars_vec,
+                     char **vars_values, size_t vars_vec_size, BOOL set_only_non_debug_params);
 
 // There is no layout-analysis-only mode; no-op without loading a model.
 void TessBaseAPIInitForAnalysePage(TessBaseAPI *_handle);
@@ -270,12 +247,8 @@ Boxa *TessBaseAPIGetRegions(TessBaseAPI *handle, Pixa **pixa);
 Boxa *TessBaseAPIGetTextlines(TessBaseAPI *handle, Pixa **pixa, int **blockids);
 
 // Not implemented (Leptonica result): NULL, out-parameters NULL.
-Boxa *TessBaseAPIGetTextlines1(TessBaseAPI *handle,
-                               BOOL raw_image,
-                               int raw_padding,
-                               Pixa **pixa,
-                               int **blockids,
-                               int **paraids);
+Boxa *TessBaseAPIGetTextlines1(TessBaseAPI *handle, BOOL raw_image, int raw_padding, Pixa **pixa,
+                               int **blockids, int **paraids);
 
 // Not implemented (Leptonica result): NULL, out-parameters NULL.
 Boxa *TessBaseAPIGetStrips(TessBaseAPI *handle, Pixa **pixa, int **blockids);
@@ -287,21 +260,13 @@ Boxa *TessBaseAPIGetWords(TessBaseAPI *handle, Pixa **pixa);
 Boxa *TessBaseAPIGetConnectedComponents(TessBaseAPI *handle, Pixa **cc);
 
 // Not implemented (Leptonica result): NULL, out-parameters NULL.
-Boxa *TessBaseAPIGetComponentImages(TessBaseAPI *handle,
-                                    TessPageIteratorLevel level,
-                                    BOOL text_only,
-                                    Pixa **pixa,
-                                    int **blockids);
+Boxa *TessBaseAPIGetComponentImages(TessBaseAPI *handle, TessPageIteratorLevel level,
+                                    BOOL text_only, Pixa **pixa, int **blockids);
 
 // Not implemented (Leptonica result): NULL, out-parameters NULL.
-Boxa *TessBaseAPIGetComponentImages1(TessBaseAPI *handle,
-                                     TessPageIteratorLevel level,
-                                     BOOL text_only,
-                                     BOOL raw_image,
-                                     int raw_padding,
-                                     Pixa **pixa,
-                                     int **blockids,
-                                     int **paraids);
+Boxa *TessBaseAPIGetComponentImages1(TessBaseAPI *handle, TessPageIteratorLevel level,
+                                     BOOL text_only, BOOL raw_image, int raw_padding, Pixa **pixa,
+                                     int **blockids, int **paraids);
 
 // Not implemented (Leptonica input image for the PDF renderer): ignored.
 void TessBaseAPISetInputImage(TessBaseAPI *handle, Pix *pix);
@@ -313,25 +278,19 @@ Pix *TessBaseAPIGetInputImage(TessBaseAPI *handle);
 BOOL TessBaseAPIAdaptToWordStr(TessBaseAPI *handle, TessPageSegMode mode, const char *wordstr);
 
 // Not implemented (legacy engine): out-parameters NULL.
-void TessBaseGetBlockTextOrientations(TessBaseAPI *handle,
-                                      int **block_orientation,
+void TessBaseGetBlockTextOrientations(TessBaseAPI *handle, int **block_orientation,
                                       bool **vertical_writing);
 
 // Not implemented (Leptonica result): NULL.
 Pix *TessPageIteratorGetBinaryImage(const TessPageIterator *handle, TessPageIteratorLevel level);
 
 // Not implemented (Leptonica result): NULL, `*left` = `*top` = 0.
-Pix *TessPageIteratorGetImage(const TessPageIterator *handle,
-                              TessPageIteratorLevel level,
-                              int padding,
-                              Pix *original_image,
-                              int *left,
-                              int *top);
+Pix *TessPageIteratorGetImage(const TessPageIterator *handle, TessPageIteratorLevel level,
+                              int padding, Pix *original_image, int *left, int *top);
 
 // `Dict::valid_word(word)` with the primary language's dictionary: the permuter of the dictionary that
 // contains the word (e.g. 8 = `SYSTEM_DAWG_PERM`), 0 if it is not a word or no dictionary is loaded.
-int TessBaseAPIIsValidWord(TessBaseAPI *handle,
-                           const char *word);
+int TessBaseAPIIsValidWord(TessBaseAPI *handle, const char *word);
 
 // No text orientation estimate: FALSE.
 BOOL TessBaseAPIGetTextDirection(TessBaseAPI *_handle, int *_out_offset, float *_out_slope);
@@ -348,16 +307,12 @@ void TessBaseAPISetMinOrientationMargin(TessBaseAPI *handle, double margin);
 // `DetectOrientationScript`: orientation (degrees, clockwise), confidence, script name (API-owned; as in
 // Tesseract it points into the unicharset and must not be freed) and script confidence. The `osd` language must be loaded
 // (`-l osd` / `Init(..., "osd")`). FALSE on failure.
-BOOL TessBaseAPIDetectOrientationScript(TessBaseAPI *handle,
-                                        int *orient_deg,
-                                        float *orient_conf,
-                                        const char **script_name,
-                                        float *script_conf);
+BOOL TessBaseAPIDetectOrientationScript(TessBaseAPI *handle, int *orient_deg, float *orient_conf,
+                                        const char **script_name, float *script_conf);
 
 // tesseroxide add-on (Tesseract C++ `TessBaseAPI::GetOsdText`): the PSM 0 text ("Page number: ...");
 // Freed with `TessDeleteText`. NULL if OSD fails.
-char *TessBaseAPIGetOsdText(TessBaseAPI *handle,
-                            int page_number);
+char *TessBaseAPIGetOsdText(TessBaseAPI *handle, int page_number);
 
 // No skew estimate: 0.
 float TessBaseAPIGetGradient(TessBaseAPI *_handle);
@@ -380,24 +335,14 @@ void TessBaseAPISetPageSegMode(TessBaseAPI *handle, TessPageSegMode mode);
 TessPageSegMode TessBaseAPIGetPageSegMode(const TessBaseAPI *handle);
 
 // `TesseractRect`: sets the image and returns the text in the rectangle.
-char *TessBaseAPIRect(TessBaseAPI *handle,
-                      const uint8_t *imagedata,
-                      int bytes_per_pixel,
-                      int bytes_per_line,
-                      int left,
-                      int top,
-                      int width,
-                      int height);
+char *TessBaseAPIRect(TessBaseAPI *handle, const uint8_t *imagedata, int bytes_per_pixel,
+                      int bytes_per_line, int left, int top, int width, int height);
 
 void TessBaseAPIClearAdaptiveClassifier(TessBaseAPI *_handle);
 
 // Raw pixel buffer: bytes_per_pixel 0 (1 bpp, 1 = white), 1 (grayscale), 3 (RGB), 4 (RGBA; alpha ignored).
-void TessBaseAPISetImage(TessBaseAPI *handle,
-                         const uint8_t *imagedata,
-                         int width,
-                         int height,
-                         int bytes_per_pixel,
-                         int bytes_per_line);
+void TessBaseAPISetImage(TessBaseAPI *handle, const uint8_t *imagedata, int width, int height,
+                         int bytes_per_pixel, int bytes_per_line);
 
 // Leptonica `Pix*` (Leptonica is found in the process at runtime; see `lept.rs`).
 void TessBaseAPISetImage2(TessBaseAPI *handle, Pix *pix);
@@ -410,18 +355,11 @@ void TessBaseAPISetRectangle(TessBaseAPI *handle, int left, int top, int width, 
 int TessBaseAPIRecognize(TessBaseAPI *handle, ETEXT_DESC *monitor);
 
 // File / image list / stdin; if `renderer` is NULL it only recognizes.
-BOOL TessBaseAPIProcessPages(TessBaseAPI *handle,
-                             const char *filename,
-                             const char *_retry_config,
-                             int _timeout_millisec,
-                             TessResultRenderer *renderer);
+BOOL TessBaseAPIProcessPages(TessBaseAPI *handle, const char *filename, const char *_retry_config,
+                             int _timeout_millisec, TessResultRenderer *renderer);
 
-BOOL TessBaseAPIProcessPage(TessBaseAPI *handle,
-                            Pix *pix,
-                            int _page_index,
-                            const char *filename,
-                            const char *_retry_config,
-                            int _timeout_millisec,
+BOOL TessBaseAPIProcessPage(TessBaseAPI *handle, Pix *pix, int _page_index, const char *filename,
+                            const char *_retry_config, int _timeout_millisec,
                             TessResultRenderer *renderer);
 
 // NULL if recognition has not happened (like Tesseract; call `TessBaseAPIRecognize` first).
@@ -463,8 +401,7 @@ void TessBaseAPIClearPersistentCache(TessBaseAPI *_handle);
 // `TessBaseAPIProcessPages` on multi-page TIFFs and image lists. 1 = sequential (default, unless the
 // `TESSEROXIDE_JOBS` environment variable is set), 0 = automatic (physical cores), N = up to N cores.
 // The renderer output is identical for every value; pages are handed to the renderers in order.
-void TesseroxideBaseAPISetJobs(TessBaseAPI *handle,
-                               int jobs);
+void TesseroxideBaseAPISetJobs(TessBaseAPI *handle, int jobs);
 
 // tesseroxide extension: the current `TesseroxideBaseAPISetJobs` value.
 int TesseroxideBaseAPIGetJobs(const TessBaseAPI *handle);
@@ -482,37 +419,24 @@ BOOL TessPageIteratorNext(TessPageIterator *handle, TessPageIteratorLevel level)
 
 BOOL TessPageIteratorIsAtBeginningOf(const TessPageIterator *handle, TessPageIteratorLevel level);
 
-BOOL TessPageIteratorIsAtFinalElement(const TessPageIterator *handle,
-                                      TessPageIteratorLevel level,
+BOOL TessPageIteratorIsAtFinalElement(const TessPageIterator *handle, TessPageIteratorLevel level,
                                       TessPageIteratorLevel element);
 
-BOOL TessPageIteratorBoundingBox(const TessPageIterator *handle,
-                                 TessPageIteratorLevel level,
-                                 int *left,
-                                 int *top,
-                                 int *right,
-                                 int *bottom);
+BOOL TessPageIteratorBoundingBox(const TessPageIterator *handle, TessPageIteratorLevel level,
+                                 int *left, int *top, int *right, int *bottom);
 
 TessPolyBlockType TessPageIteratorBlockType(const TessPageIterator *handle);
 
-BOOL TessPageIteratorBaseline(const TessPageIterator *handle,
-                              TessPageIteratorLevel level,
-                              int *x1,
-                              int *y1,
-                              int *x2,
-                              int *y2);
+BOOL TessPageIteratorBaseline(const TessPageIterator *handle, TessPageIteratorLevel level, int *x1,
+                              int *y1, int *x2, int *y2);
 
-void TessPageIteratorOrientation(TessPageIterator *handle,
-                                 TessOrientation *orientation,
+void TessPageIteratorOrientation(TessPageIterator *handle, TessOrientation *orientation,
                                  TessWritingDirection *writing_direction,
-                                 TessTextlineOrder *textline_order,
-                                 float *deskew_angle);
+                                 TessTextlineOrder *textline_order, float *deskew_angle);
 
 void TessPageIteratorParagraphInfo(TessPageIterator *handle,
-                                   TessParagraphJustification *justification,
-                                   BOOL *is_list_item,
-                                   BOOL *is_crown,
-                                   int *first_line_indent);
+                                   TessParagraphJustification *justification, BOOL *is_list_item,
+                                   BOOL *is_crown, int *first_line_indent);
 
 void TessResultIteratorDelete(TessResultIterator *handle);
 
@@ -533,15 +457,10 @@ float TessResultIteratorConfidence(const TessResultIterator *handle, TessPageIte
 
 const char *TessResultIteratorWordRecognitionLanguage(const TessResultIterator *handle);
 
-const char *TessResultIteratorWordFontAttributes(const TessResultIterator *handle,
-                                                 BOOL *is_bold,
-                                                 BOOL *is_italic,
-                                                 BOOL *is_underlined,
-                                                 BOOL *is_monospace,
-                                                 BOOL *is_serif,
-                                                 BOOL *is_smallcaps,
-                                                 int *pointsize,
-                                                 int *font_id);
+const char *TessResultIteratorWordFontAttributes(const TessResultIterator *handle, BOOL *is_bold,
+                                                 BOOL *is_italic, BOOL *is_underlined,
+                                                 BOOL *is_monospace, BOOL *is_serif,
+                                                 BOOL *is_smallcaps, int *pointsize, int *font_id);
 
 BOOL TessResultIteratorWordIsFromDictionary(const TessResultIterator *handle);
 
@@ -582,7 +501,7 @@ extern void *dlsym(void *handle, const char *symbol);
 #endif
 
 #ifdef __cplusplus
-}  // extern "C"
-#endif  // __cplusplus
+} // extern "C"
+#endif // __cplusplus
 
-#endif  /* API_CAPI_H_ */
+#endif /* API_CAPI_H_ */

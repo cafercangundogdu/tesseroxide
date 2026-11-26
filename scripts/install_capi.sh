@@ -26,23 +26,53 @@ REPO=$(cd "$(dirname "$0")/.." && pwd)
 PREFIX="" COMPAT=0 TARGET=${CARGO_TARGET_DIR:-$REPO/target} DESTDIR=""
 while [ $# -gt 0 ]; do
   case "$1" in
-    --prefix) PREFIX=$2; shift 2 ;;
-    --compat) COMPAT=1; shift ;;
-    --target-dir) TARGET=$2; shift 2 ;;
-    --destdir) DESTDIR=$2; shift 2 ;;
-    -h|--help) sed -n '2,19p' "$0"; exit 0 ;;
-    *) echo "unknown argument: $1" >&2; exit 2 ;;
+  --prefix)
+    PREFIX=$2
+    shift 2
+    ;;
+  --compat)
+    COMPAT=1
+    shift
+    ;;
+  --target-dir)
+    TARGET=$2
+    shift 2
+    ;;
+  --destdir)
+    DESTDIR=$2
+    shift 2
+    ;;
+  -h | --help)
+    sed -n '2,19p' "$0"
+    exit 0
+    ;;
+  *)
+    echo "unknown argument: $1" >&2
+    exit 2
+    ;;
   esac
 done
-[ -n "$PREFIX" ] || { echo "--prefix is required" >&2; exit 2; }
+[ -n "$PREFIX" ] || {
+  echo "--prefix is required" >&2
+  exit 2
+}
 case "$PREFIX" in /*) ;; *) PREFIX=$(cd "$PREFIX" 2>/dev/null && pwd || echo "$PWD/$PREFIX") ;; esac
 VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' "$REPO/capi/Cargo.toml" | head -1)
 REL=$TARGET/release
 case "$(uname -s)" in
-  Darwin) EXT=dylib; LIBS_PRIVATE="-lSystem -lc -lm" ;;
-  *) EXT=so; LIBS_PRIVATE="-lgcc_s -lutil -lrt -lpthread -lm -ldl -lc" ;;
+Darwin)
+  EXT=dylib
+  LIBS_PRIVATE="-lSystem -lc -lm"
+  ;;
+*)
+  EXT=so
+  LIBS_PRIVATE="-lgcc_s -lutil -lrt -lpthread -lm -ldl -lc"
+  ;;
 esac
-[ -f "$REL/libtesseroxide_c.$EXT" ] || { echo "$REL/libtesseroxide_c.$EXT not found (cargo build --release -p tesseroxide-capi)" >&2; exit 1; }
+[ -f "$REL/libtesseroxide_c.$EXT" ] || {
+  echo "$REL/libtesseroxide_c.$EXT not found (cargo build --release -p tesseroxide-capi)" >&2
+  exit 1
+}
 
 D=$DESTDIR$PREFIX
 mkdir -p "$D/lib/pkgconfig" "$D/include/tesseroxide/tesseract"
@@ -53,7 +83,7 @@ if [ "$EXT" = dylib ]; then
   install_name_tool -id "$PREFIX/lib/libtesseroxide_c.dylib" "$D/lib/libtesseroxide_c.dylib"
 fi
 
-cat > "$D/lib/pkgconfig/tesseroxide.pc" <<EOF
+cat >"$D/lib/pkgconfig/tesseroxide.pc" <<EOF
 prefix=$PREFIX
 libdir=\${prefix}/lib
 includedir=\${prefix}/include/tesseroxide
@@ -71,10 +101,10 @@ if [ "$COMPAT" = 1 ]; then
   C=$D/lib/tesseroxide/compat
   mkdir -p "$C/pkgconfig" "$C/include/tesseract"
   install -m 644 "$REPO/capi/include/tesseract/capi.h" "$REPO/capi/include/compat/tesseract/publictypes.h" "$C/include/tesseract/"
-  for n in libtesseract.$EXT $( [ "$EXT" = so ] && echo libtesseract.so.5 libtesseract.so.5.5 || echo libtesseract.5.dylib libtesseract.5.5.dylib ); do
+  for n in libtesseract.$EXT $([ "$EXT" = so ] && echo libtesseract.so.5 libtesseract.so.5.5 || echo libtesseract.5.dylib libtesseract.5.5.dylib); do
     ln -sfn ../../libtesseroxide_c.$EXT "$C/$n"
   done
-  cat > "$C/pkgconfig/tesseract.pc" <<EOF
+  cat >"$C/pkgconfig/tesseract.pc" <<EOF
 prefix=$PREFIX
 libdir=\${prefix}/lib/tesseroxide/compat
 includedir=\${libdir}/include

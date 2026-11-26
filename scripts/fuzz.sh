@@ -15,7 +15,10 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 find_ref() {
   local d="$ROOT"
   while [ "$d" != "/" ]; do
-    [ -d "$d/ref/bin" ] && { echo "$d/ref"; return; }
+    [ -d "$d/ref/bin" ] && {
+      echo "$d/ref"
+      return
+    }
     d="$(dirname "$d")"
   done
 }
@@ -35,13 +38,13 @@ targets=("$@")
 
 run_t() {
   local t="$1" maxlen=4096
-  case "$t" in traineddata) maxlen=65536;; png|line|dawg|unicharset) maxlen=16384;; esac
+  case "$t" in traineddata) maxlen=65536 ;; png | line | dawg | unicharset) maxlen=16384 ;; esac
   mkdir -p "$QA/fuzz/corpus/$t" "$QA/fuzz-crashes/$t" "$QA/fuzz/seeds/$t"
   cd "$ROOT/fuzz"
   nice -n 10 cargo +nightly fuzz run -O "$t" "$QA/fuzz/corpus/$t" "$QA/fuzz/seeds/$t" -- \
     -max_total_time="$SECS" -timeout=10 -rss_limit_mb=2048 -malloc_limit_mb=1024 -max_len="$maxlen" \
     -fork=1 -ignore_crashes=1 -ignore_ooms=1 -ignore_timeouts=1 \
-    -artifact_prefix="$QA/fuzz-crashes/$t/" > "$QA/fuzz/$t.log" 2>&1 || true
+    -artifact_prefix="$QA/fuzz-crashes/$t/" >"$QA/fuzz/$t.log" 2>&1 || true
   # in fork mode it does not stop at the first crash; every crash/OOM/timeout is stored as a separate file
   echo "$t: $(grep -E '^#[0-9]+: cov' "$QA/fuzz/$t.log" | tail -1 | cut -c1-120) \
 crash files: $(ls "$QA/fuzz-crashes/$t" | wc -l | tr -d ' ')"

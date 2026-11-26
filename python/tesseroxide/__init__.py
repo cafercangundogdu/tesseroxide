@@ -14,6 +14,7 @@ uint8) or PIL.Image. `config` are Tesseract command-line options (``--psm``, ``-
 ``--dpi``, ``--tessdata-dir``, ``--user-words``, ``--user-patterns``, `-c name=value`, config names).
 The GIL is released during recognition; models are cached within the process.
 """
+
 from __future__ import annotations
 
 import os
@@ -122,8 +123,14 @@ def _to_raw(image: Any):
     raise TypeError("Unsupported image object")
 
 
-def image_to_string(image, lang: Optional[str] = None, config: str = "", nice: int = 0,
-                    output_type: str = Output.STRING, timeout: int = 0) -> Any:
+def image_to_string(
+    image,
+    lang: Optional[str] = None,
+    config: str = "",
+    nice: int = 0,
+    output_type: str = Output.STRING,
+    timeout: int = 0,
+) -> Any:
     """Recognized text (Tesseract ``txt`` output)."""
     out = _run(image, lang, config, "txt")
     if output_type == Output.BYTES:
@@ -133,8 +140,14 @@ def image_to_string(image, lang: Optional[str] = None, config: str = "", nice: i
     return out.decode("utf-8")
 
 
-def images_to_outputs(images, lang: Optional[str] = None, config: str = "", kind: str = "txt",
-                      jobs: int = 0, return_exceptions: bool = False) -> List[Any]:
+def images_to_outputs(
+    images,
+    lang: Optional[str] = None,
+    config: str = "",
+    kind: str = "txt",
+    jobs: int = 0,
+    return_exceptions: bool = False,
+) -> List[Any]:
     """Batch recognition (throughput mode): every image gets the same output as the single-image
     functions (``kind``: txt, tsv, box, hocr, alto, page, pdf, lstmbox, wordstrbox -> ``bytes``), but one
     model is loaded and shared, and ``jobs`` images are recognized at a time (0 = physical cores, each
@@ -163,8 +176,14 @@ def images_to_outputs(images, lang: Optional[str] = None, config: str = "", kind
     return res
 
 
-def image_to_boxes(image, lang: Optional[str] = None, config: str = "", nice: int = 0,
-                   output_type: str = Output.STRING, timeout: int = 0) -> Any:
+def image_to_boxes(
+    image,
+    lang: Optional[str] = None,
+    config: str = "",
+    nice: int = 0,
+    output_type: str = Output.STRING,
+    timeout: int = 0,
+) -> Any:
     """Character boxes (Tesseract ``makebox``: ``character left bottom right top page``)."""
     out = _run(image, lang, config, "box")
     if output_type == Output.BYTES:
@@ -175,8 +194,15 @@ def image_to_boxes(image, lang: Optional[str] = None, config: str = "", nice: in
     return text
 
 
-def image_to_data(image, lang: Optional[str] = None, config: str = "", nice: int = 0,
-                  output_type: str = Output.STRING, timeout: int = 0, pandas_config=None) -> Any:
+def image_to_data(
+    image,
+    lang: Optional[str] = None,
+    config: str = "",
+    nice: int = 0,
+    output_type: str = Output.STRING,
+    timeout: int = 0,
+    pandas_config=None,
+) -> Any:
     """TSV (level, page/block/paragraph/line/word numbers, box, confidence, text)."""
     out = _run(image, lang, config, "tsv")
     if output_type == Output.BYTES:
@@ -207,8 +233,14 @@ _OSD_KEYS = {
 }
 
 
-def image_to_osd(image, lang: str = "osd", config: str = "", nice: int = 0,
-                 output_type: str = Output.STRING, timeout: int = 0) -> Any:
+def image_to_osd(
+    image,
+    lang: str = "osd",
+    config: str = "",
+    nice: int = 0,
+    output_type: str = Output.STRING,
+    timeout: int = 0,
+) -> Any:
     """Orientation and script detection (Tesseract ``--psm 0``; requires ``osd.traineddata``)."""
     out = _run(image, lang, f"--psm 0 {config.strip()}", "osd")
     if output_type == Output.BYTES:
@@ -228,16 +260,23 @@ def image_to_osd(image, lang: str = "osd", config: str = "", nice: int = 0,
     return text
 
 
-def image_to_pdf_or_hocr(image, lang: Optional[str] = None, config: str = "", nice: int = 0,
-                         extension: str = "pdf", timeout: int = 0) -> bytes:
+def image_to_pdf_or_hocr(
+    image,
+    lang: Optional[str] = None,
+    config: str = "",
+    nice: int = 0,
+    extension: str = "pdf",
+    timeout: int = 0,
+) -> bytes:
     """Searchable PDF or hOCR bytes (Tesseract `pdf` / `hocr` output)."""
     if extension not in ("pdf", "hocr"):
         raise ValueError(f"Unsupported extension: {extension}")
     return _run(image, lang, config, extension)
 
 
-def image_to_alto_xml(image, lang: Optional[str] = None, config: str = "", nice: int = 0,
-                      timeout: int = 0) -> bytes:
+def image_to_alto_xml(
+    image, lang: Optional[str] = None, config: str = "", nice: int = 0, timeout: int = 0
+) -> bytes:
     """ALTO XML bytes (Tesseract `alto` output)."""
     return _run(image, lang, config, "alto")
 

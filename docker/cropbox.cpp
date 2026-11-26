@@ -21,7 +21,8 @@ int main(int argc, char **argv) {
     return 2;
   }
   tesseract::TessBaseAPI api;
-  if (api.Init(argv[1], argv[2], tesseract::OEM_LSTM_ONLY) != 0) return 1;
+  if (api.Init(argv[1], argv[2], tesseract::OEM_LSTM_ONLY) != 0)
+    return 1;
   api.SetPageSegMode(static_cast<tesseract::PageSegMode>(atoi(argv[3])));
   for (int a = 4; a < argc; a++) {
     Pix *p = pixRead(argv[a]);
@@ -36,7 +37,8 @@ int main(int argc, char **argv) {
     delete[] t;
     std::string s = "[";
     for (size_t i = 0; i + 3 < g_tesseroxide_crops.size(); i += 4) {
-      int l = g_tesseroxide_crops[i], b = g_tesseroxide_crops[i + 1], r = g_tesseroxide_crops[i + 2], tp = g_tesseroxide_crops[i + 3];
+      int l = g_tesseroxide_crops[i], b = g_tesseroxide_crops[i + 1],
+          r = g_tesseroxide_crops[i + 2], tp = g_tesseroxide_crops[i + 3];
       char buf[96];
       snprintf(buf, sizeof buf, "%s(%d, %d, %d, %d)", i ? ", " : "", l, h - tp, r - l, tp - b);
       s += buf;

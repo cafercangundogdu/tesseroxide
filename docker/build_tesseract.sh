@@ -24,7 +24,7 @@ cd "$ROOT"
 # dpkg-buildflags CFLAGS (-g -O2 + hardening). OpenJPEG's `-ffast-math` is added only in the Release
 # configuration and only with GCC -> it is ABSENT from the distribution package; GCC's default
 # -ffp-contract=fast applies. (Homebrew: AppleClang + Release; CMAKE_COMPILER_IS_GNUCC false there too.)
-if [ -n "${OPJ_VERSION:-}" ] && ! ls "$LEPT_PREFIX"/lib*/pkgconfig/libopenjp2.pc > /dev/null 2>&1; then
+if [ -n "${OPJ_VERSION:-}" ] && ! ls "$LEPT_PREFIX"/lib*/pkgconfig/libopenjp2.pc >/dev/null 2>&1; then
   echo "### OpenJPEG $OPJ_VERSION -> $LEPT_PREFIX (distribution flags)"
   [ -d "openjpeg-$OPJ_VERSION" ] || curl -fsSL --retry 3 \
     "https://github.com/uclouvain/openjpeg/archive/refs/tags/v$OPJ_VERSION.tar.gz" | tar -xz
@@ -32,14 +32,17 @@ if [ -n "${OPJ_VERSION:-}" ] && ! ls "$LEPT_PREFIX"/lib*/pkgconfig/libopenjp2.pc
   opj() {
     rm -rf opj-build
     cmake -S "openjpeg-$OPJ_VERSION" -B opj-build -DCMAKE_BUILD_TYPE=None -DCMAKE_C_FLAGS="$1" \
-      -DBUILD_CODEC=OFF -DBUILD_SHARED_LIBS=ON -DCMAKE_INSTALL_PREFIX="$LEPT_PREFIX" > /dev/null
+      -DBUILD_CODEC=OFF -DBUILD_SHARED_LIBS=ON -DCMAKE_INSTALL_PREFIX="$LEPT_PREFIX" >/dev/null
     cmake --build opj-build -j "$JOBS"
   }
   # Ubuntu uses -flto=auto; under Rosetta, when GCC's lto1 crashes, it is built without LTO (the
   # expression-level contraction rule is identical; only cross-module inlining is lost).
   echo "OpenJPEG CFLAGS: $OPJ_CFLAGS"
-  opj "$OPJ_CFLAGS" || { OPJ_CFLAGS=$(echo "$OPJ_CFLAGS" | sed -E 's/-flto=[a-z0-9]+|-ffat-lto-objects//g'); \
-    echo "rebuild without LTO: $OPJ_CFLAGS"; opj "$OPJ_CFLAGS"; }
+  opj "$OPJ_CFLAGS" || {
+    OPJ_CFLAGS=$(echo "$OPJ_CFLAGS" | sed -E 's/-flto=[a-z0-9]+|-ffat-lto-objects//g')
+    echo "rebuild without LTO: $OPJ_CFLAGS"
+    opj "$OPJ_CFLAGS"
+  }
   cmake --install opj-build
   rm -rf opj-build
 fi
@@ -65,14 +68,25 @@ echo "### Tesseract $TESS_VERSION -> $ROOT/tess-build"
 # shellcheck disable=SC2086
 cmake -S tesseract -B tess-build -DCMAKE_BUILD_TYPE=Release -DBUILD_TRAINING_TOOLS=OFF -DGRAPHICS_DISABLED=ON \
   -DOPENMP_BUILD=OFF -DENABLE_CCACHE=OFF -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DCMAKE_PREFIX_PATH="$LEPT_PREFIX" \
-  ${TESS_CMAKE_EXTRA:-} > tess-build.cmake.log 2>&1 || { tail -40 tess-build.cmake.log; exit 1; }
+  ${TESS_CMAKE_EXTRA:-} >tess-build.cmake.log 2>&1 || {
+  tail -40 tess-build.cmake.log
+  exit 1
+}
 grep -E "HAVE_(AVX|AVX2|AVX512F|FMA|SSE4_1|NEON)|MARCH_NATIVE|FAST_FLOAT|compiler identification" tess-build.cmake.log || true
-cmake --build tess-build -j "$JOBS" --target libtesseract tesseract > tess-build.make.log 2>&1 || { tail -40 tess-build.make.log; exit 1; }
+cmake --build tess-build -j "$JOBS" --target libtesseract tesseract >tess-build.make.log 2>&1 || {
+  tail -40 tess-build.make.log
+  exit 1
+}
 # On WIN32 the library is named tesseract<major><minor> (CMakeLists.txt OUTPUT_NAME, e.g. libtesseract55.a with
 # MinGW, in 5.5.3 as in 5.5.4); the harness and ref_suite.sh link "$TESS_BUILD/libtesseract.a" -> copy it there.
 if [ ! -f tess-build/libtesseract.a ]; then
   lib=$(find tess-build -maxdepth 2 -name 'libtesseract*.a' ! -name '*.dll.a' | head -1)
-  [ -n "$lib" ] || { echo "no static libtesseract*.a in tess-build:"; find tess-build -maxdepth 2 -name '*tesseract*' | head; tail -20 tess-build.make.log; exit 1; }
+  [ -n "$lib" ] || {
+    echo "no static libtesseract*.a in tess-build:"
+    find tess-build -maxdepth 2 -name '*tesseract*' | head
+    tail -20 tess-build.make.log
+    exit 1
+  }
   cp "$lib" tess-build/libtesseract.a
   echo "$lib -> tess-build/libtesseract.a"
 fi

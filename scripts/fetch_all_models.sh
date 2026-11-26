@@ -9,7 +9,10 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 find_ref() {
   local d="$ROOT"
   while [ "$d" != "/" ]; do
-    [ -d "$d/ref/bin" ] && { echo "$d/ref"; return; }
+    [ -d "$d/ref/bin" ] && {
+      echo "$d/ref"
+      return
+    }
     d="$(dirname "$d")"
   done
 }
@@ -18,7 +21,10 @@ OUT="${1:-$REF/qa/tessdata}"
 mkdir -p "$OUT"
 cd "$OUT"
 for k in best fast; do
-  [ -d "$k" ] && { echo "$k exists, skipped"; continue; }
+  [ -d "$k" ] && {
+    echo "$k exists, skipped"
+    continue
+  }
   curl -fsSL -o "$k.tar.gz" "https://codeload.github.com/tesseract-ocr/tessdata_$k/tar.gz/refs/heads/main"
   mkdir -p "$k" && tar xzf "$k.tar.gz" -C "$k" --strip-components 1 && rm "$k.tar.gz"
 done

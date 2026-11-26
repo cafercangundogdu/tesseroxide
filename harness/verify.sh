@@ -19,7 +19,10 @@ REPO=$(cd "$HERE/.." && pwd)
 default_ref() {
   local d=$REPO
   while [ "$d" != "/" ]; do
-    [ -d "$d/../ref" ] && { (cd "$d/../ref" && pwd); return; }
+    [ -d "$d/../ref" ] && {
+      (cd "$d/../ref" && pwd)
+      return
+    }
     d=$(dirname "$d")
   done
   echo "$REPO/../ref"
@@ -35,15 +38,24 @@ LANGS=${LANGS:-eng tur}
 SETS=${SETS:-line hard sc}
 export OMP_THREAD_LIMIT=1
 
-for t in dump2 beam tessocr; do [ -x "$BIN/$t" ] || { echo "ERROR: $BIN/$t missing -> harness/build.sh"; exit 1; }; done
-[ -d "$DATA" ] || { echo "ERROR: $DATA missing -> harness/gen.py + gen_tests.py"; exit 1; }
+for t in dump2 beam tessocr; do [ -x "$BIN/$t" ] || {
+  echo "ERROR: $BIN/$t missing -> harness/build.sh"
+  exit 1
+}; done
+[ -d "$DATA" ] || {
+  echo "ERROR: $DATA missing -> harness/gen.py + gen_tests.py"
+  exit 1
+}
 if [ "${SKIP_BUILD:-0}" != 1 ]; then
   (cd "$REPO" && cargo build --release -q --features dev-tools --bins)
 fi
 mkdir -p "$OUT"
 SUM="$OUT/summary.tsv"
-printf "step\tmodel\tlang\tset\tresult\n" > "$SUM"
-rec() { printf "%s\t%s\t%s\t%s\t%s\n" "$1" "$2" "$3" "$4" "$5" >> "$SUM"; echo "  $2/$3/$4: $5"; }
+printf "step\tmodel\tlang\tset\tresult\n" >"$SUM"
+rec() {
+  printf "%s\t%s\t%s\t%s\t%s\n" "$1" "$2" "$3" "$4" "$5" >>"$SUM"
+  echo "  $2/$3/$4: $5"
+}
 
 # Image list (sorted; the NN index in the dumps is this order)
 imgs() { ls "$DATA"/$1[0-9]*.png 2>/dev/null | sort; }
@@ -51,13 +63,15 @@ imgs() { ls "$DATA"/$1[0-9]*.png 2>/dev/null | sort; }
 if [ "${SKIP_REF:-0}" != 1 ]; then
   echo "### 0) Generating reference dumps -> $OUT"
   for m in $MODELS; do for L in $LANGS; do for S in $SETS; do
-    D="$OUT/$m/$L/$S"; mkdir -p "$D"; rm -f "$D"/*
-    imgs "$S" > "$D/list.txt"
+    D="$OUT/$m/$L/$S"
+    mkdir -p "$D"
+    rm -f "$D"/*
+    imgs "$S" >"$D/list.txt"
     # shellcheck disable=SC2046
-    REPS=1 "$BIN/dump2" "$TD/$m/$L.traineddata" "$D/f" $(cat "$D/list.txt") > "$D/dump2.log"
-    REPS=1 "$BIN/beam" "$TD/$m/$L.traineddata" "$L" "$D/b" $(cat "$D/list.txt") > "$D/beam.log"
-    REPS=1 INV=0.7 "$BIN/beam" "$TD/$m/$L.traineddata" "$L" "$D/e" $(cat "$D/list.txt") > "$D/beam_inv.log"
-    echo "  $m/$L/$S: $(wc -l < "$D/list.txt" | tr -d ' ') images"
+    REPS=1 "$BIN/dump2" "$TD/$m/$L.traineddata" "$D/f" $(cat "$D/list.txt") >"$D/dump2.log"
+    REPS=1 "$BIN/beam" "$TD/$m/$L.traineddata" "$L" "$D/b" $(cat "$D/list.txt") >"$D/beam.log"
+    REPS=1 INV=0.7 "$BIN/beam" "$TD/$m/$L.traineddata" "$L" "$D/e" $(cat "$D/list.txt") >"$D/beam_inv.log"
+    echo "  $m/$L/$S: $(wc -l <"$D/list.txt" | tr -d ' ') images"
   done; done; done
 fi
 
@@ -66,13 +80,18 @@ for m in $MODELS; do for L in $LANGS; do for S in $SETS; do
   D="$OUT/$m/$L/$S"
   # shellcheck disable=SC2046
   r=$(REPS=1 "$R/compare" "$TD/$m/$L.traineddata" $(ls "$D"/f*.in | sed 's/\.in$//') 2>&1 | tee "$D/compare.txt" | tail -1)
-  rec forward "$m" "$L" "$S" "$(echo "$r" | sed 's/.*\(all_bit_exact=.*\)/\1/') ($(grep -c 'bit-exact=true' "$D/compare.txt")/$(wc -l < "$D/list.txt" | tr -d ' ') lines)"
+  rec forward "$m" "$L" "$S" "$(echo "$r" | sed 's/.*\(all_bit_exact=.*\)/\1/') ($(grep -c 'bit-exact=true' "$D/compare.txt")/$(wc -l <"$D/list.txt" | tr -d ' ') lines)"
 done; done; done
 
 echo "### 2) Preprocessing (PreScale+pixScale+FromPix)"
 for m in $MODELS; do for L in $LANGS; do for S in $SETS; do
-  D="$OUT/$m/$L/$S"; args=(); i=0
-  while read -r f; do args+=("$f" "$(printf "%s/f%02d" "$D" $i)"); i=$((i+1)); done < "$D/list.txt"
+  D="$OUT/$m/$L/$S"
+  args=()
+  i=0
+  while read -r f; do
+    args+=("$f" "$(printf "%s/f%02d" "$D" $i)")
+    i=$((i + 1))
+  done <"$D/list.txt"
   r=$("$R/prepcmp" "$TD/$m/$L.traineddata" "${args[@]}" | tee "$D/prepcmp.txt" | tail -1)
   rec prep "$m" "$L" "$S" "$r"
 done; done; done
@@ -96,15 +115,16 @@ done; done; done
 if [ "${SKIP_CORPUS:-0}" != 1 ] && [ -d "$DATA/corpus" ]; then
   echo "### 5) Tesseract PSM13 text equality + CER with PSM7 (corpus)"
   for m in $MODELS; do
-    T="$OUT/$m/text"; mkdir -p "$T"
+    T="$OUT/$m/text"
+    mkdir -p "$T"
     for L in $LANGS; do
-      ls "$DATA"/corpus/$L*.png > /dev/null 2>&1 || continue
+      ls "$DATA"/corpus/$L*.png >/dev/null 2>&1 || continue
       if [ "${SKIP_REF:-0}" != 1 ] || [ ! -s "$T/t13$L.txt" ]; then
-        "$BIN/tessocr" "$TD/$m" "$L" 13 1 "$DATA"/corpus/$L*.png > "$T/t13$L.txt" 2>/dev/null
-        "$BIN/tessocr" "$TD/$m" "$L" 7 1 "$DATA"/corpus/$L*.png > "$T/t7$L.txt" 2>/dev/null
+        "$BIN/tessocr" "$TD/$m" "$L" 13 1 "$DATA"/corpus/$L*.png >"$T/t13$L.txt" 2>/dev/null
+        "$BIN/tessocr" "$TD/$m" "$L" 7 1 "$DATA"/corpus/$L*.png >"$T/t7$L.txt" 2>/dev/null
       fi
-      TIGHT=0 "$R/ocr" "$TD/$m/$L.traineddata" "$DATA"/corpus/$L*.png > "$T/r0$L.txt" 2>/dev/null
-      "$R/ocr" "$TD/$m/$L.traineddata" "$DATA"/corpus/$L*.png > "$T/r$L.txt" 2>/dev/null
+      TIGHT=0 "$R/ocr" "$TD/$m/$L.traineddata" "$DATA"/corpus/$L*.png >"$T/r0$L.txt" 2>/dev/null
+      "$R/ocr" "$TD/$m/$L.traineddata" "$DATA"/corpus/$L*.png >"$T/r$L.txt" 2>/dev/null
       # Shared comparison (the rationale for whitespace normalization is inside the file): psm13cmp.awk
       eq=$(paste "$T/r0$L.txt" "$T/t13$L.txt" | awk -F'\t' -f "$HERE/psm13cmp.awk")
       rec psm13 "$m" "$L" corpus "PSM13≡Rust(no crop) $eq"

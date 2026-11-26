@@ -13,20 +13,26 @@ REPO=$(cd "$HERE/.." && pwd)
 find_ref() {
   local d=$REPO
   while [ "$d" != "/" ]; do
-    [ -d "$d/../ref/tessdata" ] && { (cd "$d/../ref" && pwd); return; }
+    [ -d "$d/../ref/tessdata" ] && {
+      (cd "$d/../ref" && pwd)
+      return
+    }
     d=$(dirname "$d")
   done
-  echo "ERROR: ref/ not found (set REF_HOST)" >&2; exit 1
+  echo "ERROR: ref/ not found (set REF_HOST)" >&2
+  exit 1
 }
 REF_HOST=${REF_HOST:-$(find_ref)}
 PLATFORM=${PLATFORM:-}
-case "${PLATFORM:-$(uname -m)}" in *amd64*|*x86_64*) A=x86_64;; *) A=arm64;; esac
+case "${PLATFORM:-$(uname -m)}" in *amd64* | *x86_64*) A=x86_64 ;; *) A=arm64 ;; esac
 IMAGE=${IMAGE:-tesseroxide-ref:linux-$A}
-PARGS=(); [ -n "$PLATFORM" ] && PARGS=(--platform "$PLATFORM")
-if ! docker image inspect "$IMAGE" > /dev/null 2>&1; then
+PARGS=()
+[ -n "$PLATFORM" ] && PARGS=(--platform "$PLATFORM")
+if ! docker image inspect "$IMAGE" >/dev/null 2>&1; then
   docker build ${PARGS[@]+"${PARGS[@]}"} -t "$IMAGE" "$HERE"
 fi
-TTY=(-i); [ -t 0 ] && TTY=(-it)
+TTY=(-i)
+[ -t 0 ] && TTY=(-it)
 COMMON=(--rm --cpus "${CPUS:-4}" ${PARGS[@]+"${PARGS[@]}"} -v "$REPO:/work" -v "$REF_HOST:/ref"
   -v "tesseroxide-target-linux-$A:/cargo-target" -v "tesseroxide-registry-linux-$A:/opt/cargo/registry"
   -e CARGO_TARGET_DIR=/cargo-target -e REF=/ref -e PLAT="linux-$A" -w /work)

@@ -11,7 +11,10 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 find_ref() {
   local d="$ROOT"
   while [ "$d" != "/" ]; do
-    [ -d "$d/ref/bin" ] && { echo "$d/ref"; return; }
+    [ -d "$d/ref/bin" ] && {
+      echo "$d/ref"
+      return
+    }
     d="$(dirname "$d")"
   done
 }

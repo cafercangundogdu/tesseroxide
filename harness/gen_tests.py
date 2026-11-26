@@ -7,6 +7,7 @@
 Usage: python3 harness/gen_tests.py [output_dir] [--sets hard,sc,corpus] [--corpus-n 60]
 harness/gen.py is used for line*.png and page.png.
 """
+
 import argparse
 import io
 import os
@@ -86,7 +87,9 @@ if "corpus" in SETS:
             bb = text_bbox(line, f)
             mx = random.choice([4, 8, 15, 30])
             my = random.choice([3, 6, 12, 20])
-            im = Image.new("L", (bb[2] + 2 * mx, bb[3] + 2 * my), random.randint(225, 255))
+            im = Image.new(
+                "L", (bb[2] + 2 * mx, bb[3] + 2 * my), random.randint(225, 255)
+            )
             ImageDraw.Draw(im).text((mx, my), line, font=f, fill=random.randint(0, 50))
             k = i % 6
             if k == 1:
@@ -96,14 +99,20 @@ if "corpus" in SETS:
                 a += np.random.normal(0, random.uniform(10, 35), a.shape)
             if k == 3:
                 b = io.BytesIO()
-                Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).save(b, "JPEG", quality=random.randint(15, 40))
+                Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).save(
+                    b, "JPEG", quality=random.randint(15, 40)
+                )
                 a = np.array(Image.open(b)).astype(np.float32)
             if k == 4:
                 a = 255 - a
             if k == 5:
                 a = a * random.uniform(0.4, 0.7) + random.uniform(40, 90)
-            Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).save(P("corpus", f"{lang}{i:03d}.png"))
-            open(P("corpus", f"{lang}{i:03d}.gt"), "w", encoding="utf-8").write(line + "\n")
+            Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).save(
+                P("corpus", f"{lang}{i:03d}.png")
+            )
+            open(P("corpus", f"{lang}{i:03d}.gt"), "w", encoding="utf-8").write(
+                line + "\n"
+            )
 
     make(eng, "eng", args.corpus_n)
     make(tur, "tur", args.corpus_n)

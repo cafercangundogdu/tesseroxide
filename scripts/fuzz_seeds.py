@@ -9,6 +9,7 @@ Usage: fuzz_seeds.py <ref_dir> <corpus_root>
   <corpus>/unicharset  : eng/tur lstm-unicharset + a small hand-written sample
   <corpus>/userdicts   : word + pattern lists
 """
+
 import glob
 import io
 import os
@@ -51,7 +52,9 @@ for i, p in enumerate(srcs):
     im.convert("L").save(b, "PNG", bits=2)
     put("png", f"{i}_2bit.png", b.getvalue())
     b = io.BytesIO()
-    im.convert("P", palette=Image.ADAPTIVE, colors=16).save(b, "PNG", bits=4, transparency=0)
+    im.convert("P", palette=Image.ADAPTIVE, colors=16).save(
+        b, "PNG", bits=4, transparency=0
+    )
     put("png", f"{i}_p4trns.png", b.getvalue())
 
 # line
@@ -69,8 +72,16 @@ with tempfile.TemporaryDirectory() as t:
         if not os.path.exists(m):
             continue
         pre = os.path.join(t, lang)
-        subprocess.run(["combine_tessdata", "-u", m, pre], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        for comp, ty in (("lstm-punc-dawg", 0), ("lstm-number-dawg", 2), ("lstm-word-dawg", 1)):
+        subprocess.run(
+            ["combine_tessdata", "-u", m, pre],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        for comp, ty in (
+            ("lstm-punc-dawg", 0),
+            ("lstm-number-dawg", 2),
+            ("lstm-word-dawg", 1),
+        ):
             p = f"{pre}.{comp}"
             if os.path.exists(p):
                 data = open(p, "rb").read()
@@ -80,9 +91,17 @@ with tempfile.TemporaryDirectory() as t:
         p = f"{pre}.lstm-unicharset"
         if os.path.exists(p):
             put("unicharset", f"{lang}.unicharset", open(p, "rb").read())
-put("unicharset", "tiny", b"4\nNULL 0 Common 0\nJoined 7 0,255,0,255,0,0,0,0,0,0 Latin 1 0 1 Joined\n"
-    b"a 3 0,255,0,255,0,0,0,0,0,0 Latin 2 0 2 a\nb 3 Latin 3 0 3 b\nab")
-put("userdicts", "basic", "tesseroxide\nİstanbul\nçağ\n\0\\d\\d/\\d\\d\n\\A\\a\\*\n\\\\x\n".encode())
+put(
+    "unicharset",
+    "tiny",
+    b"4\nNULL 0 Common 0\nJoined 7 0,255,0,255,0,0,0,0,0,0 Latin 1 0 1 Joined\n"
+    b"a 3 0,255,0,255,0,0,0,0,0,0 Latin 2 0 2 a\nb 3 Latin 3 0 3 b\nab",
+)
+put(
+    "userdicts",
+    "basic",
+    "tesseroxide\nİstanbul\nçağ\n\0\\d\\d/\\d\\d\n\\A\\a\\*\n\\\\x\n".encode(),
+)
 put("userdicts", "words", b"hello\nworld\nfoo-bar\n")
 put("userdicts", "patterns", b"\0\\n\\n\\n\n\\c\\p\\*\n")
 print("ok", out)

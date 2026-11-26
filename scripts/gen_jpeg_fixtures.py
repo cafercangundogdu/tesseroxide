@@ -15,6 +15,7 @@ Tesseract CLI; `None` means that stderr has no such line. Truncation points: 700
 
 Usage: scripts/gen_jpeg_fixtures.py OUT_DIR [--cjpeg cjpeg] [--tesseract tesseract]
 """
+
 import argparse
 import math
 import os
@@ -33,7 +34,9 @@ class Lcg:
         self.s = seed & 0xFFFFFFFFFFFFFFFF
 
     def next(self):
-        self.s = (self.s * 6364136223846793005 + 1442695040888963407) & 0xFFFFFFFFFFFFFFFF
+        self.s = (
+            self.s * 6364136223846793005 + 1442695040888963407
+        ) & 0xFFFFFFFFFFFFFFFF
         return self.s >> 33
 
     def unit(self):
@@ -56,17 +59,29 @@ def value_noise(grid, x, y, cell):
 
 
 def image():
-    octaves = [(cell, lattice(17 + i, W // cell + 1, H // cell + 1)) for i, cell in enumerate((64, 24, 9, 4))]
+    octaves = [
+        (cell, lattice(17 + i, W // cell + 1, H // cell + 1))
+        for i, cell in enumerate((64, 24, 9, 4))
+    ]
     rng = Lcg(2024)
     shapes = []
     for _ in range(14):
-        shapes.append((rng.unit() * W, rng.unit() * H, 8 + rng.unit() * 50,
-                       [int(rng.unit() * 255) for _ in range(3)], rng.unit() < 0.5))
+        shapes.append(
+            (
+                rng.unit() * W,
+                rng.unit() * H,
+                8 + rng.unit() * 50,
+                [int(rng.unit() * 255) for _ in range(3)],
+                rng.unit() < 0.5,
+            )
+        )
     pix = bytearray()
     noise = Lcg(99)
     for y in range(H):
         for x in range(W):
-            n = sum(value_noise(g, x, y, c) * (0.55 ** i) for i, (c, g) in enumerate(octaves))
+            n = sum(
+                value_noise(g, x, y, c) * (0.55**i) for i, (c, g) in enumerate(octaves)
+            )
             r = 90 + 80 * math.sin(x / 41.0) + 60 * n
             g = 70 + 0.35 * y + 70 * n + 25 * math.cos((x + y) / 23.0)
             b = 60 + 0.3 * x + 50 * n
@@ -78,14 +93,23 @@ def image():
                 a = min(1.0, max(0.0, 0.5 - d / 3.0))  # soft edge
                 if a > 0:
                     t = 0.8 * a
-                    r, g, b = r * (1 - t) + col[0] * t, g * (1 - t) + col[1] * t, b * (1 - t) + col[2] * t
+                    r, g, b = (
+                        r * (1 - t) + col[0] * t,
+                        g * (1 - t) + col[1] * t,
+                        b * (1 - t) + col[2] * t,
+                    )
             j = (noise.unit() - 0.5) * 22
-            pix += bytes(max(0, min(255, int(v + j + (noise.unit() - 0.5) * 6))) for v in (r, g, b))
+            pix += bytes(
+                max(0, min(255, int(v + j + (noise.unit() - 0.5) * 6)))
+                for v in (r, g, b)
+            )
     return b"P6\n%d %d\n255\n" % (W, H) + bytes(pix)
 
 
 def points(n):
-    p = list(range(700, n - 9, 613)) + [q for q in (4095, 4096, 4097, 8192, 12288, 16384) if q < n - 9]
+    p = list(range(700, n - 9, 613)) + [
+        q for q in (4095, 4096, 4097, 8192, 12288, 16384) if q < n - 9
+    ]
     return sorted(set(p)) + [n - 9, n - 6, n - 3, n - 2, n - 1, n]
 
 
@@ -97,7 +121,9 @@ def expected(tess, data):
             with open(f, "wb") as fh:
                 fh.write(data[:off])
             env = dict(os.environ, OMP_THREAD_LIMIT="1")
-            r = subprocess.run([tess, f, "stdout"], capture_output=True, text=True, env=env)
+            r = subprocess.run(
+                [tess, f, "stdout"], capture_output=True, text=True, env=env
+            )
             m = re.search(r"read error at scanline (\d+); nwarn = (\d+)", r.stderr)
             out.append((off, (int(m.group(1)), int(m.group(2))) if m else None))
     return out
@@ -111,9 +137,16 @@ def main():
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     ppm = image()
-    for name, extra in (("synthetic_420.jpg", []), ("synthetic_420_rst.jpg", ["-restart", "3B"])):
-        jpg = subprocess.run([a.cjpeg, "-quality", "85", "-sample", "2x2"] + extra, input=ppm,
-                             capture_output=True, check=True).stdout
+    for name, extra in (
+        ("synthetic_420.jpg", []),
+        ("synthetic_420_rst.jpg", ["-restart", "3B"]),
+    ):
+        jpg = subprocess.run(
+            [a.cjpeg, "-quality", "85", "-sample", "2x2"] + extra,
+            input=ppm,
+            capture_output=True,
+            check=True,
+        ).stdout
         path = os.path.join(a.out, name)
         with open(path, "wb") as fh:
             fh.write(jpg)

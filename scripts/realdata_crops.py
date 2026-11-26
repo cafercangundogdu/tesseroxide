@@ -14,6 +14,7 @@ Output: <output>/NNNNN.png + <output>/manifest.tsv  (columns: file, lang, gt, so
   - TIFF/JPEG sources are converted to PNG (tesseroxide currently reads only PNG).
 For page mode (once recognize_page exists) `pages.tsv`: page PNG, language, page gt (if any).
 """
+
 import argparse
 import csv
 import glob
@@ -30,7 +31,10 @@ def clamp_box(x0, y0, x1, y1, W, H, pad):
 
 def lines_of_words(words):
     """Groups words into lines by vertical center overlap (ordered left to right)."""
-    ws = sorted([w for w in words if w["text"].strip()], key=lambda w: (w["box"][1] + w["box"][3]) / 2)
+    ws = sorted(
+        [w for w in words if w["text"].strip()],
+        key=lambda w: (w["box"][1] + w["box"][3]) / 2,
+    )
     lines = []
     for w in ws:
         cy = (w["box"][1] + w["box"][3]) / 2
@@ -38,7 +42,9 @@ def lines_of_words(words):
         for ln in lines:
             if abs(ln["cy"] - cy) < 0.5 * max(h, ln["h"]):
                 ln["w"].append(w)
-                ln["cy"] = sum((x["box"][1] + x["box"][3]) / 2 for x in ln["w"]) / len(ln["w"])
+                ln["cy"] = sum((x["box"][1] + x["box"][3]) / 2 for x in ln["w"]) / len(
+                    ln["w"]
+                )
                 ln["h"] = max(ln["h"], h)
                 break
         else:
@@ -63,8 +69,10 @@ def funsd(ds, out, split):
         d = json.load(open(ap, encoding="utf-8"))
         for ent in d["form"]:
             for ws in lines_of_words(ent.get("words", [])):
-                x0 = min(w["box"][0] for w in ws); y0 = min(w["box"][1] for w in ws)
-                x1 = max(w["box"][2] for w in ws); y1 = max(w["box"][3] for w in ws)
+                x0 = min(w["box"][0] for w in ws)
+                y0 = min(w["box"][1] for w in ws)
+                x1 = max(w["box"][2] for w in ws)
+                y1 = max(w["box"][3] for w in ws)
                 if y1 - y0 < 8 or x1 - x0 < 4:
                     continue
                 gt = " ".join(w["text"].strip() for w in ws)
@@ -110,8 +118,14 @@ def tess(src, out):
         im.save(pp)
         gtp = os.path.splitext(ip)[0] + ".txt"
         pages.append((pp, lang, gtp if os.path.exists(gtp) else ""))
-        r = subprocess.run(["tesseract", pp, "-", "-l", lang, "--psm", "3", "tsv"], capture_output=True, text=True)
-        for rec in csv.DictReader(r.stdout.splitlines(), delimiter="\t", quoting=csv.QUOTE_NONE):
+        r = subprocess.run(
+            ["tesseract", pp, "-", "-l", lang, "--psm", "3", "tsv"],
+            capture_output=True,
+            text=True,
+        )
+        for rec in csv.DictReader(
+            r.stdout.splitlines(), delimiter="\t", quoting=csv.QUOTE_NONE
+        ):
             if rec.get("level") != "4":
                 continue
             x, y, w, h = (int(rec[k]) for k in ("left", "top", "width", "height"))
@@ -134,7 +148,9 @@ def main():
     ap.add_argument("--split", default="testing_data")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
-    rows, pages = funsd(a.src, a.out, a.split) if a.kind == "funsd" else tess(a.src, a.out)
+    rows, pages = (
+        funsd(a.src, a.out, a.split) if a.kind == "funsd" else tess(a.src, a.out)
+    )
     with open(os.path.join(a.out, "manifest.tsv"), "w", encoding="utf-8") as f:
         for r in rows:
             f.write("\t".join(str(x).replace("\t", " ") for x in r) + "\n")

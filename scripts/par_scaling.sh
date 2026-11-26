@@ -21,11 +21,20 @@
 #   MODES=jobs scripts/par_scaling.sh target/release/tox list.txt 8 16 24 32
 set -uo pipefail
 export LC_ALL=C
-T=${1:?tox binary}; LIST=${2:?image list}; shift 2
-NS=${*:-"1 2 4 8 16"}; REPS=${REPS:-5}; PSM=${PSM:-3}; L=${LANG_:-eng}; FMT=${FMT:-txt}; PIN=${PIN:-}
-MODES=${MODES:-"jobs procs threads${TESS:+ tess}"}; VARIANTS=${VARIANTS:-}
+T=${1:?tox binary}
+LIST=${2:?image list}
+shift 2
+NS=${*:-"1 2 4 8 16"}
+REPS=${REPS:-5}
+PSM=${PSM:-3}
+L=${LANG_:-eng}
+FMT=${FMT:-txt}
+PIN=${PIN:-}
+MODES=${MODES:-"jobs procs threads${TESS:+ tess}"}
+VARIANTS=${VARIANTS:-}
 PAGES=$(grep -c . "$LIST")
-TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
+TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' EXIT
 if [ "$(uname)" = Darwin ]; then
   TV() { /usr/bin/time -l -a -o "$TMP/tv.log" "$@"; }
   stats() { awk '/maximum resident set size/ {if ($1>m) m=$1} / page reclaims/ {f+=$1} / real / {s+=$5} END {printf "%.0f\t%d\t%.2f", m/1048576, f, s}' "$TMP/tv.log"; }
@@ -38,7 +47,8 @@ fi
 now() { python3 -c 'import time; print(time.monotonic())'; }
 one() { TV env TESSEROXIDE_THREADS=1 $PIN "$T" "$1" stdout -l "$L" --psm "$PSM" "$FMT"; }
 one_tess() { TV env OMP_THREAD_LIMIT=1 $PIN "$TESS" "$1" stdout -l "$L" --psm "$PSM" "$FMT"; }
-export -f one one_tess TV; export T TESS="${TESS:-}" L PSM FMT PIN TMP
+export -f one one_tess TV
+export T TESS="${TESS:-}" L PSM FMT PIN TMP
 BASE=${BASE:-}
 
 # configurations: label|mode|env
@@ -52,26 +62,27 @@ for v in $VARIANTS; do
 done
 
 {
-printf 'label\tN\trep\tsec\tpages_min\tpeak_rss_MB\tminflt\tsys\tmd5\n'
-for r in $(seq "$REPS"); do
-  for n in $NS; do
-    for c in "${CONFS[@]}"; do
-      IFS='|' read -r label mode envs <<< "$c"
-      E=(); [ -n "$envs" ] && IFS=';' read -ra E <<< "$envs"
-      : > "$TMP/tv.log"
-      t0=$(now)
-      case $mode in
+  printf 'label\tN\trep\tsec\tpages_min\tpeak_rss_MB\tminflt\tsys\tmd5\n'
+  for r in $(seq "$REPS"); do
+    for n in $NS; do
+      for c in "${CONFS[@]}"; do
+        IFS='|' read -r label mode envs <<<"$c"
+        E=()
+        [ -n "$envs" ] && IFS=';' read -ra E <<<"$envs"
+        : >"$TMP/tv.log"
+        t0=$(now)
+        case $mode in
         jobs) env "${E[@]}" bash -c 'TV $PIN "${TOXBIN:-$T}" "$1" stdout -l "$L" --psm "$PSM" --jobs "$2" "$FMT"' _ "$LIST" "$n" ;;
         threads) env "${E[@]}" TESSEROXIDE_THREADS="$n" bash -c 'TV $PIN "${TOXBIN:-$T}" "$1" stdout -l "$L" --psm "$PSM" "$FMT"' _ "$LIST" ;;
         procs) bash -c 'xargs -P "$1" -I{} bash -c "one \"\$1\"" _ {} < "$2"' _ "$n" "$LIST" ;;
         tess) bash -c 'xargs -P "$1" -I{} bash -c "one_tess \"\$1\"" _ {} < "$2"' _ "$n" "$LIST" ;;
-      esac > "$TMP/out.txt" 2> /dev/null
-      t1=$(now)
-      s=$(python3 -c "print($t1-$t0)")
-      printf '%s\t%s\t%s\t%.3f\t%.0f\t%s\t%s\n' "$label" "$n" "$r" "$s" "$(python3 -c "print($PAGES*60/$s)")" "$(stats)" "$(md5s < "$TMP/out.txt")"
+        esac >"$TMP/out.txt" 2>/dev/null
+        t1=$(now)
+        s=$(python3 -c "print($t1-$t0)")
+        printf '%s\t%s\t%s\t%.3f\t%.0f\t%s\t%s\n' "$label" "$n" "$r" "$s" "$(python3 -c "print($PAGES*60/$s)")" "$(stats)" "$(md5s <"$TMP/out.txt")"
+      done
     done
   done
-done
 } | tee "$TMP/raw.tsv"
 
 python3 - "$TMP/raw.tsv" >&2 <<'PY'

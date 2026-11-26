@@ -23,14 +23,26 @@ set -euo pipefail
 HERE=$(cd "$(dirname "$0")/.." && pwd)
 CARGO=${CARGO:-cargo}
 HOST=$(rustc -vV | sed -n 's/^host: //p')
-TARGET=$HOST; DATA=$HERE/target/pgo-data; CAPI=1; VERIFY=0
+TARGET=$HOST
+DATA=$HERE/target/pgo-data
+CAPI=1
+VERIFY=0
 while [ $# -gt 0 ]; do
   case $1 in
-    --data) DATA=$2; shift;;
-    --target) TARGET=$2; shift;;
-    --no-capi) CAPI=0;;
-    --verify) VERIFY=1;;
-    *) echo "unknown argument: $1" >&2; exit 2;;
+  --data)
+    DATA=$2
+    shift
+    ;;
+  --target)
+    TARGET=$2
+    shift
+    ;;
+  --no-capi) CAPI=0 ;;
+  --verify) VERIFY=1 ;;
+  *)
+    echo "unknown argument: $1" >&2
+    exit 2
+    ;;
   esac
   shift
 done
@@ -42,14 +54,16 @@ DATA=$(cd "$DATA" && pwd)
 PROFDATA=$(rustc --print sysroot)/lib/rustlib/$HOST/bin/llvm-profdata
 [ -x "$PROFDATA" ] || PROFDATA=$(command -v llvm-profdata || true)
 if [ -z "$PROFDATA" ] || [ ! -x "$PROFDATA" ]; then
-  echo "llvm-profdata not found: rustup component add llvm-tools" >&2; exit 1
+  echo "llvm-profdata not found: rustup component add llvm-tools" >&2
+  exit 1
 fi
 
 echo "### 1/5 training data -> $DATA"
 bash "$HERE/scripts/pgo_data.sh" "$DATA"
 
 echo "### 2/5 instrumented build ($TARGET)"
-rm -rf "$PROF"; mkdir -p "$PROF"
+rm -rf "$PROF"
+mkdir -p "$PROF"
 RUSTFLAGS="${RUSTFLAGS:-} -Cprofile-generate=$PROF" \
   "$CARGO" build --release --locked --target "$TARGET" --target-dir "$GEN_DIR" -p tesseroxide --bin tox
 GEN_BIN=$GEN_DIR/$TARGET/release/tox
