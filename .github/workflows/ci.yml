@@ -152,6 +152,21 @@ jobs:
           components: rustfmt
       - run: scripts/fmt.sh --check
 
+  clippy:
+    name: clippy
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      # Pinned like rustfmt: new releases add lints, so move it deliberately.
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.99.0
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo clippy --workspace --all-targets --features dev-tools -- -D warnings
+      - run: cargo clippy -- -D warnings
+        working-directory: fuzz
+
   x86-sde:
     name: x86 SDE (${{ matrix.cpu }})
     needs: plan
