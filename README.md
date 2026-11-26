@@ -313,8 +313,8 @@ at a time: LSTM steps use GEMM instead of GEMV, the result is bit-exact; without
 | tesseroxide, 1 thread | 1401 | 519 | 532 | 159 |
 | tesseroxide, default (8 threads) | 948 | 348 | 303 | 159 |
 
-(Measured before the Round 4 layout work, which `roadmap.md` records as a further −16 % page time at 1 thread
-and −35 % at 8 threads.)
+(Measured before the later layout optimizations, which `roadmap.md` records as a further −16 % page time
+at 1 thread and −35 % at 8 threads.)
 
 Number of page-level threads: `--threads N` (CLI), else `TESSEROXIDE_THREADS=n`, else `OMP_THREAD_LIMIT=n`
 (Tesseract's habit in batch jobs), else the number of cores (at most 8; hybrid Linux CPUs: the physical
@@ -353,8 +353,9 @@ more is written, as in Tesseract. Sequential fallback: single page, `tessedit_pa
 without `osd.traineddata`.
 
 **Scaling** (`scripts/par_scaling.sh`, all configurations interleaved, medians of 5; PSM 3, fast eng, txt).
-x86-64 Linux server (Skylake-SP, AVX-512), 16 cores, Docker
-(load 6–12); "before" = 45d6f65; `--jobs 1` is the default sequential CLI (8 in-page threads); pages/min:
+x86-64 Linux server (Skylake-SP, AVX-512), 16 cores, Docker; "before" = the version without the persistent
+worker pool and THP handling described below; `--jobs 1` is the default sequential CLI (8 in-page threads);
+pages/min:
 
 38 pages (`ref/layout/img/*.png`; the two 3312×2550 pages take ~1.4 s each and bound N ≥ 8):
 
@@ -368,15 +369,14 @@ x86-64 Linux server (Skylake-SP, AVX-512), 16 cores, Docker
 
 152 pages (the same list × 4, medians of 3): `--jobs 8` **1981** (before 1811, 8 processes 1727), `--jobs 16`
 **2790** (before 1492, 16 processes 2614). Peak RSS of `--jobs 8` / `16`: 940 / 1627 MB (before 902 / 1439).
-Apple M2 Pro (6P+4E, machine under load: load average 9–30 during the runs, medians of 3): `--jobs 8` 2814 (before 2581,
-8 processes 2564, 8 Tesseract processes 658); smaller N within the load noise.
+Apple M2 Pro (6P+4E, medians of 3; the machine was not idle during the runs): `--jobs 8` 2814 (before 2581,
+8 processes 2564, 8 Tesseract processes 658); smaller N within the noise.
 
 Older measurements (`scripts/batch_bench.sh`, PSM 3, fast eng, txt; `ref/layout/img` 8 pages x 4 = 32 pages,
 median of 3; pages/min):
 
-i9-14900K, 16 E-cores only (`taskset -c 16-31`; P-cores busy with another job), Linux, Tesseract 5.5.3 built
-from source (`docker/build_tesseract.sh`), OpenMP off; `nice -n 5`, load avg 7–9 during the run (other
-jobs on the P-cores):
+i9-14900K, 16 E-cores only (`taskset -c 16-31`), Linux, Tesseract 5.5.3 built from source
+(`docker/build_tesseract.sh`), OpenMP off:
 
 | N | tox 1 process x N threads | **tox `--jobs N`** (1 process) | tox N processes x 1 thread | Tesseract N processes x 1 thread |
 |---|---|---|---|---|
@@ -388,7 +388,7 @@ Peak RSS: `--jobs 8` 992 MB, `--jobs 16` 1892 MB (one process); tox processes 24
 each. (With the first `--jobs` version, look-ahead window 2 pages/worker, N = 8 gave 822 and N = 4 470 vs
 657 for processes: the in-order commit stalled behind the big 3312x2550 pages; window 8 removed the gap.)
 
-Apple M2 Pro (6P+4E, machine under load, load avg ~5–10), 38 pages (`ref/layout/img/*.png`), N = 6:
+Apple M2 Pro (6P+4E; the machine was not idle), 38 pages (`ref/layout/img/*.png`), N = 6:
 
 | tox 1 thread | tox 6 threads | **tox `--jobs 6`** | tox 6 processes | Tesseract 6 processes | Tesseract 1 process |
 |---|---|---|---|---|---|
@@ -436,7 +436,7 @@ the x86-64 test server. `TESSEROXIDE_THP=batch` (the default) turns THP off (`PR
 batch with several workers runs and restores it afterwards; `off` disables it for the whole run, `on` leaves
 it alone. Same server, 38 pages, PSM 3, pages/min (medians of interleaved runs):
 
-| host memory state | `--jobs 8` THP on → batch default | 1 process × 8 threads THP on / off | 1 thread THP on / off |
+| memory state | `--jobs 8` THP on → batch default | 1 process × 8 threads THP on / off | 1 thread THP on / off |
 |---|---|---|---|
 | fragmented (~250 compaction stalls per run) | 788 → **1386** (8 processes: 1280) | 532 / **718** | 239 / **272** |
 | unfragmented | 1037 → **1394** | **773** / 741 | 288 / 288 |
@@ -469,7 +469,7 @@ macOS arm64.
 | i9-14900K E-cores, Linux (rustc 1.97) | **−2..−3%** | **−1.5..−1.8%** |
 
 (single thread, `scripts/pgo_bench.sh`, 9 resp. 9 + 15 interleaved runs, ref/corpus eng lines x3 and
-ref/layout/img 8 pages — data disjoint from the training set; x86 under load avg 2–9, pinned to E-cores.
+ref/layout/img 8 pages — data disjoint from the training set; x86 pinned to E-cores, machine not idle.
 `pgo_verify` 77/77 identical on both. On x86_64 the PGO binary was consistently slightly *slower* (the
 hot kernels are hand-written SIMD that PGO cannot improve; the profile shifts inlining/layout elsewhere),
 so ship PGO for aarch64 (macOS) and check `bench=1` in the workflow before publishing x86_64 PGO
