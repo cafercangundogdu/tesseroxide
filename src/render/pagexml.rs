@@ -4,7 +4,10 @@
 // Derived from Leptonica 1.87.0 (https://github.com/DanBloomberg/leptonica),
 // BSD-2-Clause: src/ptabasic.c, src/ptafunc1.c, src/ptafunc2.c, src/numafunc1.c
 //   Copyright (C) 2001 Leptonica.  All rights reserved.
-// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, sections 1 and 2.
+// std::hash<std::string> derived from LLVM libc++ (https://libcxx.llvm.org/, as shipped with Xcode 26),
+// Apache License v2.0 with LLVM Exceptions: libcxx/include/__functional/hash.h; and implemented from
+// Austin Appleby's MurmurHash2 (MurmurHash64A, public domain).
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, sections 1, 2 and 7.
 
 //! PAGE XML (2019-07-15): `TessBaseAPI::GetPAGEText` + `TessPAGERenderer` (pagerenderer.cpp).
 //!

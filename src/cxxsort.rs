@@ -1,3 +1,12 @@
+// Derived from LLVM libc++ (https://libcxx.llvm.org/, as shipped with Xcode 26):
+// libcxx/include/__algorithm/sort.h, sift_down.h, pop_heap.h, push_heap.h (module libcxx), and from
+// Microsoft STL (https://github.com/microsoft/STL, main branch): stl/inc/algorithm,
+// stl/inc/__msvc_heap_algorithms.hpp (module msvc); Apache License v2.0 with LLVM Exceptions.
+//   Copyright (c) Microsoft Corporation.
+// Module libstdcxx is derived from the HP/SGI STL 3.x (stl_algo.h, stl_heap.h); its notices are
+// reproduced in that module's documentation.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 7.
+
 //! Bit-exact imitation of the `std::sort` algorithms of the C++ standard libraries.
 //!
 //! `std::sort` is not stable: the final order of EQUAL-keyed elements depends on the library's

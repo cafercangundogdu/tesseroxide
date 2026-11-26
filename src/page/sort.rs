@@ -1,3 +1,8 @@
+// Derived from LLVM libc++ (https://libcxx.llvm.org/, as shipped with Xcode 26),
+// Apache License v2.0 with LLVM Exceptions: libcxx/include/__algorithm/sort.h,
+// libcxx/include/__algorithm/nth_element.h
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 7.
+
 //! Bit-exact imitations of the libc++ (Xcode 26) sorting algorithms: `std::sort` (dispatched to the
 //! implementation in textord) and `std::nth_element`. In Tesseract the order of equal-key elements (e.g. the
 //! `DetLineFit::ConstrainedFit` median point) depends on these algorithms.
