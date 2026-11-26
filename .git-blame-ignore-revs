@@ -1,0 +1,4 @@
+# Commits that only reformat code. Used by `git blame --ignore-revs-file` and by GitHub.
+
+# style: format the code base with rustfmt
+90308d46656d7ae43f421c4bfa1790cf5bd20a64

@@ -138,6 +138,21 @@ jobs:
           set TESSEROXIDE_CXXSORT_REF=%CD%\cxxsort_ref.txt
           cargo test --release --lib cxxsort -- --nocapture
 
+  fmt:
+    name: rustfmt
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      # rustfmt's output can change between releases, so this is pinned
+      # separately from RUST_VERSION: update it together with a reformat.
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.99.0
+          components: rustfmt
+      - run: cargo fmt --all --check
+      - run: cargo fmt --check
+        working-directory: fuzz
+
   x86-sde:
     name: x86 SDE (${{ matrix.cpu }})
     needs: plan
