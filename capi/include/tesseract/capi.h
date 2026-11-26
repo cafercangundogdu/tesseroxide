@@ -131,7 +131,7 @@ extern "C" {
 
 extern int fputs(const char *s, FILE *stream);
 
-// Version string: "5.5.4+tesseroxide.<version>".
+// Version string: `5.5.4+tesseroxide.<version>`.
 const char *TessVersion(void);
 
 void TessDeleteText(const char *text);
