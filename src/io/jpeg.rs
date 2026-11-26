@@ -1,7 +1,24 @@
 // Derived from Leptonica 1.87.0 (https://github.com/DanBloomberg/leptonica),
 // BSD-2-Clause: src/jpegio.c
 //   Copyright (C) 2001 Leptonica.  All rights reserved.
-// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 2.
+// Derived from libjpeg-turbo 3.2.0 (https://github.com/libjpeg-turbo/libjpeg-turbo),
+// IJG License: src/jdhuff.c, src/jdphuff.c, src/jdarith.c, src/jdsample.c,
+// src/jdmarker.c and related files listed in NOTICE
+//   Copyright (C) 1991-1997, Thomas G. Lane.
+//   Copyright (C) 1999, Ken Murchison.
+//   Copyright (C) 2009-2011, 2016, 2018-2019, 2022, D. R. Commander.
+//   Copyright (C) 2018, Matthias Räncker.
+//   Copyright (C) 1995-1997, Thomas G. Lane.
+//   Copyright (C) 2015-2016, 2018-2022, D. R. Commander.
+//   Copyright (C) 2015-2020, 2022, D. R. Commander.
+//   Copyright (C) 1991-1996, Thomas G. Lane.
+//   Copyright 2009 Pierre Ossman <ossman@cendio.se> for Cendio AB
+//   Copyright (C) 2010, 2015-2016, 2022, 2024-2026, D. R. Commander.
+//   Copyright (C) 2015, Google, Inc.
+//   Copyright (C) 2019-2020, Arm Limited.
+//   Copyright (C) 1991-1998, Thomas G. Lane.
+//   Copyright (C) 2012, 2015, 2022, 2024, 2026, D. R. Commander.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, sections 2 and 3.
 
 //! JPEG decoder: produces bit-exactly the pixels libjpeg-turbo 3.x produces with Leptonica's settings
 //! (`pixReadStreamJpeg`: default `JDCT_ISLOW`, `do_fancy_upsampling = TRUE`, no colour quantization).

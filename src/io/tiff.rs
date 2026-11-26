@@ -1,7 +1,21 @@
 // Derived from Leptonica 1.87.0 (https://github.com/DanBloomberg/leptonica),
 // BSD-2-Clause: src/tiffio.c
 //   Copyright (C) 2001 Leptonica.  All rights reserved.
-// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 2.
+// Derived from libtiff 4.7.2 (https://libtiff.gitlab.io/libtiff/),
+// libtiff license: libtiff/tif_open.c, libtiff/tif_dirread.c, libtiff/tif_read.c,
+// libtiff/tif_strip.c, libtiff/tif_getimage.c, libtiff/tif_color.c, libtiff/tif_predict.c,
+// libtiff/tif_dumpmode.c, libtiff/tif_packbits.c, libtiff/tif_zip.c, libtiff/tif_zstd.c,
+// libtiff/tif_lzma.c, libtiff/tif_jpeg.c
+//   Copyright (c) 1988-1997 Sam Leffler
+//   Copyright (c) 1991-1997 Silicon Graphics, Inc.
+//   Copyright (c) 1991-1997 Sam Leffler
+//   Copyright (c) 1995-1997 Sam Leffler
+//   Copyright (c) 1995-1997 Silicon Graphics, Inc.
+//   Copyright (c) 2017, Planet Labs
+//   Copyright (c) 2010, Andrey Kiselev <dron@ak4719.spb.edu>
+//   Copyright (c) 1994-1997 Sam Leffler
+//   Copyright (c) 1994-1997 Silicon Graphics, Inc.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, sections 2 and 4.
 
 //! TIFF -> [`Image`] (Leptonica `pixReadFromTiffStream` + libtiff 4.7.2 behavior).
 //!

@@ -1,7 +1,11 @@
 // Derived from Leptonica 1.87.0 (https://github.com/DanBloomberg/leptonica),
 // BSD-2-Clause: src/zlibmem.c
 //   Copyright (C) 2001 Leptonica.  All rights reserved.
-// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 2.
+// Derived from zlib 1.2.12 (https://zlib.net/),
+// Zlib: deflate.c, trees.c
+//   Copyright (C) 1995-2022 Jean-loup Gailly and Mark Adler
+//   Copyright (C) 1995-2021 Jean-loup Gailly
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, sections 2 and 5.
 
 //! Bit-exact port of zlib 1.2.12 `deflate` (level 6, default strategy, windowBits 15, memLevel 8):
 //! deflate.c (`deflate`, `deflate_slow`, `fill_window`, generic `longest_match`) and trees.c.

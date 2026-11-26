@@ -1,3 +1,20 @@
+// Derived from OpenJPEG 2.5.4 (https://github.com/uclouvain/openjpeg),
+// BSD-2-Clause: src/lib/openjp2/j2k.c
+//   Copyright (c) 2002-2014, Universite catholique de Louvain (UCL), Belgium
+//   Copyright (c) 2002-2014, Professor Benoit Macq
+//   Copyright (c) 2001-2003, David Janssens
+//   Copyright (c) 2002-2003, Yannick Verschueren
+//   Copyright (c) 2003-2007, Francois-Olivier Devaux
+//   Copyright (c) 2003-2014, Antonin Descampe
+//   Copyright (c) 2005, Herve Drolon, FreeImage Team
+//   Copyright (c) 2008, Jerome Fimes, Communications & Systemes <jerome.fimes@c-s.fr>
+//   Copyright (c) 2006-2007, Parvatha Elangovan
+//   Copyright (c) 2010-2011, Kaori Hagihara
+//   Copyright (c) 2011-2012, Centre National d'Etudes Spatiales (CNES), France
+//   Copyright (c) 2012, CS Systemes d'Information, France
+//   Copyright (c) 2017, IntoPIX SA <support@intopix.com>
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 6.
+
 //! JPEG 2000 codestream decoder (OpenJPEG 2.5.4 `j2k.c`): main header markers, tile part headers
 //! (SOT/SOD, TNsot correction, PPM/PPT), decoding tiles and copying them into the output image.
 //!

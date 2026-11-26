@@ -1,3 +1,19 @@
+// Derived from libjpeg-turbo 3.2.0 (https://github.com/libjpeg-turbo/libjpeg-turbo),
+// IJG License (C code), Zlib (SIMD code): src/jdcolor.c, simd/arm/jdcolext-neon.c,
+// simd/x86_64/jdcolext-sse2.asm
+//   Copyright (C) 1991-1997, Thomas G. Lane.
+//   Copyright 2009 Pierre Ossman <ossman@cendio.se> for Cendio AB
+//   Copyright (C) 2009, 2011-2012, 2014-2015, 2022, 2024-2025, D. R. Commander.
+//   Copyright (C) 2013, Linaro Limited.
+//   Copyright (C) 2020, Arm Limited.
+//   Copyright (C) 2020, 2025, D. R. Commander.
+//   Copyright 2009, 2012 Pierre Ossman <ossman@cendio.se> for Cendio AB
+//   Copyright (C) 2009, 2012, 2016, 2024-2025, D. R. Commander.
+//   Copyright (C) 2018, Matthias Räncker.
+//   Copyright (C) 2023, Aliaksiej Kandracienka.
+//   Copyright (C) 1999-2006, MIYASAKA Masaru.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 3.
+
 //! YCbCr -> RGB (`jdcolor.c` `ycc_rgb_convert`) straight into Leptonica's 32 bpp pixel word
 //! (`composeRGBPixel`: `R << 24 | G << 16 | B << 8`, alpha byte 0).
 //!

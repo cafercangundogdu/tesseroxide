@@ -1,3 +1,17 @@
+// Derived from OpenJPEG 2.5.4 (https://github.com/uclouvain/openjpeg),
+// BSD-2-Clause: src/lib/openjp2/jp2.c
+//   Copyright (c) 2002-2014, Universite catholique de Louvain (UCL), Belgium
+//   Copyright (c) 2002-2014, Professor Benoit Macq
+//   Copyright (c) 2001-2003, David Janssens
+//   Copyright (c) 2002-2003, Yannick Verschueren
+//   Copyright (c) 2003-2007, Francois-Olivier Devaux
+//   Copyright (c) 2003-2014, Antonin Descampe
+//   Copyright (c) 2005, Herve Drolon, FreeImage Team
+//   Copyright (c) 2010-2011, Kaori Hagihara
+//   Copyright (c) 2008, 2011-2012, Centre National d'Etudes Spatiales (CNES), FR
+//   Copyright (c) 2012, CS Systemes d'Information, France
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 6.
+
 //! JP2 file format boxes (OpenJPEG 2.5.4 `jp2.c` decoder path): signature, `ftyp`, `jp2h` (`ihdr`, `colr`,
 //! `bpcc`, `pclr`, `cmap`, `cdef`) and the codestream box; post-decode palette (`pclr`/`cmap`) and channel definition
 //! (`cdef`) application. Color space / ICC conversion is not done in the library (nor by Leptonica).

@@ -1,3 +1,10 @@
+// Derived from OpenJPEG 2.5.4 (https://github.com/uclouvain/openjpeg),
+// BSD-2-Clause: src/lib/openjp2/ht_dec.c
+//   Copyright (c) 2021, Aous Naman
+//   Copyright (c) 2021, Kakadu Software Pty Ltd, Australia
+//   Copyright (c) 2021, The University of New South Wales, Australia
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 6.
+
 //! HTJ2K (JPEG 2000 Part 15, high throughput) code block decoder: bit-exact port of OpenJPEG 2.5.4 `ht_dec.c`
 //! (`opj_t1_ht_decode_cblk`) — MEL, VLC (backward growing), MagSgn / SPP (forward growing) and
 //! MRP bit streams, cleanup + significance propagation + magnitude refinement passes.

@@ -1,3 +1,9 @@
+// Derived from zlib 1.2.12 (https://zlib.net/),
+// Zlib: inflate.c, inftrees.c, adler32.c
+//   Copyright (C) 1995-2022 Mark Adler
+//   Copyright (C) 1995-2011, 2016 Mark Adler
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 5.
+
 //! zlib-stream inflater with zlib 1.2.12 `inflate()` semantics (the zlib Leptonica/libtiff link against), for
 //! TIFF Deflate strips (libtiff `ZIPDecode`).
 //!

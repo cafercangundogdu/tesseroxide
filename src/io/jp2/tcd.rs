@@ -1,3 +1,19 @@
+// Derived from OpenJPEG 2.5.4 (https://github.com/uclouvain/openjpeg),
+// BSD-2-Clause: src/lib/openjp2/tcd.c, src/lib/openjp2/t2.c, src/lib/openjp2/pi.c,
+// src/lib/openjp2/bio.c, src/lib/openjp2/tgt.c
+//   Copyright (c) 2002-2014, Universite catholique de Louvain (UCL), Belgium
+//   Copyright (c) 2002-2014, Professor Benoit Macq
+//   Copyright (c) 2001-2003, David Janssens
+//   Copyright (c) 2002-2003, Yannick Verschueren
+//   Copyright (c) 2003-2007, Francois-Olivier Devaux
+//   Copyright (c) 2003-2014, Antonin Descampe
+//   Copyright (c) 2005, Herve Drolon, FreeImage Team
+//   Copyright (c) 2006-2007, Parvatha Elangovan
+//   Copyright (c) 2008, 2011-2012, Centre National d'Etudes Spatiales (CNES), FR
+//   Copyright (c) 2012, CS Systemes d'Information, France
+//   Copyright (c) 2017, IntoPIX SA <support@intopix.com>
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 6.
+
 //! Tile decoder (OpenJPEG 2.5.4 `tcd.c` whole-tile path + `t2.c` packet decoding + `pi.c` packet iterator +
 //! `bio.c` / `tgt.c`): setting up the tile structure (resolution / subband / precinct / code block geometry,
 //! step sizes), packet headers, tier 1, inverse wavelet, component transform and DC shift.

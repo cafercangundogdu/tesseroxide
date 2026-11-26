@@ -1,7 +1,28 @@
 // Derived from Leptonica 1.87.0 (https://github.com/DanBloomberg/leptonica),
 // BSD-2-Clause: src/jpegio.c
 //   Copyright (C) 2001 Leptonica.  All rights reserved.
-// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 2.
+// Derived from libjpeg-turbo 3.2.0 (https://github.com/libjpeg-turbo/libjpeg-turbo),
+// IJG License: src/jccolor.c, src/jcsample.c, src/jfdctint.c, src/jcdctmgr.c, src/jchuff.c,
+// src/jcparam.c, src/jstdhuff.c and related files listed in NOTICE
+//   Copyright (C) 1991-1996, Thomas G. Lane.
+//   Copyright 2009 Pierre Ossman <ossman@cendio.se> for Cendio AB
+//   Copyright (C) 2009-2012, 2015, 2022, 2024-2025, D. R. Commander.
+//   Copyright (C) 1999, Ken Murchison.
+//   Copyright (C) 2015, 2019, 2022, 2024-2026, D. R. Commander.
+//   Copyright (C) 2015, 2020, 2022, D. R. Commander.
+//   Copyright (C) 1994-1996, Thomas G. Lane.
+//   Copyright (C) 1999-2006, MIYASAKA Masaru.
+//   Copyright (C) 2011, 2014-2015, 2022, 2024-2026, D. R. Commander.
+//   Copyright (C) 1991-1997, Thomas G. Lane.
+//   Copyright (C) 2009-2011, 2014-2016, 2018-2026, D. R. Commander.
+//   Copyright (C) 2015, Matthieu Darbois.
+//   Copyright (C) 2018, Matthias Räncker.
+//   Copyright (C) 2020, Arm Limited.
+//   Copyright (C) 2022, Felix Hanau.
+//   Copyright (C) 1991-1998, Thomas G. Lane.
+//   Copyright (C) 2009-2011, 2018, 2023-2024, D. R. Commander.
+//   Copyright (C) 2013, 2022, 2024, D. R. Commander.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, sections 2 and 3.
 
 //! Baseline JPEG encoder: bit-exact port of Leptonica `pixWriteStreamJpeg` (optimize_coding=FALSE, JFIF,
 //! quality-scaled standard tables) + the libjpeg-turbo 3.x default compression path:

@@ -1,7 +1,17 @@
 // Derived from Leptonica 1.87.0 (https://github.com/DanBloomberg/leptonica),
 // BSD-2-Clause: src/jpegio.c
 //   Copyright (C) 2001 Leptonica.  All rights reserved.
-// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 2.
+// Derived from libjpeg-turbo 3.2.0 (https://github.com/libjpeg-turbo/libjpeg-turbo),
+// IJG License: src/jdhuff.c, src/jdmarker.c, src/jdatasrc.c
+//   Copyright (C) 1991-1997, Thomas G. Lane.
+//   Copyright (C) 1999, Ken Murchison.
+//   Copyright (C) 2009-2011, 2016, 2018-2019, 2022, D. R. Commander.
+//   Copyright (C) 2018, Matthias Räncker.
+//   Copyright (C) 1991-1998, Thomas G. Lane.
+//   Copyright (C) 2012, 2015, 2022, 2024, 2026, D. R. Commander.
+//   Copyright (C) 1994-1996, Thomas G. Lane.
+//   Copyright (C) 2013, 2016, 2022, D. R. Commander.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, sections 2 and 3.
 
 //! Imitation of the line where Leptonica `pixReadStreamJpeg` stops on truncated/corrupt entropy data.
 //!

@@ -1,3 +1,11 @@
+// Derived from libtiff 4.7.2 (https://libtiff.gitlab.io/libtiff/),
+// libtiff license: libtiff/tif_fax3.c, libtiff/tif_fax3.h, tools/mkg3states.c
+//   Copyright (c) 1990-1997 Sam Leffler
+//   Copyright (c) 1991-1997 Silicon Graphics, Inc.
+//   Copyright (C) 1990, 1995  Frank D. Cringle.
+//   Copyright (c) 1991-1997 Sam Leffler
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 4.
+
 //! CCITT fax decoder: port of libtiff 4.7.2 `tif_fax3.c` / `tif_fax3.h` (Frank Cringle's table-driven
 //! viewfax decoder): modified Huffman (TIFF compression 2 / 32771, `Fax3DecodeRLE`), Group 3 1D/2D
 //! (`Fax3Decode1D` / `Fax3Decode2D`, EOL synchronisation and the "retry without EOL" fallback) and Group 4

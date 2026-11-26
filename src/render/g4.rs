@@ -1,3 +1,10 @@
+// Derived from libtiff 4.7.2 (https://libtiff.gitlab.io/libtiff/),
+// libtiff license: libtiff/tif_fax3.c
+//   Copyright (c) 1990-1997 Sam Leffler
+//   Copyright (c) 1991-1997 Silicon Graphics, Inc.
+//   Copyright (C) 1990, 1995  Frank D. Cringle.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 4.
+
 //! CCITT Group 4 (T.6) encoder: equivalent of libtiff `tif_fax3.c` `Fax3Encode2DRow` + `Fax4PostEncode` (EOFB).
 //! Same bytes as Leptonica `pixGenerateG4Data` (the strip data of a single-strip G4 TIFF).
 //! Input follows the Leptonica 1 bpp convention (1 = black); in fax encoding 0 = white.

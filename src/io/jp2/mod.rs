@@ -1,7 +1,12 @@
 // Derived from Leptonica 1.87.0 (https://github.com/DanBloomberg/leptonica),
 // BSD-2-Clause: src/jp2kio.c, src/jp2kheader.c
 //   Copyright (C) 2001 Leptonica.  All rights reserved.
-// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 2.
+// Derived from OpenJPEG 2.5.4 (https://github.com/uclouvain/openjpeg),
+// BSD-2-Clause: src/lib/openjp2/openjpeg.c
+//   Copyright (c) 2005, Herve Drolon, FreeImage Team
+//   Copyright (c) 2008, 2011-2012, Centre National d'Etudes Spatiales (CNES), FR
+//   Copyright (c) 2012, CS Systemes d'Information, France
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, sections 2 and 6.
 
 //! JPEG 2000 (.jp2 file format and raw .j2k codestream) -> [`Image`]: Leptonica 1.87 `pixReadMemJp2k`
 //! (reduction = 1, box = NULL) + OpenJPEG 2.5.4 (Homebrew build) behaviour, ported to pure Rust.

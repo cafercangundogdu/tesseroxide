@@ -1,3 +1,15 @@
+// Derived from OpenJPEG 2.5.4 (https://github.com/uclouvain/openjpeg),
+// BSD-2-Clause: src/lib/openjp2/t1_luts.h, src/lib/openjp2/mqc.c
+//   Copyright (c) 2002-2014, Universite catholique de Louvain (UCL), Belgium
+//   Copyright (c) 2002-2014, Professor Benoit Macq
+//   Copyright (c) 2001-2003, David Janssens
+//   Copyright (c) 2002-2003, Yannick Verschueren
+//   Copyright (c) 2003-2007, Francois-Olivier Devaux
+//   Copyright (c) 2003-2014, Antonin Descampe
+//   Copyright (c) 2005, Herve Drolon, FreeImage Team
+//   Copyright (c) 2008, Jerome Fimes, Communications & Systemes <jerome.fimes@c-s.fr>
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 6.
+
 //! OpenJPEG `t1_luts.h` tables (output of t1_generate_luts.c; bit-exact copy) and the MQ state table (`mqc.c`).
 pub(super) static LUT_CTXNO_ZC: [u8; 2048] = [
     0, 1, 3, 3, 1, 2, 3, 3, 5, 6, 7, 7, 6, 6, 7, 7, 0, 1, 3, 3, 1, 2, 3, 3, 5, 6, 7, 7, 6, 6, 7, 7,

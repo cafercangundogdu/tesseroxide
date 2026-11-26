@@ -1,3 +1,7 @@
+// Derived from OpenJPEG 2.5.4 (https://github.com/uclouvain/openjpeg),
+// BSD-2-Clause: src/lib/openjp2/t1_ht_luts.h
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 6.
+
 //! OpenJPEG `t1_ht_luts.h` (HTJ2K VLC decoding tables; bit-exact copy).
 
 pub(super) static VLC_TBL0: [u16; 1024] = [

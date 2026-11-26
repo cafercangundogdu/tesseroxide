@@ -1,3 +1,12 @@
+// Derived from libtiff 4.7.2 (https://libtiff.gitlab.io/libtiff/),
+// libtiff license and the BSD-style notice of tif_lzw.c: libtiff/tif_lzw.c
+//   Copyright (c) 1988-1997 Sam Leffler
+//   Copyright (c) 1991-1997 Silicon Graphics, Inc.
+//   Copyright (c) 2022 Even Rouault
+//   Copyright (c) 1985, 1986 The Regents of the University of California.
+//   All rights reserved.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 4.
+
 //! TIFF LZW decoder: libtiff 4.7.2 `tif_lzw.c` semantics (`LZWDecode` + the old-style `LZWDecodeCompat`).
 //!
 //! [`decode`] decodes one whole strip (libtiff calls the decoder per scanline for `TIFFReadScanline` and once

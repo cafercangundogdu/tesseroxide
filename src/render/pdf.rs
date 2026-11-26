@@ -6,7 +6,11 @@
 // BSD-2-Clause: src/pdfio1.c, src/pdfio2.c, src/tiffio.c,
 // src/utils1.c and related files listed in NOTICE
 //   Copyright (C) 2001 Leptonica.  All rights reserved.
-// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, sections 1 and 2.
+// Derived from libtiff 4.7.2 (https://libtiff.gitlab.io/libtiff/),
+// libtiff license: libtiff/tif_dirwrite.c
+//   Copyright (c) 1988-1997 Sam Leffler
+//   Copyright (c) 1991-1997 Silicon Graphics, Inc.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, sections 1, 2 and 4.
 
 //! Searchable PDF: `TessPDFRenderer` (pdfrenderer.cpp) + Leptonica `l_generateCIDataForPdf` image
 //! embedding decisions (pdfio1.c / pdfio2.c).

@@ -1,3 +1,18 @@
+// Derived from libjpeg-turbo 3.2.0 (https://github.com/libjpeg-turbo/libjpeg-turbo),
+// IJG License (C code), Zlib (SIMD code): src/jidctint.c, simd/arm/jidctint-neon.c,
+// simd/x86_64/jidctint-sse2.asm, simd/x86_64/jidctint-avx2.asm
+//   Copyright (C) 1991-1998, Thomas G. Lane.
+//   Copyright (C) 2015, 2020, 2022, 2026, D. R. Commander.
+//   Copyright (C) 2020, Arm Limited.
+//   Copyright (C) 2020, 2024-2025, D. R. Commander.
+//   Copyright 2009 Pierre Ossman <ossman@cendio.se> for Cendio AB
+//   Copyright (C) 2009, 2016, 2020, 2024-2025, D. R. Commander.
+//   Copyright (C) 2018, Matthias Räncker.
+//   Copyright (C) 2023, Aliaksiej Kandracienka.
+//   Copyright (C) 1999-2006, MIYASAKA Masaru.
+//   Copyright (C) 2009, 2016, 2018, 2020, 2024-2025, D. R. Commander.
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 3.
+
 //! `jpeg_idct_islow` as libjpeg-turbo 3.2.0 actually runs it on each platform.
 //!
 //! libjpeg-turbo always uses its SIMD IDCT where one exists (`jsimd_can_idct_islow`): Arm Neon on aarch64

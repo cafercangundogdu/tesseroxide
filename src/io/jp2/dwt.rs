@@ -1,3 +1,19 @@
+// Derived from OpenJPEG 2.5.4 (https://github.com/uclouvain/openjpeg),
+// BSD-2-Clause: src/lib/openjp2/dwt.c, src/lib/openjp2/mct.c
+//   Copyright (c) 2002-2014, Universite catholique de Louvain (UCL), Belgium
+//   Copyright (c) 2002-2014, Professor Benoit Macq
+//   Copyright (c) 2001-2003, David Janssens
+//   Copyright (c) 2002-2003, Yannick Verschueren
+//   Copyright (c) 2003-2007, Francois-Olivier Devaux
+//   Copyright (c) 2003-2014, Antonin Descampe
+//   Copyright (c) 2005, Herve Drolon, FreeImage Team
+//   Copyright (c) 2007, Jonathan Ballard <dzonatas@dzonux.net>
+//   Copyright (c) 2007, Callum Lerwick <seg@haxxed.com>
+//   Copyright (c) 2017, IntoPIX SA <support@intopix.com>
+//   Copyright (c) 2008, 2011-2012, Centre National d'Etudes Spatiales (CNES), FR
+//   Copyright (c) 2012, CS Systemes d'Information, France
+// Translated to Rust and modified by the tesseroxide Authors. See NOTICE, section 6.
+
 //! Inverse wavelet transforms (OpenJPEG 2.5.4 `dwt.c`, full tile path `opj_dwt_decode_tile` /
 //! `opj_dwt_decode_tile_97`) and component transforms (`mct.c`).
 //!
