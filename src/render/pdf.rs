@@ -817,6 +817,11 @@ mod tests {
     #[test]
     fn g4_image_object_matches_tesseract() {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/pdf");
+        // tests/data is not part of the published crate
+        if !dir.is_dir() {
+            eprintln!("tests/data/pdf missing, skipped");
+            return;
+        }
         for (name, padded) in [("g4_odd", true), ("g4_even", false)] {
             let file = std::fs::read(dir.join(format!("{name}.pbm"))).unwrap();
             let want = std::fs::read(dir.join(format!("{name}.obj"))).unwrap();
