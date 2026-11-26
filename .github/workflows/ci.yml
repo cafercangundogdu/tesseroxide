@@ -154,14 +154,18 @@ jobs:
         with:
           toolchain: ${{ env.RUST_VERSION }}
       - uses: Swatinem/rust-cache@v2
+      # Intel's download mirror answers automated requests with HTTP 403. This
+      # action carries the SDE archives in its own repository, checks their
+      # SHA-256 and exports the directory as SDE_PATH. Pinned to the commit of
+      # v6.0.
       - name: Intel SDE
-        run: |
-          curl -fsSL --retry 3 -o sde.tar.xz https://downloadmirror.intel.com/843185/sde-external-9.48.0-2024-11-25-lin.tar.xz
-          mkdir -p "$RUNNER_TEMP/sde" && tar -xJf sde.tar.xz -C "$RUNNER_TEMP/sde" --strip-components=1
-          echo "SDE=$RUNNER_TEMP/sde/sde64" >> "$GITHUB_ENV"
+        uses: petarpetrovt/setup-sde@6d2773bc0ef3005fd52e0ae0bb91782321793aec
+        with:
+          sdeVersion: 10.13.1
       - name: unit tests under SDE
         run: |
           cargo test --release --lib --no-run
+          SDE="$SDE_PATH/sde64"; [ -x "$SDE" ] || SDE="$SDE_PATH/sde"
           export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="$SDE -${{ matrix.cpu }} --"
           cargo test --release --lib -- --nocapture gemm act cxxsort
 
