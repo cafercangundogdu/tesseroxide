@@ -189,6 +189,12 @@ More: user dictionaries (`Engine::load_with` + `dict::UserDicts::from_lists`), i
 (`Engine::recognize_pages_each`), multiple languages (`multilang::MultiEngine`), the result hierarchy and iterators
 (`result::Page`, `Page::iter`). API reference: `cargo doc --open`.
 
+**API stability.** The supported library API is what the crate root re-exports plus the modules `compat`,
+`engine`, `error`, `io`, `multilang`, `params`, `render`, `result` and `tessdata`; it follows semantic
+versioning. The other modules (forward pass, beam search, layout analysis, SIMD kernels, ...) are public so
+that tools and experiments can reach them, but they are hidden from the documentation and may change in any
+release.
+
 ### C
 
 `libtesseroxide_c` implements Tesseract's C API; programs written against `<tesseract/capi.h>` compile

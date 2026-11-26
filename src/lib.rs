@@ -22,39 +22,75 @@
 //! # }
 //! ```
 //!
+//! # API stability
+//!
+//! The supported API is what the crate root re-exports, together with the modules [`compat`], [`engine`],
+//! [`error`], [`io`], [`multilang`], [`params`], [`render`], [`result`] and [`tessdata`]. Changes to it follow
+//! semantic versioning.
+//!
+//! The remaining modules are the engine's internals: the network forward pass, beam search, layout analysis,
+//! SIMD kernels and so on. They are public so that tools and experiments can reach them, but they are hidden
+//! from this documentation, are not covered by semantic versioning and may change in any release.
+//!
 //! The command line (`tesseroxide`, `tox`), the C ABI and the Python binding are described in the README.
-pub mod act;
-pub mod batch;
-pub mod beam;
-pub mod cli;
+// Supported API (see "API stability" above).
 pub mod compat;
-pub mod cxxsort;
-pub mod dict;
 pub mod engine;
-pub mod decode;
 pub mod error;
-pub mod forward;
-pub mod gemm;
-mod gemm_neon;
-pub mod image;
 pub mod io;
-pub mod layout;
-pub mod memprof;
-pub mod model;
 pub mod multilang;
-pub mod netinput;
-pub mod osd;
-pub mod page;
 pub mod params;
-pub mod platform;
-pub mod preprocess;
-pub mod reader;
 pub mod render;
 pub mod result;
-mod simd;
 pub mod tessdata;
+
+// Internals: public so that tools, tests and experiments can reach them, but not part of the supported
+// API. They may change in any release.
+#[doc(hidden)]
+pub mod act;
+#[doc(hidden)]
+pub mod batch;
+#[doc(hidden)]
+pub mod beam;
+#[doc(hidden)]
+pub mod cli;
+#[doc(hidden)]
+pub mod cxxsort;
+#[doc(hidden)]
+pub mod decode;
+#[doc(hidden)]
+pub mod dict;
+#[doc(hidden)]
+pub mod forward;
+#[doc(hidden)]
+pub mod gemm;
+#[doc(hidden)]
+pub mod image;
+#[doc(hidden)]
+pub mod layout;
+#[doc(hidden)]
+pub mod memprof;
+#[doc(hidden)]
+pub mod model;
+#[doc(hidden)]
+pub mod netinput;
+#[doc(hidden)]
+pub mod osd;
+#[doc(hidden)]
+pub mod page;
+#[doc(hidden)]
+pub mod platform;
+#[doc(hidden)]
+pub mod preprocess;
+#[doc(hidden)]
+pub mod reader;
+#[doc(hidden)]
 pub mod trie;
+#[doc(hidden)]
 pub mod unichar;
+
+mod gemm_neon;
+mod simd;
 mod tables;
 #[cfg(test)]
 pub mod testutil;
