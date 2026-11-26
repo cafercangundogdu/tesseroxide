@@ -9,7 +9,7 @@ description = "Tesseract-compatible OCR (pure Rust LSTM engine) with a pytessera
 readme = "README.md"
 requires-python = ">=3.9"
 license = "Apache-2.0"
-license-files = ["LICENSE", "NOTICE", "THIRD-PARTY-LICENSES"]
+license-files = ["LICENSE", "NOTICE", "THIRD-PARTY-LICENSES", "licenses/README.ijg"]
 keywords = ["ocr", "tesseract", "pytesseract"]
 classifiers = [
     "Programming Language :: Rust",

@@ -27,6 +27,9 @@ include = [
     "/README.md",
     "/LICENSE",
     "/NOTICE",
+    "/licenses/README.ijg",
+    # cited by NOTICE (section 7c) and by src/cxxsort.rs
+    "/docs/cxxsort-libstdcxx.md",
 ]
 default-run = "tesseroxide"
 
