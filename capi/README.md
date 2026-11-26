@@ -17,6 +17,10 @@ installs the library, the header (`include/tesseroxide/tesseract/capi.h`) and `t
 the `libtesseract` names, a `tesseract.pc` and a C++ `tesseract/publictypes.h` for bindings that look for
 Tesseract by name. How each Tesseract binding loads it, with test results: [docs/bindings.md](../docs/bindings.md).
 
+tesseroxide is an independent project. It is not affiliated with, endorsed by or sponsored by the Tesseract
+OCR project or its contributors; the name "Tesseract" (including the `libtesseract` compat names) is used only
+to describe compatibility.
+
 ## Example and verification
 
 `examples/capi_ocr.c` uses the Tesseract C API as is (Init3, SetPageSegMode, SetImage2/SetImage,

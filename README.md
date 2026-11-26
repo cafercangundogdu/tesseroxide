@@ -588,8 +588,15 @@ PNG/brightness/alpha arithmetic has been verified against Homebrew Leptonica 1.8
 ## License
 
 Apache-2.0 ([LICENSE](LICENSE)). tesseroxide contains Rust translations of code from Tesseract (Apache-2.0),
-Leptonica (BSD-2-Clause), libjpeg-turbo / the Independent JPEG Group's software (IJG, BSD-3-Clause, Zlib),
-libtiff, zlib, OpenJPEG (BSD-2-Clause) and C++ standard library algorithms; their notices and the list of
-derived files are in [NOTICE](NOTICE); binary distributions also carry the license texts of the statically
-linked Rust crates in [THIRD-PARTY-LICENSES](THIRD-PARTY-LICENSES) (`scripts/third_party_licenses.py`). This software is based in part on the work of the Independent JPEG
+Leptonica (BSD-2-Clause), libjpeg-turbo / the Independent JPEG Group's software (IJG License; SIMD code Zlib),
+libtiff (libtiff license), zlib (Zlib), OpenJPEG (BSD-2-Clause) and C++ standard library algorithms (LLVM
+libc++ and Microsoft STL: Apache-2.0 WITH LLVM-exception; the HP/SGI STL permission notice; MurmurHash2,
+public domain), and a Python API modelled on pytesseract (Apache-2.0), whose test images are also used. Their
+notices, the upstream versions and the list of derived files are in [NOTICE](NOTICE); the IJG README is in
+[licenses/README.ijg](licenses/README.ijg). Binary distributions also carry the license texts of the
+statically linked Rust crates in [THIRD-PARTY-LICENSES](THIRD-PARTY-LICENSES)
+(`scripts/third_party_licenses.py`). This software is based in part on the work of the Independent JPEG
 Group. Tesseract models are not distributed with tesseroxide.
+
+tesseroxide is an independent project. It is not affiliated with, endorsed by or sponsored by the Tesseract
+OCR project or its contributors; the name "Tesseract" is used only to describe compatibility.

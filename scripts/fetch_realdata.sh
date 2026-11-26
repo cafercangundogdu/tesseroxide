@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Downloads open datasets for the real-data benchmark (roadmap 6.1).
+# Downloads publicly available datasets for the real-data benchmark (roadmap 6.1).
 #
 #   scripts/fetch_realdata.sh [target_dir]     # default: $REF/qa/realdata
 #
-#   funsd/      FUNSD (scanned forms; word/line boxes + text), ~16 MB
-#               https://guillaumejaume.github.io/FUNSD/
+#   funsd/      FUNSD (scanned forms; word/line boxes + text), ~16 MB; publicly available
+#               (non-commercial research licence), https://guillaumejaume.github.io/FUNSD/
 #   tess-test/  tesseract-ocr/test repository (testing/*.tif|png + .txt/.box accuracy data)
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"

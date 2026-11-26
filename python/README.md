@@ -41,5 +41,8 @@ maturin build --release -m python/Cargo.toml   # from the repository root
 pip install target/wheels/tesseroxide-*.whl
 ```
 
-Licensed under Apache-2.0; see `LICENSE` and `NOTICE` (third-party attributions) in the wheel's
-`.dist-info/licenses/`.
+tesseroxide is an independent project. It is not affiliated with, endorsed by or sponsored by the Tesseract
+OCR project or its contributors; the name "Tesseract" is used only to describe compatibility.
+
+Licensed under Apache-2.0; see `LICENSE`, `NOTICE` (third-party attributions), `THIRD-PARTY-LICENSES` and
+`licenses/README.ijg` in the wheel's `.dist-info/licenses/`.
