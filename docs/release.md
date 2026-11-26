@@ -51,7 +51,8 @@ Run from the repository root. `ref/` is the local, uncommitted reference tree (s
 5. **C ABI** — `capi/examples/build.sh && capi/examples/compare.sh eng 7 <line images>` and
    `capi/examples/compare.sh eng 3 <page images>`: Pix and raw buffer modes identical to the same program
    linked against libtesseract. Header current:
-   `(cd capi && cbindgen --config cbindgen.toml --crate tesseroxide-capi --output include/tesseract/capi.h) && git diff --exit-code capi/include`.
+   `(cd capi && cbindgen --config cbindgen.toml --crate tesseroxide-capi --output include/tesseract/capi.h) && scripts/fmt.sh && git diff --exit-code capi/include`
+   (the header is kept in clang-format style, so format it after generating).
 6. **Python** — `pip install maturin && maturin build --release -m python/Cargo.toml`, install the wheel,
    `pytest python/tests` (corpus and pytesseract-CLI comparisons run with `TESSEROXIDE_CORPUS` and
    `TESSEROXIDE_CLI` set). The wheel must contain `*.dist-info/licenses/LICENSE`, `NOTICE`,

@@ -139,19 +139,18 @@ jobs:
           cargo test --release --lib cxxsort -- --nocapture
 
   fmt:
-    name: rustfmt
+    name: formatting
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       # rustfmt's output can change between releases, so this is pinned
       # separately from RUST_VERSION: update it together with a reformat.
+      # The shell, Python and C/C++ formatters are pinned in scripts/fmt.sh.
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: 1.99.0
           components: rustfmt
-      - run: cargo fmt --all --check
-      - run: cargo fmt --check
-        working-directory: fuzz
+      - run: scripts/fmt.sh --check
 
   x86-sde:
     name: x86 SDE (${{ matrix.cpu }})

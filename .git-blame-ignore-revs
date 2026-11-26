@@ -2,3 +2,6 @@
 
 # style: format the code base with rustfmt
 90308d46656d7ae43f421c4bfa1790cf5bd20a64
+
+# style: format the shell scripts, Python and C/C++ sources
+0940598b6905a5958f455eaf87faae96ccc98553
