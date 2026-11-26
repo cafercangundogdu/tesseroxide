@@ -27,7 +27,7 @@ on:
         default: "0"
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   CARGO_TERM_COLOR: always
@@ -70,6 +70,9 @@ jobs:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     runs-on: ${{ matrix.os }}
+    # the last step creates/uploads to the GitHub release on tags
+    permissions:
+      contents: write
     env:
       PGO_DATA: ${{ github.workspace }}/target/pgo-data
     steps:
@@ -115,12 +118,13 @@ jobs:
           V=${GITHUB_REF_NAME#v}; [ "$GITHUB_REF_TYPE" = tag ] || V=$(git rev-parse --short HEAD)
           D=tesseroxide-$V-${{ matrix.target }}-pgo
           R=target/${{ matrix.target }}/release
-          mkdir -p "$D/bin" "$D/lib" "$D/include/tesseract"
+          mkdir -p "$D/bin" "$D/lib" "$D/include/tesseract" "$D/licenses"
           cp "$R/tesseroxide" "$R/tox" "$D/bin/"
           cp "$R"/libtesseroxide_c.a "$D/lib/"
           cp "$R"/libtesseroxide_c.so "$D/lib/" 2>/dev/null || cp "$R"/libtesseroxide_c.dylib "$D/lib/"
           cp capi/include/tesseract/capi.h "$D/include/tesseract/"
-          cp LICENSE NOTICE README.md "$D/"
+          cp LICENSE NOTICE THIRD-PARTY-LICENSES README.md "$D/"
+          cp licenses/README.ijg "$D/licenses/"
           "$D/bin/tox" --version
           tar -czf "$D.tar.gz" "$D"
           echo "archive=$D.tar.gz" >> "$GITHUB_OUTPUT"
