@@ -160,7 +160,7 @@ fn compare(img: &Image, dump: &std::path::Path) -> Result<(), String> {
 /// Packed-storage invariant: the bits after the last pixel of each row are 0.
 pub(super) fn padding_is_zero(img: &Image) -> Result<(), String> {
     let used = img.w * img.depth as usize;
-    if img.depth < 8 && used % 8 != 0 {
+    if img.depth < 8 && !used.is_multiple_of(8) {
         for y in 0..img.h {
             if img.row(y)[img.bpl() - 1] & (0xff >> (used % 8)) != 0 {
                 return Err(format!("row {y}: padding bits set"));

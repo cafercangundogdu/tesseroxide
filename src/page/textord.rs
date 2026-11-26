@@ -372,7 +372,7 @@ pub fn transfer_diacritics_to_block_groups(
             for (good, word) in [(below_good, best_below), (above_good, best_above)] {
                 if good {
                     let cb = h.bb[blob as usize].cblob;
-                    let src = h.cblobs[cb as usize].clone();
+                    let src = h.cblobs[cb as usize];
                     let copied = h.ols.deep_copy_blob(&src);
                     h.ols.rotate_outline_list(copied.outlines, rotation);
                     let c = h.add_cblob(copied);

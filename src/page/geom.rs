@@ -718,7 +718,7 @@ impl Stats {
             return;
         }
         let mut result = Stats::new(self.min, self.max);
-        let entrycount = (1 + self.max - self.min) as i32;
+        let entrycount = 1 + self.max - self.min;
         for entry in 0..entrycount {
             let mut count = self.b[entry as usize] * factor;
             for offset in 1..factor {

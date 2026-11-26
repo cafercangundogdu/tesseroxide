@@ -500,7 +500,7 @@ impl Trie {
         let mut words = fgets_lines(data);
         // std::sort(by decreasing length). The order of equal lengths does not change the trie contents
         // (each node has a single edge per letter); a stable sort is sufficient.
-        words.sort_by(|a, b| b.len().cmp(&a.len()));
+        words.sort_by_key(|w| std::cmp::Reverse(w.len()));
         for w in &words {
             let mut ids = us.encode_word(w);
             if ids.is_empty() || ids.contains(&INVALID_UNICHAR_ID) {

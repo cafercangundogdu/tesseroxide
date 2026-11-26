@@ -310,7 +310,7 @@ impl AlignedBlob {
             x2 = x_start - x2;
             *end_y = start_y - p.max_v_gap;
         } else {
-            x2 = x_start + x2;
+            x2 += x_start;
             *end_y = start_y + p.max_v_gap;
         }
         let mut xmin = x_start.min(x2) - skew_tolerance;

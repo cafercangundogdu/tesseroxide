@@ -15,7 +15,7 @@ const PNG_BYTE_LIMIT: usize = 1 << 30;
 const PNG_USER_MAX: u32 = 1_000_000;
 
 /// IHDR dimensions before the image buffer is allocated: libpng `png_check_IHDR` (31 bits and the user limit)
-/// + Leptonica `pixReadStreamPng`'s `pixCreate(w, h, d)` limits (`d`: bit depth for a single channel —
+/// and Leptonica `pixReadStreamPng`'s `pixCreate(w, h, d)` limits (`d`: bit depth for a single channel —
 /// 8 with STRIP_16 for 16 bit —, 32 for 2/3/4 channels). Prevents a huge buffer allocation from a corrupt/fake header.
 pub(crate) fn check_header(info: &png::Info) -> Result<()> {
     let (w, h) = (info.width, info.height);

@@ -227,7 +227,7 @@ impl PixBackedSource {
                 g.h,
                 g.data
                     .iter()
-                    .map(|&v| v as u32 * 0x0101_0100 | self.alpha as u32)
+                    .map(|&v| (v as u32 * 0x0101_0100) | self.alpha as u32)
                     .collect(),
             ),
             Pix::Rgb(c) => io::Image::from_words(

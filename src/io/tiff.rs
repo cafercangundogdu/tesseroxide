@@ -1118,8 +1118,7 @@ fn strip_arrays(t: &Tiff, m: &Tags, g: StripGeom) -> Result<(Vec<u64>, Vec<u64>,
         };
         let (stripbytes, newrps) = if rowblockbytes > 8192 {
             (rowblockbytes, rowblock)
-        } else if rowblockbytes > 0 {
-            let per = 8192 / rowblockbytes;
+        } else if let Some(per) = 8192_u64.checked_div(rowblockbytes) {
             (per * rowblockbytes, per * rowblock)
         } else {
             (0, 0)

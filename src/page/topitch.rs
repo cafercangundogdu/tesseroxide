@@ -939,12 +939,7 @@ pub struct SegPt {
 }
 
 fn half_pitch_flag(pitch: i32) -> (i32, u32) {
-    let mut hp = (pitch as i16 / 2 - 1) as i32;
-    if hp > 31 {
-        hp = 31;
-    } else if hp < 0 {
-        hp = 0;
-    }
+    let hp = ((pitch as i16 / 2 - 1) as i32).clamp(0, 31);
     (hp, 1u32 << hp)
 }
 
@@ -1479,7 +1474,7 @@ fn check_pitch_sync3(
         }
         x += 1;
     }
-    let mut best_end = ((best_left_x + best_right_x) / 2 - origin) as i32;
+    let mut best_end = (best_left_x + best_right_x) / 2 - origin;
     *occupation_count = -1;
     let mut segs = Vec::new();
     loop {

@@ -130,16 +130,16 @@ fn split_word_shiro_rekha(
                 } else {
                     i
                 };
-                if !minimal_split || (i != 0 && i + j != width) {
-                    if let Some(b) = lept::box_create(
+                if (!minimal_split || (i != 0 && i + j != width))
+                    && let Some(b) = lept::box_create(
                         word_left + split_left,
                         word_top + top - stroke_width / 3,
                         split_width,
                         5 * stroke_width / 3,
-                    ) {
-                        regions.push(b);
-                        cur_component_width = 0;
-                    }
+                    )
+                {
+                    regions.push(b);
+                    cur_component_width = 0;
                 }
             }
             i += j;

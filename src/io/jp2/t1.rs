@@ -602,7 +602,7 @@ impl T1 {
             self.flags[x] = PI_ALL;
             self.flags[(fh + 1) * stride + x] = PI_ALL;
         }
-        if h % 4 != 0 {
+        if !h.is_multiple_of(4) {
             let v = match h % 4 {
                 1 => PI_1 | PI_2 | PI_3,
                 2 => PI_2 | PI_3,

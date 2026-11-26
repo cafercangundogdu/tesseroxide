@@ -813,7 +813,7 @@ mod tests {
         let mut r = Lcg(7);
         let mut compared = 0;
         for round in 0..200 {
-            let alphabet = [b'a', b'b', b'c'];
+            let alphabet = *b"abc";
             let mut lines = vec![];
             for _ in 0..(3 + r.below(12)) {
                 let len = 1 + r.below(5);

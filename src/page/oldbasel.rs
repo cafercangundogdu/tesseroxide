@@ -33,10 +33,10 @@ pub fn make_old_baselines(h: &mut Heap, tb: u32, gradient: f32) {
     let mut prev_baseline: Option<QSpline> = None;
     for row in h.rowl.ids(rl) {
         find_textlines(h, tb, row, 2, None);
-        if h.rows[row as usize].xheight <= 0.0 {
-            if let Some(pb) = prev_baseline.clone() {
-                find_textlines(h, tb, row, 2, Some(&pb));
-            }
+        if h.rows[row as usize].xheight <= 0.0
+            && let Some(pb) = prev_baseline.clone()
+        {
+            find_textlines(h, tb, row, 2, Some(&pb));
         }
         if h.rows[row as usize].xheight > 0.0 {
             prev_baseline = Some(h.rows[row as usize].baseline.clone());
@@ -497,8 +497,8 @@ fn choose_partition(
         *lastdelta = 0.0;
     }
     let mut delta = diff - partdiffs[lastpart as usize] - *drift;
-    let bestpart;
-    if delta.abs() > jumplimit / 2.0 {
+
+    let bestpart = if delta.abs() > jumplimit / 2.0 {
         let mut bestdelta = diff - partdiffs[0] - *drift;
         let mut bp = 0usize;
         for (p, &pd) in partdiffs.iter().enumerate().take(*partcount).skip(1) {
@@ -515,10 +515,10 @@ fn choose_partition(
             partdiffs[bp] = diff - *drift;
             delta = 0.0;
         }
-        bestpart = bp as i32;
+        bp as i32
     } else {
-        bestpart = lastpart;
-    }
+        lastpart
+    };
     if bestpart == lastpart
         && ((delta - *lastdelta).abs() < jumplimit / 2.0 || delta.abs() < jumplimit / 2.0)
     {

@@ -150,10 +150,10 @@ pub fn scan_bounds(b: &Bitmap, x0: i32, y0: i32, x1: i32, y1: i32) -> Option<LBo
         }
         // right: only the (maxx, len) interval
         let from = maxx.map_or(0, |m| m + 1);
-        if from < r.len() {
-            if let Some(i) = last_nz(&r[from..]) {
-                maxx = Some(from + i);
-            }
+        if from < r.len()
+            && let Some(i) = last_nz(&r[from..])
+        {
+            maxx = Some(from + i);
         }
     }
     let (minx, maxx) = (minx as i32 + x0, maxx? as i32 + x0);
@@ -626,7 +626,7 @@ const PAR_MIN_ROWS: usize = 256;
 /// Dilation: counter > 0; erosion: window fully inside and counter == lo+hi+1. Counters are u8 or u16
 /// depending on the window size (the compiler vectorizes the row loops).
 fn vwindow(s: &Bitmap, lo: i32, hi: i32, erode: bool) -> Bitmap {
-    if lo + hi + 1 <= u8::MAX as i32 {
+    if lo + hi < u8::MAX as i32 {
         vwindow_t::<u8>(s, lo, hi, erode)
     } else {
         vwindow_t::<u16>(s, lo, hi, erode)
@@ -2309,7 +2309,7 @@ mod tests {
                 b.data[(y * n + x0) as usize] = 1;
             }
             // opening into the next ring
-            if y0 + 2 <= y1 && x0 + 1 <= x1 {
+            if y0 + 2 <= y1 && x0 < x1 {
                 b.data[((y0 + 2) * n + x0 + 1) as usize] = 1;
             }
             x0 += 2;

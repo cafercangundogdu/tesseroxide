@@ -645,10 +645,10 @@ impl PartGrid {
         let mut best_increase = i32::MAX;
         let mut best_area = 0;
         for &candidate in candidates {
-            if let Some(cf) = confirm_cb {
-                if !cf(ps, bb, part, candidate) {
-                    continue;
-                }
+            if let Some(cf) = confirm_cb
+                && !cf(ps, bb, part, candidate)
+            {
+                continue;
             }
             let mut increase = increase_in_overlap(ps, part, candidate, ok_overlap, &neighbours);
             let cand_box = ps[candidate].bounding_box;
@@ -1951,7 +1951,7 @@ mod tests {
                 seed ^= seed << 13;
                 seed ^= seed >> 7;
                 seed ^= seed << 17;
-                *v = (seed % 3 == 0) as u8 * (1 + (seed >> 40) as u8 % 2);
+                *v = seed.is_multiple_of(3) as u8 * (1 + (seed >> 40) as u8 % 2);
             }
             for n in [1, 2, 5, 8] {
                 let sat = super::super::par::with_threads(n, || PixIntegral::new(&b));
@@ -1985,7 +1985,7 @@ mod tests {
                     seed ^= seed << 13;
                     seed ^= seed >> 7;
                     seed ^= seed << 17;
-                    b.data[(y * w + x) as usize] = (seed % 3 == 0) as u8;
+                    b.data[(y * w + x) as usize] = seed.is_multiple_of(3) as u8;
                 }
             }
             for n in [1, 4] {

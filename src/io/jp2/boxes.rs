@@ -246,7 +246,7 @@ impl Jp2 {
                 if self.h < 1 || self.w < 1 || self.numcomps < 1 {
                     return Err("bad ihdr values".into());
                 }
-                if self.numcomps - 1 >= 16384 {
+                if self.numcomps > 16384 {
                     return Err("bad ihdr component count".into());
                 }
                 self.comps_read = true;
@@ -451,45 +451,45 @@ impl Jp2 {
             }
         }
         // pclr
-        if let Some(p) = self.pclr.take() {
-            if let Some(cmap) = &p.cmap {
-                let n = p.nr_channels as usize;
-                for c in cmap {
-                    if comps[c.0 as usize].data.is_none() {
-                        return Err("pclr: no component data".into());
-                    }
+        if let Some(p) = self.pclr.take()
+            && let Some(cmap) = &p.cmap
+        {
+            let n = p.nr_channels as usize;
+            for c in cmap {
+                if comps[c.0 as usize].data.is_none() {
+                    return Err("pclr: no component data".into());
                 }
-                let mut newc: Vec<ImageComp> = Vec::with_capacity(n);
-                for (i, c) in cmap.iter().enumerate() {
-                    let old = &comps[c.0 as usize];
-                    let mut nc = ImageComp {
-                        data: None,
-                        ..old.clone()
-                    };
-                    nc.prec = p.channel_size[i] as u32;
-                    nc.sgnd = p.channel_sign[i] as u32;
-                    let src = old.data.as_ref().unwrap();
-                    let max = (nc.w as usize * nc.h as usize).min(src.len());
-                    let top_k = p.nr_entries as i32 - 1;
-                    let dst: Vec<i32> = if c.1 == 0 {
-                        src[..max].to_vec()
-                    } else {
-                        let pcol = c.2 as usize;
-                        src[..max]
-                            .iter()
-                            .map(|&k| {
-                                p.entries
-                                    .get(k.clamp(0, top_k) as usize * n + pcol)
-                                    .copied()
-                                    .unwrap_or(0) as i32
-                            })
-                            .collect()
-                    };
-                    nc.data = Some(dst);
-                    newc.push(nc);
-                }
-                *comps = newc;
             }
+            let mut newc: Vec<ImageComp> = Vec::with_capacity(n);
+            for (i, c) in cmap.iter().enumerate() {
+                let old = &comps[c.0 as usize];
+                let mut nc = ImageComp {
+                    data: None,
+                    ..old.clone()
+                };
+                nc.prec = p.channel_size[i] as u32;
+                nc.sgnd = p.channel_sign[i] as u32;
+                let src = old.data.as_ref().unwrap();
+                let max = (nc.w as usize * nc.h as usize).min(src.len());
+                let top_k = p.nr_entries as i32 - 1;
+                let dst: Vec<i32> = if c.1 == 0 {
+                    src[..max].to_vec()
+                } else {
+                    let pcol = c.2 as usize;
+                    src[..max]
+                        .iter()
+                        .map(|&k| {
+                            p.entries
+                                .get(k.clamp(0, top_k) as usize * n + pcol)
+                                .copied()
+                                .unwrap_or(0) as i32
+                        })
+                        .collect()
+                };
+                nc.data = Some(dst);
+                newc.push(nc);
+            }
+            *comps = newc;
         }
         // cdef
         if let Some(mut info) = self.cdef.take() {

@@ -76,7 +76,7 @@ pub fn find_images_packed(pixp: &PBits) -> PBits {
     let mut pixht = pixht2.expand_replicate(2);
     drop(pixht2);
     // catch the pixels escaping at the mask edges
-    let pixt = PBits::seedfill(&pixht, &pixp, 8);
+    let pixt = PBits::seedfill(&pixht, pixp, 8);
     pixht.or_clipped(&pixt);
     // remove lines and bars adjacent to images. Both cascades ([1,1,3,3] and [1,1,1,1]) start with the
     // same two levels: computed once.
@@ -134,49 +134,6 @@ fn find_images_bytes(pix: &Bitmap) -> Bitmap {
     let mut result = Bitmap::new(width, height);
     lept::or_in_place(&mut result, &pixht);
     result
-}
-
-#[cfg(test)]
-mod find_images_tests {
-    use super::*;
-
-    #[test]
-    fn packed_matches_bytes() {
-        let mut seed = 0x1234_5678u64;
-        let mut rnd = || {
-            seed ^= seed << 13;
-            seed ^= seed >> 7;
-            seed ^= seed << 17;
-            seed
-        };
-        for &(w, h) in &[(250, 260), (333, 301), (640, 480), (517, 403)] {
-            // text-like noise plus a dithered "photo" block (halftone) and a frame line
-            let mut b = Bitmap::new(w, h);
-            for y in 0..h {
-                for x in 0..w {
-                    let photo = x > w / 4 && x < w * 3 / 4 && y > h / 5 && y < h * 3 / 5;
-                    let v = if photo {
-                        (x + y) % 2 == 0 || rnd() % 7 == 0
-                    } else {
-                        rnd() % 23 == 0 || (y == h - 20 && x > 10)
-                    };
-                    b.data[(y * w + x) as usize] = v as u8;
-                }
-            }
-            let want = find_images_bytes(&b);
-            assert!(
-                !lept::is_zero(&want) || w < 300,
-                "test image must contain a halftone"
-            );
-            for n in [1, 4] {
-                assert_eq!(
-                    super::super::par::with_threads(n, || find_images(&b)),
-                    want,
-                    "{w}x{h} n{n}"
-                );
-            }
-        }
-    }
 }
 
 // ------------------------------------------------------------------ image partitions (FindImagePartitions)
@@ -1154,4 +1111,47 @@ pub fn find_image_partitions(
         }
     }
     delete_small_images(part_grid);
+}
+
+#[cfg(test)]
+mod find_images_tests {
+    use super::*;
+
+    #[test]
+    fn packed_matches_bytes() {
+        let mut seed = 0x1234_5678u64;
+        let mut rnd = || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed
+        };
+        for &(w, h) in &[(250, 260), (333, 301), (640, 480), (517, 403)] {
+            // text-like noise plus a dithered "photo" block (halftone) and a frame line
+            let mut b = Bitmap::new(w, h);
+            for y in 0..h {
+                for x in 0..w {
+                    let photo = x > w / 4 && x < w * 3 / 4 && y > h / 5 && y < h * 3 / 5;
+                    let v = if photo {
+                        (x + y) % 2 == 0 || rnd() % 7 == 0
+                    } else {
+                        rnd() % 23 == 0 || (y == h - 20 && x > 10)
+                    };
+                    b.data[(y * w + x) as usize] = v as u8;
+                }
+            }
+            let want = find_images_bytes(&b);
+            assert!(
+                !lept::is_zero(&want) || w < 300,
+                "test image must contain a halftone"
+            );
+            for n in [1, 4] {
+                assert_eq!(
+                    super::super::par::with_threads(n, || find_images(&b)),
+                    want,
+                    "{w}x{h} n{n}"
+                );
+            }
+        }
+    }
 }

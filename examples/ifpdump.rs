@@ -240,8 +240,8 @@ fn dump(out: &mut impl Write, st: &State) {
     let mut order: Vec<u32> = Vec::new();
     let mut pidx: HashMap<u32, i32> = HashMap::new();
     let mut add = |p: u32, order: &mut Vec<u32>| {
-        if !pidx.contains_key(&p) {
-            pidx.insert(p, order.len() as i32);
+        if let std::collections::hash_map::Entry::Vacant(e) = pidx.entry(p) {
+            e.insert(order.len() as i32);
             order.push(p);
         }
     };

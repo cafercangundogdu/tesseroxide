@@ -1186,12 +1186,11 @@ impl StrokeWidth {
         let pre_overlap = part_grid.compute_total_overlap(ps);
         self.test_diacritics(h, g, ps, part_grid, tb);
         self.merge_diacritics(h, ps, part_grid, tb);
-        if find_problems {
-            if let Some(db) = diacritic_blobs {
-                if self.detect_and_remove_noise(h, ps, pre_overlap, &grid_box, tb, part_grid, db) {
-                    return true;
-                }
-            }
+        if find_problems
+            && let Some(db) = diacritic_blobs
+            && self.detect_and_remove_noise(h, ps, pre_overlap, &grid_box, tb, part_grid, db)
+        {
+            return true;
         }
         self.partition_remaining_blobs(h, g, pageseg_mode, ps, part_grid);
         part_grid.split_overlapping_partitions(ps, &mut h.bb, big_parts);
@@ -1528,11 +1527,11 @@ impl StrokeWidth {
                     best_xbox = nbox;
                     best_y_gap = y_gap;
                 }
-            } else if h.bb[blob as usize].confirm_no_tab_violation(&h.bb[neighbour as usize]) {
-                if best_y_overlap == NIL || total_distance < best_total_dist {
-                    best_y_overlap = neighbour;
-                    best_total_dist = total_distance;
-                }
+            } else if h.bb[blob as usize].confirm_no_tab_violation(&h.bb[neighbour as usize])
+                && (best_y_overlap == NIL || total_distance < best_total_dist)
+            {
+                best_y_overlap = neighbour;
+                best_total_dist = total_distance;
             }
         }
         if best_x_overlap != NIL

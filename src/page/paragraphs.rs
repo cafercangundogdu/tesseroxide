@@ -1935,11 +1935,11 @@ fn canonicalize(
                 row_para.push(idx);
             }
             Some(p) => {
-                if let Some((Some(pp), idx)) = prev {
-                    if pp == *p {
-                        row_para.push(idx);
-                        continue;
-                    }
+                if let Some((Some(pp), idx)) = prev
+                    && pp == *p
+                {
+                    row_para.push(idx);
+                    continue;
                 }
                 let pa = &paras[*p];
                 out.push(ParagraphOut {

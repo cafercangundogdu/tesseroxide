@@ -416,7 +416,7 @@ fn ceildivpow2_i64(a: i64, b: u32) -> i32 {
 }
 #[inline]
 fn ceildiv_u(a: u32, b: u32) -> u32 {
-    ((a as u64 + b as u64 - 1) / b as u64) as u32
+    (a as u64).div_ceil(b as u64) as u32
 }
 #[inline]
 fn ceildiv_i(a: i32, b: i32) -> i32 {
@@ -851,7 +851,7 @@ impl PiCtx<'_> {
         {
             return None;
         }
-        let cd = |a: u64, b: u64| ((a + b - 1) / b) as u32;
+        let cd = |a: u64, b: u64| a.div_ceil(b) as u32;
         let trx0 = cd(self.tx0 as u64, cdx << levelno);
         let try0 = cd(self.ty0 as u64, cdy << levelno);
         let trx1 = cd(self.tx1 as u64, cdx << levelno);
@@ -865,13 +865,13 @@ impl PiCtx<'_> {
         {
             return None;
         }
-        if !(y % (cdy << rpy) == 0
-            || (y == self.ty0 as u64 && ((try0 as u64) << levelno) % (1u64 << rpy) != 0))
+        if !(y.is_multiple_of(cdy << rpy)
+            || (y == self.ty0 as u64 && !((try0 as u64) << levelno).is_multiple_of(1u64 << rpy)))
         {
             return None;
         }
-        if !(x % (cdx << rpx) == 0
-            || (x == self.tx0 as u64 && ((trx0 as u64) << levelno) % (1u64 << rpx) != 0))
+        if !(x.is_multiple_of(cdx << rpx)
+            || (x == self.tx0 as u64 && !((trx0 as u64) << levelno).is_multiple_of(1u64 << rpx)))
         {
             return None;
         }
@@ -908,7 +908,7 @@ impl PiCtx<'_> {
     }
 
     fn run(&self, prg: i32, inc: &mut Include, out: &mut Vec<Packet>) {
-        if self.compno0 >= self.numcomps || self.compno1 >= self.numcomps + 1 {
+        if self.compno0 >= self.numcomps || self.compno1 > self.numcomps {
             return;
         }
         match prg {

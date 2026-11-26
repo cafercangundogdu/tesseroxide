@@ -354,7 +354,7 @@ impl<K: Copy + PartialOrd> Heap<K> {
             let h = self.sift_down(0, hole_pair);
             self.v[h] = hole_pair;
         } else {
-            self.v.truncate(0);
+            self.v.clear();
         }
         Some(top)
     }
@@ -552,13 +552,7 @@ impl Word {
         let c = self.scaled_certainty();
         // on aarch64 compilers fuse `100 + 5 * c` into a single-rounding fmadd
         let v = crate::act::mul_add_at(crate::act::Site::WordConfidence, 100.0, 5.0, c);
-        if v < 0.0 {
-            0.0
-        } else if v > 100.0 {
-            100.0
-        } else {
-            v
-        }
+        v.clamp(0.0, 100.0)
     }
     /// hOCR lstm_choice_mode=2 `x_confs`: ClipToRange(100 - lstm_rating_coefficient * rating, 0, 100)
     /// (Tesseract default coefficient 5.0; the expression is double, fused with fmsub on arm64)
@@ -569,13 +563,7 @@ impl Word {
             -lstm_rating_coefficient,
             rating as f64,
         ) as f32;
-        if c < 0.0 {
-            0.0
-        } else if c > 100.0 {
-            100.0
-        } else {
-            c
-        }
+        c.clamp(0.0, 100.0)
     }
     /// hOCR lstm_choice_mode=1 `x_confs`: int(probability * 100)
     pub fn timestep_confidence(prob: f32) -> i32 {

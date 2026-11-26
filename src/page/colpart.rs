@@ -812,7 +812,7 @@ impl Parts {
         let cb = h.ols.fake_blob(bx);
         let c = h.add_cblob(cb);
         let b = h.new_bbox(c);
-        self.add_box(&mut h.bb, part, b);
+        self.add_box(&h.bb, part, b);
         self.v[part as usize].left_margin = bx.l;
         self.v[part as usize].right_margin = bx.r;
         self.set_blob_types(&mut h.bb, part);
@@ -1269,7 +1269,7 @@ impl Parts {
         self.compute_limits(bb, p);
         // inherit the partners
         for upper in [false, true] {
-            let src = self.partners(other, upper != false);
+            let src = self.partners(other, upper);
             let partners = self.cl.items(src);
             self.cl.clear(src);
             for partner in partners {
@@ -1734,9 +1734,9 @@ impl Parts {
         let mut height_count = 0;
         let ids = self.boxes(p);
         let n = ids.len();
-        let width;
+
         let mut bx = bb[ids[0] as usize].bx;
-        if self.v[p as usize].is_vertical_type() {
+        let width = if self.v[p as usize].is_vertical_type() {
             let first_pt = ICoord { x: bx.r, y: bx.b };
             linepoints.add(first_pt);
             let mut i = 1;
@@ -1755,7 +1755,7 @@ impl Parts {
             bx = bb[last as usize].bx;
             let last_pt = ICoord { x: bx.r, y: bx.t };
             linepoints.add(last_pt);
-            width = last_pt.y - first_pt.y;
+            last_pt.y - first_pt.y
         } else {
             let first_pt = ICoord { x: bx.l, y: bx.b };
             linepoints.add(first_pt);
@@ -1775,8 +1775,8 @@ impl Parts {
             bx = bb[last as usize].bx;
             let last_pt = ICoord { x: bx.r, y: bx.b };
             linepoints.add(last_pt);
-            width = last_pt.x - first_pt.x;
-        }
+            last_pt.x - first_pt.x
+        };
         if height_count == 0 {
             return false;
         }
@@ -1938,7 +1938,7 @@ const PN_COUNT: usize = 6;
 
 /// `MedianSpacing(page_height, it)`: from the iterator's position to the end of the loop
 fn median_spacing(ps: &Parts, page_height: i32, it: &EIt) -> i32 {
-    let mut it = it.clone();
+    let mut it = *it;
     let mut stats = Stats::new(0, page_height - 1);
     while !it.cycled_list(&ps.l) {
         let p = it.data();
@@ -1973,14 +1973,14 @@ impl Parts {
         let mut it = self.it(parts);
         it.mark_cycle_pt();
         let mut median_space = median_spacing(self, page_height, &it);
-        let mut start_it = it.clone();
-        let mut end_it = it.clone();
+        let mut start_it = it;
+        let mut end_it = it;
         for (i, slot) in n.iter_mut().enumerate() {
             if i < PN_UPPER || it.cycled_list(&self.l) {
                 *slot = NIL;
             } else {
                 if i == PN_LOWER {
-                    end_it = it.clone();
+                    end_it = it;
                 }
                 *slot = it.data();
                 it.forward(&self.l);
@@ -2001,7 +2001,7 @@ impl Parts {
                         || !up.spacing_equal(median_space, resolution))
             };
             if cond {
-                let mut sum_it = start_it.clone();
+                let mut sum_it = start_it;
                 let last_part = n[PN_UPPER];
                 let mut total_bottom = 0.0f64;
                 let mut total_top = 0.0f64;
@@ -2017,7 +2017,7 @@ impl Parts {
                 if total_count > 0 {
                     let top_spacing = (total_top / total_count as f64 + 0.5) as i32;
                     let bottom_spacing = (total_bottom / total_count as f64 + 0.5) as i32;
-                    sum_it = start_it.clone();
+                    sum_it = start_it;
                     upper = sum_it.data();
                     while upper != last_part {
                         self.v[upper as usize].top_spacing = top_spacing;
@@ -2026,7 +2026,7 @@ impl Parts {
                         upper = sum_it.data();
                     }
                 }
-                start_it = end_it.clone();
+                start_it = end_it;
                 median_space = median_spacing(self, page_height, &end_it);
             }
             for j in 1..PN_COUNT {
@@ -2115,7 +2115,7 @@ impl Parts {
             &mut next_margin_right,
         );
         if next_margin_left > margin_right {
-            let mut next_it = part_it.clone();
+            let mut next_it = *part_it;
             loop {
                 next_it.forward(s);
                 part = next_it.data();
@@ -2196,7 +2196,7 @@ impl Parts {
             &mut next_margin_right,
         );
         if next_margin_right < margin_left {
-            let mut next_it = part_it.clone();
+            let mut next_it = *part_it;
             loop {
                 next_it.backward(s);
                 part = next_it.data();

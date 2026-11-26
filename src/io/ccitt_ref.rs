@@ -140,39 +140,6 @@ fn fill_row_ref(ch: &[usize], w: usize, out: &mut [u8]) {
     }
 }
 
-#[cfg(test)]
-mod fill_tests {
-    #[test]
-    fn fill_row_matches_pixel_loop() {
-        let mut st = 0x2545_f491u64;
-        let mut rnd = move |n: usize| {
-            st ^= st << 13;
-            st ^= st >> 7;
-            st ^= st << 17;
-            (st % n as u64) as usize
-        };
-        for w in 1..80 {
-            for _ in 0..200 {
-                // increasing transitions (some exceed w, equal ones, an odd number of elements)
-                let mut ch = vec![];
-                let mut x = 0;
-                while ch.len() < 12 && x <= w + 3 {
-                    x += rnd(9);
-                    ch.push(x);
-                }
-                if rnd(2) == 0 {
-                    ch.pop();
-                }
-                let n = w.div_ceil(8);
-                let (mut a, mut b) = (vec![0x5au8; n], vec![0xa5u8; n]);
-                super::fill_row(&ch, w, &mut a);
-                super::fill_row_ref(&ch, w, &mut b);
-                assert_eq!(a, b, "w={w} ch={ch:?}");
-            }
-        }
-    }
-}
-
 fn decode_1d(b: &mut Bits, w: usize, wt: &Table, bt: &Table, ch: &mut Vec<usize>) -> Result<bool> {
     ch.clear();
     let mut a0 = 0usize;
@@ -584,3 +551,36 @@ pub(super) const BLACK: [(u16, u16, u8); 104] = [
     (2496, 30, 12),
     (2560, 31, 12),
 ];
+
+#[cfg(test)]
+mod fill_tests {
+    #[test]
+    fn fill_row_matches_pixel_loop() {
+        let mut st = 0x2545_f491u64;
+        let mut rnd = move |n: usize| {
+            st ^= st << 13;
+            st ^= st >> 7;
+            st ^= st << 17;
+            (st % n as u64) as usize
+        };
+        for w in 1..80 {
+            for _ in 0..200 {
+                // increasing transitions (some exceed w, equal ones, an odd number of elements)
+                let mut ch = vec![];
+                let mut x = 0;
+                while ch.len() < 12 && x <= w + 3 {
+                    x += rnd(9);
+                    ch.push(x);
+                }
+                if rnd(2) == 0 {
+                    ch.pop();
+                }
+                let n = w.div_ceil(8);
+                let (mut a, mut b) = (vec![0x5au8; n], vec![0xa5u8; n]);
+                super::fill_row(&ch, w, &mut a);
+                super::fill_row_ref(&ch, w, &mut b);
+                assert_eq!(a, b, "w={w} ch={ch:?}");
+            }
+        }
+    }
+}

@@ -732,7 +732,7 @@ mod tests {
             let r = rng.next();
             match kind % 9 {
                 0 | 1 => {
-                    if k == 0 || r % 5 == 0 {
+                    if k == 0 || r.is_multiple_of(5) {
                         ((r >> 8) % 256) as i16 - 128
                     } else {
                         0

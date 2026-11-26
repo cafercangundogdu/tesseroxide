@@ -616,7 +616,7 @@ impl J2k {
         let room = self.comp_room();
         let chunk = 5 + 2 * room;
         let cur = d.len() / chunk;
-        if cur == 0 || d.len() % chunk != 0 {
+        if cur == 0 || !d.len().is_multiple_of(chunk) {
             return Err("POC could not be read".into());
         }
         let tcp = self.tcp_mut();

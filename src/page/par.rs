@@ -331,7 +331,7 @@ pub fn rows_mut<T: Send>(
     min_rows: usize,
     f: impl Fn(usize, &mut [T]) + Sync,
 ) {
-    let rows = if row_len == 0 { 0 } else { out.len() / row_len };
+    let rows = out.len().checked_div(row_len).unwrap_or(0);
     let min_rows = min_rows.max(1);
     let n = threads().min(rows / min_rows).max(1);
     if n <= 1 {
@@ -380,7 +380,7 @@ mod tests {
                 })
             });
             assert_eq!(r, v.iter().map(|&x| x * 3).collect::<Vec<_>>());
-            let (a, b) = with_threads(n, || join(|| threads(), || threads()));
+            let (a, b) = with_threads(n, || join(threads, threads));
             assert!(a >= 1 && b >= 1 && (n == 1 || a + b == n));
         }
         assert_eq!(threads(), 1);

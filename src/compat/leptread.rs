@@ -35,10 +35,8 @@ pub(crate) fn find_format_buffer(data: &[u8]) -> ImageFormat {
     if b.len() < 12 {
         b.resize(12, 0);
     }
-    match io::detect_format(&b) {
-        // `findFileFormatBuffer` does not look at TIFF compression; the caller checks with `tiff_opens` if needed
-        f => f,
-    }
+    // `findFileFormatBuffer` does not look at TIFF compression; the caller checks with `tiff_opens` if needed
+    io::detect_format(&b)
 }
 
 /// `findFileFormatStream`: a file shorter than 12 bytes is "truncated file" (format unknown); if TIFF cannot
@@ -188,10 +186,10 @@ fn read_as(f: ImageFormat, data: &[u8], mem: bool, out: &mut Lines) -> Option<io
                 Some(lines) => Err(lines),
                 None => {
                     // even on a successful read, libjpeg's jpeg_finish_decompress warning (first warning) is written
-                    if f == ImageFormat::Jpeg {
-                        if let Some(w) = io::jpeg::leptonica_finish_warning(data) {
-                            line(out, w);
-                        }
+                    if f == ImageFormat::Jpeg
+                        && let Some(w) = io::jpeg::leptonica_finish_warning(data)
+                    {
+                        line(out, w);
                     }
                     Ok(img)
                 }

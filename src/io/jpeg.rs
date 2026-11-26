@@ -2922,10 +2922,9 @@ mod simd_tests {
             if let (Some(sos), Some(eoi)) = (
                 d.windows(2).position(|w| w == [0xff, 0xda]),
                 d.windows(2).rposition(|w| w == [0xff, 0xd9]),
-            ) {
-                if sos < eoi {
-                    variants.push([&d[..eoi], &d[sos..eoi], &[0xff, 0xd9]].concat());
-                }
+            ) && sos < eoi
+            {
+                variants.push([&d[..eoi], &d[sos..eoi], &[0xff, 0xd9]].concat());
             }
             for _ in 0..12 {
                 let cut = 2 + (rng.next() as usize) % (d.len() - 1);

@@ -822,12 +822,12 @@ impl WordCounts {
         }
         let mut n = 0;
         let mut j0 = jl;
-        if x0 % 32 != 0 {
+        if !x0.is_multiple_of(32) {
             n += partial(jl, u32::MAX >> (x0 % 32));
             j0 += 1;
         }
         let mut j1 = jr + 1;
-        if x1 % 32 != 0 {
+        if !x1.is_multiple_of(32) {
             n += partial(jr, range_mask(0, x1 % 32));
             j1 -= 1;
         }

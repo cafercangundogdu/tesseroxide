@@ -633,14 +633,14 @@ mod tests {
                 let px = |r: u64| -> u8 {
                     match kind {
                         0 => {
-                            if r % 10 == 0 {
+                            if r.is_multiple_of(10) {
                                 (r >> 8) as u8 % 60
                             } else {
                                 200 + (r >> 8) as u8 % 50
                             }
                         }
                         1 => {
-                            if r % 10 == 0 {
+                            if r.is_multiple_of(10) {
                                 200 + (r >> 8) as u8 % 50
                             } else {
                                 (r >> 8) as u8 % 60

@@ -181,7 +181,7 @@ fn pix_flate(p: &Image) -> Cid {
     };
     Cid {
         kind: Enc::Flate,
-        data: zlib_compress(&raster_data(&t)),
+        data: zlib_compress(&raster_data(t)),
         w: t.w,
         h: t.h,
         bps,

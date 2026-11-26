@@ -106,20 +106,20 @@ impl<'a> Mel<'a> {
         }
         while self.bits >= 6 && self.num_runs < 8 {
             let eval = MEL_EXP[self.k as usize];
-            let run;
-            if self.tmp & (1u64 << 63) != 0 {
+
+            let run = if self.tmp & (1u64 << 63) != 0 {
                 let r = (1 << eval) - 1;
                 self.k = if self.k + 1 < 12 { self.k + 1 } else { 12 };
                 self.tmp <<= 1;
                 self.bits -= 1;
-                run = r << 1;
+                r << 1
             } else {
                 let r = ((self.tmp >> (63 - eval)) as i32) & ((1 << eval) - 1);
                 self.k = if self.k - 1 > 0 { self.k - 1 } else { 0 };
                 self.tmp <<= eval + 1;
                 self.bits -= eval + 1;
-                run = (r << 1) + 1;
-            }
+                (r << 1) + 1
+            };
             let e = self.num_runs * 7;
             self.runs &= !(0x3fu64 << e);
             self.runs |= (run as u64) << e;
@@ -728,12 +728,12 @@ pub(super) fn decode_cblk(inp: &HtInput, roishift: u32, out: &mut Vec<i32>) -> R
             vlc.advance(consumed);
             if (qinf[0] & 0xf0) & (qinf[0] & 0xf0).wrapping_sub(1) != 0 {
                 let e = ((ls0 & 0x7f) as u32).max((line_state[lsp + 1] & 0x7f) as u32);
-                u_q[0] += if e > 2 { e - 2 } else { 0 };
+                u_q[0] += e.saturating_sub(2);
             }
             if (qinf[1] & 0xf0) & (qinf[1] & 0xf0).wrapping_sub(1) != 0 {
                 let e =
                     ((line_state[lsp + 1] & 0x7f) as u32).max((line_state[lsp + 2] & 0x7f) as u32);
-                u_q[1] += if e > 2 { e - 2 } else { 0 };
+                u_q[1] += e.saturating_sub(2);
             }
             if u_q[0] > zero_bplanes_p1 || u_q[1] > zero_bplanes_p1 {
                 return Err("HT: U_q greater than zero planes + 1".into());

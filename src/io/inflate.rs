@@ -401,7 +401,7 @@ impl State<'_> {
                         break 'leave Leave::Ok;
                     }
                     let h = self.peek(16);
-                    if (((h & 0xff) << 8) + (h >> 8)) % 31 != 0 {
+                    if !(((h & 0xff) << 8) + (h >> 8)).is_multiple_of(31) {
                         break 'leave Leave::Bad; // "incorrect header check"
                     }
                     if h & 0x0f != 8 {

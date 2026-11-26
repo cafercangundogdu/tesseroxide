@@ -1213,7 +1213,7 @@ fn scan_band_x(bin: &Bitmap, src: RowSrc, r0: usize, r1: usize, x0: usize, x1: u
                     continue;
                 }
                 let mut any = false;
-                if x0 % 32 != 0 {
+                if !x0.is_multiple_of(32) {
                     // column range not word aligned: bit by bit
                     for (k, (o, &v)) in bwline.iter_mut().zip(data).enumerate() {
                         let x = x0 + k;
@@ -1772,6 +1772,206 @@ pub fn outlines_to_blobs_box(
     (good, bad)
 }
 
+// ------------------------------------------------------------------ rotation (C_OUTLINE(srcline, rotation))
+/// mod128.cpp `dirtab` (DIR128(FCOORD) quantization table), (x, y) pairs
+const IDIRTAB: [i32; 256] = [
+    1000, 0, 998, 49, 995, 98, 989, 146, 980, 195, 970, 242, 956, 290, 941, 336, 923, 382, 903,
+    427, 881, 471, 857, 514, 831, 555, 803, 595, 773, 634, 740, 671, 707, 707, 671, 740, 634, 773,
+    595, 803, 555, 831, 514, 857, 471, 881, 427, 903, 382, 923, 336, 941, 290, 956, 242, 970, 195,
+    980, 146, 989, 98, 995, 49, 998, 0, 1000, -49, 998, -98, 995, -146, 989, -195, 980, -242, 970,
+    -290, 956, -336, 941, -382, 923, -427, 903, -471, 881, -514, 857, -555, 831, -595, 803, -634,
+    773, -671, 740, -707, 707, -740, 671, -773, 634, -803, 595, -831, 555, -857, 514, -881, 471,
+    -903, 427, -923, 382, -941, 336, -956, 290, -970, 242, -980, 195, -989, 146, -995, 98, -998,
+    49, -1000, 0, -998, -49, -995, -98, -989, -146, -980, -195, -970, -242, -956, -290, -941, -336,
+    -923, -382, -903, -427, -881, -471, -857, -514, -831, -555, -803, -595, -773, -634, -740, -671,
+    -707, -707, -671, -740, -634, -773, -595, -803, -555, -831, -514, -857, -471, -881, -427, -903,
+    -382, -923, -336, -941, -290, -956, -242, -970, -195, -980, -146, -989, -98, -995, -49, -998,
+    0, -1000, 49, -998, 98, -995, 146, -989, 195, -980, 242, -970, 290, -956, 336, -941, 382, -923,
+    427, -903, 471, -881, 514, -857, 555, -831, 595, -803, 634, -773, 671, -740, 707, -707, 740,
+    -671, 773, -634, 803, -595, 831, -555, 857, -514, 881, -471, 903, -427, 923, -382, 941, -336,
+    956, -290, 970, -242, 980, -195, 989, -146, 995, -98, 998, -49,
+];
+
+/// `DIR128(FCOORD)`: 0..127
+fn dir128_of(fx: f32, fy: f32) -> i32 {
+    if fy == 0.0 {
+        return if fx >= 0.0 { 0 } else { 64 };
+    }
+    let (mut low, mut high) = (0i32, 128i32);
+    loop {
+        let current = (high + low) / 2;
+        let (dx, dy) = (
+            IDIRTAB[(current * 2) as usize] as f32,
+            IDIRTAB[(current * 2 + 1) as usize] as f32,
+        );
+        // dirtab[current] * fc (cross product)
+        if dx * fy - dy * fx >= 0.0 {
+            low = current;
+        } else {
+            high = current;
+        }
+        if high - low <= 1 {
+            break;
+        }
+    }
+    low
+}
+
+/// chain code from the DIR128 value (0..127) (dir >> 5)
+#[inline]
+fn chain_of(dir: i32) -> u8 {
+    ((dir.rem_euclid(128)) >> 5) as u8
+}
+
+impl Outlines {
+    /// `C_OUTLINE::C_OUTLINE(C_OUTLINE *srcline, FCOORD rotation)` (excluding children).
+    pub fn rotated_outline(&mut self, src: u32, rotation: super::geom::FCoord) -> u32 {
+        let s = self.ol[src as usize].clone();
+        let stepcount = s.steps.len() * 2;
+        if stepcount == 0 {
+            let mut bx = s.bx;
+            bx.rotate(rotation);
+            return self.add(bx, s.start, Vec::new());
+        }
+        let mut steps = vec![0u8; stepcount.max(1)];
+        let mut start = ICoord::default();
+        let mut bx = TBox::NULL;
+        let mut destindex: usize = 0;
+        let step_of = |c: u8| STEP_COORDS[c as usize];
+        for iteration in 0..2 {
+            let round1 = if iteration == 0 { 32 } else { 0 };
+            let round2 = if iteration != 0 { 32 } else { 0 };
+            let mut pos = s.start;
+            let mut prevpos = pos;
+            prevpos.rotate(rotation);
+            start = prevpos;
+            bx = TBox::from_pts(start, start);
+            destindex = 0;
+            let mut destpos = prevpos;
+            for si in 0..s.steps.len() {
+                pos += s.step(si);
+                destpos = pos;
+                destpos.rotate(rotation);
+                while destpos.x != prevpos.x || destpos.y != prevpos.y {
+                    let d = destpos - prevpos;
+                    let dir = (dir128_of(d.x as f32, d.y as f32) + 64).rem_euclid(128);
+                    if dir & 31 != 0 {
+                        steps[destindex] = chain_of(dir + round1);
+                        destindex += 1;
+                        prevpos += step_of(steps[destindex - 1]);
+                        let dd = if destindex >= 2 {
+                            dir128_diff(
+                                steps[destindex - 1] as i32 * 32,
+                                steps[destindex - 2] as i32 * 32,
+                            )
+                        } else {
+                            0
+                        };
+                        if destindex < 2 || (dd != -64 && dd != 64) {
+                            steps[destindex] = chain_of(dir + round2);
+                            destindex += 1;
+                            prevpos += step_of(steps[destindex - 1]);
+                        } else {
+                            prevpos -= step_of(steps[destindex - 1]);
+                            destindex -= 1;
+                            prevpos -= step_of(steps[destindex - 1]);
+                            steps[destindex - 1] = chain_of(dir + round2);
+                            prevpos += step_of(steps[destindex - 1]);
+                        }
+                    } else {
+                        steps[destindex] = chain_of(dir);
+                        destindex += 1;
+                        prevpos += step_of(steps[destindex - 1]);
+                    }
+                    while destindex >= 2 {
+                        let dd = dir128_diff(
+                            steps[destindex - 1] as i32 * 32,
+                            steps[destindex - 2] as i32 * 32,
+                        );
+                        if dd != -64 && dd != 64 {
+                            break;
+                        }
+                        prevpos -= step_of(steps[destindex - 1]);
+                        prevpos -= step_of(steps[destindex - 2]);
+                        destindex -= 2;
+                    }
+                    bx.add(&TBox::from_pts(destpos, destpos));
+                }
+            }
+            let _ = destpos;
+            while destindex > 1 {
+                let dd = dir128_diff(steps[destindex - 1] as i32 * 32, steps[0] as i32 * 32);
+                if dd != 64 && dd != -64 {
+                    break;
+                }
+                start += step_of(steps[0]);
+                destindex -= 2;
+                for i in 0..destindex {
+                    steps[i] = steps[i + 1];
+                }
+            }
+            if destindex >= 4 {
+                steps.truncate(destindex);
+                let n = self.add(bx, start, steps);
+                return n;
+            }
+        }
+        steps.truncate(destindex);
+        self.add(bx, start, steps)
+    }
+}
+
+/// `crotate_cblob`: rotated copy (top-level outlines only; `C_BLOB(&out_list)` rebuilds the containment).
+pub fn rotate_cblob(s: &mut Outlines, b: &CBlob, rotation: super::geom::FCoord) -> CBlob {
+    let ids = s.links.ids(b.outlines);
+    let tmp = s.links.new_list();
+    for o in ids {
+        let n = s.rotated_outline(o, rotation);
+        s.links.push_back(tmp, n);
+    }
+    // C_BLOB(C_OUTLINE_LIST*): position_outline + CheckInverseFlagAndDirection
+    let dst = s.links.new_list();
+    let mut it = EIt::new(&s.links, tmp);
+    while !it.empty(&s.links) {
+        let o = it.extract(&mut s.links);
+        s.position_outline_pub(o, dst);
+        it.forward(&s.links);
+    }
+    s.check_inverse_flag_and_direction(dst);
+    CBlob { outlines: dst }
+}
+
+impl Outlines {
+    pub fn position_outline_pub(&mut self, outline: u32, dest: ListId) {
+        self.position_outline(outline, dest)
+    }
+}
+
+impl Outlines {
+    /// `RotateOutlineList(rotation, outlines)` (stepblob.cpp): each outline is replaced by its rotated
+    /// copy, children are rotated recursively and moved to the new outline (containment is preserved;
+    /// flags are not copied).
+    pub fn rotate_outline_list(&mut self, list: ListId, rotation: super::geom::FCoord) {
+        let new_list = self.links.new_list();
+        let mut src_it = EIt::new(&self.links, list);
+        while !src_it.empty(&self.links) {
+            let old = src_it.extract(&mut self.links);
+            src_it.forward(&self.links);
+            let n = self.rotated_outline(old, rotation);
+            let oc = self.ol[old as usize].children;
+            if !self.links.empty(oc) {
+                self.rotate_outline_list(oc, rotation);
+                let nc = self.ol[n as usize].children;
+                let mut child_it = EIt::new(&self.links, nc);
+                child_it.add_list_after(&mut self.links, oc);
+            }
+            self.links.push_back(new_list, n);
+        }
+        let mut it = EIt::new(&self.links, list);
+        it.add_list_after(&mut self.links, new_list);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2007,205 +2207,5 @@ mod tests {
         assert_eq!(s.blob_area(ring), 22 + 6);
         let r = s.render_blob(ring);
         assert_eq!(r.count(), 22 + 6);
-    }
-}
-
-// ------------------------------------------------------------------ rotation (C_OUTLINE(srcline, rotation))
-/// mod128.cpp `dirtab` (DIR128(FCOORD) quantization table), (x, y) pairs
-const IDIRTAB: [i32; 256] = [
-    1000, 0, 998, 49, 995, 98, 989, 146, 980, 195, 970, 242, 956, 290, 941, 336, 923, 382, 903,
-    427, 881, 471, 857, 514, 831, 555, 803, 595, 773, 634, 740, 671, 707, 707, 671, 740, 634, 773,
-    595, 803, 555, 831, 514, 857, 471, 881, 427, 903, 382, 923, 336, 941, 290, 956, 242, 970, 195,
-    980, 146, 989, 98, 995, 49, 998, 0, 1000, -49, 998, -98, 995, -146, 989, -195, 980, -242, 970,
-    -290, 956, -336, 941, -382, 923, -427, 903, -471, 881, -514, 857, -555, 831, -595, 803, -634,
-    773, -671, 740, -707, 707, -740, 671, -773, 634, -803, 595, -831, 555, -857, 514, -881, 471,
-    -903, 427, -923, 382, -941, 336, -956, 290, -970, 242, -980, 195, -989, 146, -995, 98, -998,
-    49, -1000, 0, -998, -49, -995, -98, -989, -146, -980, -195, -970, -242, -956, -290, -941, -336,
-    -923, -382, -903, -427, -881, -471, -857, -514, -831, -555, -803, -595, -773, -634, -740, -671,
-    -707, -707, -671, -740, -634, -773, -595, -803, -555, -831, -514, -857, -471, -881, -427, -903,
-    -382, -923, -336, -941, -290, -956, -242, -970, -195, -980, -146, -989, -98, -995, -49, -998,
-    0, -1000, 49, -998, 98, -995, 146, -989, 195, -980, 242, -970, 290, -956, 336, -941, 382, -923,
-    427, -903, 471, -881, 514, -857, 555, -831, 595, -803, 634, -773, 671, -740, 707, -707, 740,
-    -671, 773, -634, 803, -595, 831, -555, 857, -514, 881, -471, 903, -427, 923, -382, 941, -336,
-    956, -290, 970, -242, 980, -195, 989, -146, 995, -98, 998, -49,
-];
-
-/// `DIR128(FCOORD)`: 0..127
-fn dir128_of(fx: f32, fy: f32) -> i32 {
-    if fy == 0.0 {
-        return if fx >= 0.0 { 0 } else { 64 };
-    }
-    let (mut low, mut high) = (0i32, 128i32);
-    loop {
-        let current = (high + low) / 2;
-        let (dx, dy) = (
-            IDIRTAB[(current * 2) as usize] as f32,
-            IDIRTAB[(current * 2 + 1) as usize] as f32,
-        );
-        // dirtab[current] * fc (cross product)
-        if dx * fy - dy * fx >= 0.0 {
-            low = current;
-        } else {
-            high = current;
-        }
-        if high - low <= 1 {
-            break;
-        }
-    }
-    low
-}
-
-/// chain code from the DIR128 value (0..127) (dir >> 5)
-#[inline]
-fn chain_of(dir: i32) -> u8 {
-    ((dir.rem_euclid(128)) >> 5) as u8
-}
-
-impl Outlines {
-    /// `C_OUTLINE::C_OUTLINE(C_OUTLINE *srcline, FCOORD rotation)` (excluding children).
-    pub fn rotated_outline(&mut self, src: u32, rotation: super::geom::FCoord) -> u32 {
-        let s = self.ol[src as usize].clone();
-        let stepcount = s.steps.len() * 2;
-        if stepcount == 0 {
-            let mut bx = s.bx;
-            bx.rotate(rotation);
-            return self.add(bx, s.start, Vec::new());
-        }
-        let mut steps = vec![0u8; stepcount.max(1)];
-        let mut start = ICoord::default();
-        let mut bx = TBox::NULL;
-        let mut destindex: usize = 0;
-        let step_of = |c: u8| STEP_COORDS[c as usize];
-        for iteration in 0..2 {
-            let round1 = if iteration == 0 { 32 } else { 0 };
-            let round2 = if iteration != 0 { 32 } else { 0 };
-            let mut pos = s.start;
-            let mut prevpos = pos;
-            prevpos.rotate(rotation);
-            start = prevpos;
-            bx = TBox::from_pts(start, start);
-            destindex = 0;
-            let mut destpos = prevpos;
-            for si in 0..s.steps.len() {
-                pos += s.step(si);
-                destpos = pos;
-                destpos.rotate(rotation);
-                while destpos.x != prevpos.x || destpos.y != prevpos.y {
-                    let d = destpos - prevpos;
-                    let dir = (dir128_of(d.x as f32, d.y as f32) + 64).rem_euclid(128);
-                    if dir & 31 != 0 {
-                        steps[destindex] = chain_of(dir + round1);
-                        destindex += 1;
-                        prevpos += step_of(steps[destindex - 1]);
-                        let dd = if destindex >= 2 {
-                            dir128_diff(
-                                steps[destindex - 1] as i32 * 32,
-                                steps[destindex - 2] as i32 * 32,
-                            )
-                        } else {
-                            0
-                        };
-                        if destindex < 2 || (dd != -64 && dd != 64) {
-                            steps[destindex] = chain_of(dir + round2);
-                            destindex += 1;
-                            prevpos += step_of(steps[destindex - 1]);
-                        } else {
-                            prevpos -= step_of(steps[destindex - 1]);
-                            destindex -= 1;
-                            prevpos -= step_of(steps[destindex - 1]);
-                            steps[destindex - 1] = chain_of(dir + round2);
-                            prevpos += step_of(steps[destindex - 1]);
-                        }
-                    } else {
-                        steps[destindex] = chain_of(dir);
-                        destindex += 1;
-                        prevpos += step_of(steps[destindex - 1]);
-                    }
-                    while destindex >= 2 {
-                        let dd = dir128_diff(
-                            steps[destindex - 1] as i32 * 32,
-                            steps[destindex - 2] as i32 * 32,
-                        );
-                        if dd != -64 && dd != 64 {
-                            break;
-                        }
-                        prevpos -= step_of(steps[destindex - 1]);
-                        prevpos -= step_of(steps[destindex - 2]);
-                        destindex -= 2;
-                    }
-                    bx.add(&TBox::from_pts(destpos, destpos));
-                }
-            }
-            let _ = destpos;
-            while destindex > 1 {
-                let dd = dir128_diff(steps[destindex - 1] as i32 * 32, steps[0] as i32 * 32);
-                if dd != 64 && dd != -64 {
-                    break;
-                }
-                start += step_of(steps[0]);
-                destindex -= 2;
-                for i in 0..destindex {
-                    steps[i] = steps[i + 1];
-                }
-            }
-            if destindex >= 4 {
-                steps.truncate(destindex);
-                let n = self.add(bx, start, steps);
-                return n;
-            }
-        }
-        steps.truncate(destindex);
-        self.add(bx, start, steps)
-    }
-}
-
-/// `crotate_cblob`: rotated copy (top-level outlines only; `C_BLOB(&out_list)` rebuilds the containment).
-pub fn rotate_cblob(s: &mut Outlines, b: &CBlob, rotation: super::geom::FCoord) -> CBlob {
-    let ids = s.links.ids(b.outlines);
-    let tmp = s.links.new_list();
-    for o in ids {
-        let n = s.rotated_outline(o, rotation);
-        s.links.push_back(tmp, n);
-    }
-    // C_BLOB(C_OUTLINE_LIST*): position_outline + CheckInverseFlagAndDirection
-    let dst = s.links.new_list();
-    let mut it = EIt::new(&s.links, tmp);
-    while !it.empty(&s.links) {
-        let o = it.extract(&mut s.links);
-        s.position_outline_pub(o, dst);
-        it.forward(&s.links);
-    }
-    s.check_inverse_flag_and_direction(dst);
-    CBlob { outlines: dst }
-}
-
-impl Outlines {
-    pub fn position_outline_pub(&mut self, outline: u32, dest: ListId) {
-        self.position_outline(outline, dest)
-    }
-}
-
-impl Outlines {
-    /// `RotateOutlineList(rotation, outlines)` (stepblob.cpp): each outline is replaced by its rotated
-    /// copy, children are rotated recursively and moved to the new outline (containment is preserved;
-    /// flags are not copied).
-    pub fn rotate_outline_list(&mut self, list: ListId, rotation: super::geom::FCoord) {
-        let new_list = self.links.new_list();
-        let mut src_it = EIt::new(&self.links, list);
-        while !src_it.empty(&self.links) {
-            let old = src_it.extract(&mut self.links);
-            src_it.forward(&self.links);
-            let n = self.rotated_outline(old, rotation);
-            let oc = self.ol[old as usize].children;
-            if !self.links.empty(oc) {
-                self.rotate_outline_list(oc, rotation);
-                let nc = self.ol[n as usize].children;
-                let mut child_it = EIt::new(&self.links, nc);
-                child_it.add_list_after(&mut self.links, oc);
-            }
-            self.links.push_back(new_list, n);
-        }
-        let mut it = EIt::new(&self.links, list);
-        it.add_list_after(&mut self.links, new_list);
     }
 }

@@ -1073,18 +1073,18 @@ fn assemble<R: UnitRecognizer>(
         // RIL_PARA; since 5.5.4 (#4632) no longer seeded with the current row's restricted box)
         for (pi, p) in out_paras.iter_mut().enumerate() {
             // PageIterator::ParagraphInfo: defaults if there is no model
-            if let Some(po) = paras.get(pi) {
-                if let Some(m) = &po.model {
-                    p.justification = match m.justification {
-                        1 => result::Justification::Left,
-                        2 => result::Justification::Center,
-                        3 => result::Justification::Right,
-                        _ => result::Justification::Unknown,
-                    };
-                    p.is_list_item = po.is_list_item;
-                    p.is_crown = po.is_very_first_or_continuation;
-                    p.first_line_indent = m.first_indent - m.body_indent;
-                }
+            if let Some(po) = paras.get(pi)
+                && let Some(m) = &po.model
+            {
+                p.justification = match m.justification {
+                    1 => result::Justification::Left,
+                    2 => result::Justification::Center,
+                    3 => result::Justification::Right,
+                    _ => result::Justification::Unknown,
+                };
+                p.is_list_item = po.is_list_item;
+                p.is_crown = po.is_very_first_or_continuation;
+                p.first_line_indent = m.first_indent - m.body_indent;
             }
             let mut bx = TBox::NULL;
             for (li, (r, _)) in line_rows.iter().enumerate() {

@@ -97,14 +97,14 @@ fn edgesteps_to_edgepts(start: ICoord, steps: &[u8]) -> Vec<EdgePt> {
     loop {
         let mut dir = step_dir(stepindex);
         let mut vec = step(stepindex);
-        let stepinc;
-        if stepindex + 1 < length && dir_sub(step_dir(stepindex + 1), dir) == -32 {
+
+        let stepinc = if stepindex + 1 < length && dir_sub(step_dir(stepindex + 1), dir) == -32 {
             dir = dir_norm(dir + 128 - 16);
             vec += step(stepindex + 1);
-            stepinc = 2;
+            2
         } else {
-            stepinc = 1;
-        }
+            1
+        };
         if count == 0 {
             prevdir = dir;
             prev_vec = vec;

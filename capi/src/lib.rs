@@ -2279,15 +2279,15 @@ mod tests {
         let null_dev = CString::new("/dev/null").unwrap();
         unsafe {
             TessBaseAPISetVariable(h, quiet.as_ptr(), null_dev.as_ptr());
-            let mut pixa = 1usize as *mut Pixa;
+            let mut pixa = std::ptr::dangling_mut::<Pixa>();
             let mut ids: *mut c_int;
-            let mut ids2 = 1usize as *mut c_int;
+            let mut ids2 = std::ptr::dangling_mut::<c_int>();
             assert!(TessBaseAPIGetRegions(h, &mut pixa).is_null() && pixa.is_null());
-            ids = 1usize as *mut c_int;
-            pixa = 1usize as *mut Pixa;
+            ids = std::ptr::dangling_mut::<c_int>();
+            pixa = std::ptr::dangling_mut::<Pixa>();
             assert!(TessBaseAPIGetTextlines1(h, TRUE, 0, &mut pixa, &mut ids, &mut ids2).is_null());
             assert!(pixa.is_null() && ids.is_null() && ids2.is_null());
-            ids = 1usize as *mut c_int;
+            ids = std::ptr::dangling_mut::<c_int>();
             assert!(
                 TessBaseAPIGetComponentImages(h, 3, TRUE, std::ptr::null_mut(), &mut ids).is_null()
                     && ids.is_null()
@@ -2295,8 +2295,8 @@ mod tests {
             assert!(TessBaseAPIGetThresholdedImage(h).is_null());
             assert!(TessBaseAPIGetInputImage(h).is_null());
             assert_eq!(TessBaseAPIAdaptToWordStr(h, 7, c"x".as_ptr()), FALSE);
-            let mut bo = 1usize as *mut c_int;
-            let mut vw = 1usize as *mut bool;
+            let mut bo = std::ptr::dangling_mut::<c_int>();
+            let mut vw = std::ptr::dangling_mut::<bool>();
             TessBaseGetBlockTextOrientations(h, &mut bo, &mut vw);
             assert!(bo.is_null() && vw.is_null());
             let (mut l, mut t) = (5, 5);

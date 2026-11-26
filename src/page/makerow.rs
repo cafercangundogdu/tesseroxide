@@ -1668,7 +1668,9 @@ fn segment_baseline(h: &Heap, row: u32, tb: u32) -> (i32, i32) {
     let line_size = h.to_blocks[tb as usize].line_size;
     let mut yshifts: Vec<(f32, i32)> = Vec::new();
     let sorted_add = |v: &mut Vec<(f32, i32)>, value: f32, key: i32| {
-        // SORTED_FLOATS::add: inserted before equal elements
+        // SORTED_FLOATS::add: inserted before equal elements. `!(a < b)` is kept as written: it is
+        // not `a >= b` when one side is NaN.
+        #[allow(clippy::neg_cmp_op_on_partial_ord)]
         let pos = v.iter().position(|e| !(e.0 < value)).unwrap_or(v.len());
         v.insert(pos, (value, key));
     };

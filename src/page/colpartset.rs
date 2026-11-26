@@ -266,7 +266,7 @@ impl Sets {
             if right_col != left_col && cb(right - left) {
                 return false;
             }
-            let mut it2 = it.clone();
+            let mut it2 = it;
             while !it2.at_last(&ps.l) {
                 it2.forward(&ps.l);
                 let next_part = it2.data();
@@ -698,7 +698,7 @@ impl WorkSets {
         resolution: i32,
         used_parts: ListId,
     ) {
-        let mut part_it = self.v[w as usize].part_it.clone();
+        let mut part_it = self.v[w as usize].part_it;
         part_it.move_to_first(&ps.l);
         while !part_it.empty(&ps.l) {
             let block_parts = ps.new_list();
@@ -1002,7 +1002,7 @@ fn move_blobs_to_block(
     let text_type = h.ocr.blocks[block as usize]
         .poly
         .as_ref()
-        .map_or(true, |p| p.kind.is_text());
+        .is_none_or(|p| p.kind.is_text());
     let to_block = h.new_to_block(block);
     let blobs = h.to_blocks[to_block as usize].blobs;
     let mut blob_it = EIt::new(&h.bbl, blobs);

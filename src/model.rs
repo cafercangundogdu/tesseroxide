@@ -862,9 +862,7 @@ impl Model {
     /// (old format, `include_charsets`) they are read from inside the LSTM block.
     pub fn from_bytes(data: &[u8]) -> Result<Model, String> {
         let comps = split_traineddata(data)?;
-        let lstm = comps[TESSDATA_LSTM]
-            .as_deref()
-            .ok_or("LSTM component missing")?;
+        let lstm = comps[TESSDATA_LSTM].ok_or("LSTM component missing")?;
         let mut r = Reader::new(lstm);
         let net = read_network(&mut r)?;
         let include_charsets =
@@ -896,13 +894,11 @@ impl Model {
         let (unicharset, rec_bytes): (Unicharset, Option<&[u8]>) = match embedded_us {
             Some(us) => (us, None),
             None => {
-                let us = comps[TESSDATA_LSTM_UNICHARSET]
-                    .as_deref()
-                    .unwrap_or_default();
+                let us = comps[TESSDATA_LSTM_UNICHARSET].unwrap_or_default();
                 check_unicharset(us)?;
                 (
                     Unicharset::load(&mut Reader::new(us))?,
-                    comps[TESSDATA_LSTM_RECODER].as_deref(),
+                    comps[TESSDATA_LSTM_RECODER],
                 )
             }
         };

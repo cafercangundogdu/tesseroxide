@@ -15,7 +15,7 @@ fuzz_target!(|data: &[u8]| {
             p.pixel_bytes(),
             tesseroxide::io::bytes_per_line(p.w, p.depth) * p.h
         );
-        if p.depth < 8 && (p.w * p.depth as usize) % 8 != 0 {
+        if p.depth < 8 && !(p.w * p.depth as usize).is_multiple_of(8) {
             // packed rows: the padding bits after the last pixel are 0
             let tail = (p.w * p.depth as usize) % 8;
             assert!(

@@ -588,9 +588,8 @@ fn pdf_objects(b: &[u8]) -> (Vec<u8>, Vec<(usize, String, Vec<u8>)>) {
     let header = b[..first].to_vec();
     let mut objs = Vec::new();
     let mut p = first;
-    loop {
-        // "N 0 obj\n"
-        let Some(e) = find(p, b" 0 obj\n") else { break };
+    // "N 0 obj\n"
+    while let Some(e) = find(p, b" 0 obj\n") {
         let num: usize = match std::str::from_utf8(&b[p..e])
             .ok()
             .and_then(|s| s.trim().parse().ok())
