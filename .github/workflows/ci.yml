@@ -2,7 +2,7 @@
 #
 # test       : build + unit tests + clippy on every platform + std::sort bit-exactness with the
 #              platform C++ library (docker/cxxsort_ref.cpp). On x86 runners AVX2/AVX-512
-#              kernels run on real hardware (depending on the runner's CPU).
+#              kernels run on real hardware (depending on the runner's CPU). Root package only.
 # x86-sde    : with Intel SDE, AVX-512 VNNI (Sapphire Rapids), AVX-VNNI (Alder Lake) and AVX2 (Haswell)
 #              emulates the CPUs and exercises all x86 kernels (int8 + f32 DotProduct variants).
 # reference  : Tesseract 5.5.4 + Leptonica 1.87.0 built FROM SOURCE with default flags on that platform
@@ -13,6 +13,10 @@
 #              holds env.txt (OS, compiler + default -march, CPU, the SIMD paths both engines chose),
 #              forward_matrix.tsv (which dot-product variant/tail reproduces the reference when the float
 #              forward differs) and diffs/ (unified diffs of the first differing pages per mode).
+#              linux-x86_64-gcc13 also tests the bindings, with the same models, Leptonica and Tesseract: the
+#              Rust tests of capi/ and python/, the C library (capi/examples: the same C programs linked against
+#              libtesseract and libtesseroxide_c; text, boxes, confidences, OSD) and the Python wheel in a clean
+#              environment (python/tests). A test that is skipped there fails the step.
 #
 # Runner images are pinned, never `*-latest`: the reference is "Tesseract as the image's default compiler
 # builds it", so an image migration silently changes the reference. `ubuntu-latest` moved from 24.04
@@ -269,6 +273,47 @@ jobs:
           python3 harness/gen_tests.py "$REF/data"
       - name: Reference suite (dumps + TESSEROXIDE_REF tests + corpus + crop boxes)
         run: bash docker/ref_suite.sh tools dumps expect test corpus crop page cli
+      # The bindings, on one x86-64 image: docs/release.md, steps 2, 5 and 6.
+      - name: Rust tests of the C library and the Python module
+        if: matrix.plat == 'linux-x86_64-gcc13'
+        shell: bash
+        run: |
+          export TESSDATA_PREFIX="$REF/tessdata/fast"
+          # --tests: there are no doc tests, and looking for them would link the Python module once more (LTO)
+          cargo test --release --tests -p tesseroxide-capi -p tesseroxide-python -- --nocapture 2>&1 | tee "$RUNNER_TEMP/rust.log"
+          # a test that finds no model or no Leptonica prints "skipped" and passes
+          if grep skipped "$RUNNER_TEMP/rust.log"; then
+            echo "::error::Rust tests were skipped although the models and Leptonica should be here"
+            exit 1
+          fi
+      - name: C library against libtesseract (capi/examples)
+        if: matrix.plat == 'linux-x86_64-gcc13'
+        run: |
+          export TESSDATA_PREFIX="$REF/tessdata/fast"
+          pages=("$REF/data/page.png" python/tests/data/page.jpg python/tests/data/page.tiff tests/data/uzn/phototest.tif)
+          bash capi/examples/build.sh
+          rc=0
+          bash capi/examples/compare.sh eng 7 "$REF"/data/corpus/eng*.png || rc=1
+          bash capi/examples/compare.sh tur 7 "$REF"/data/corpus/tur*.png || rc=1
+          bash capi/examples/compare.sh eng 3 "${pages[@]}" || rc=1
+          bash capi/examples/compare.sh osd 0 "${pages[@]}" || rc=1
+          exit $rc
+      - name: Python wheel and tests
+        if: matrix.plat == 'linux-x86_64-gcc13'
+        shell: bash
+        run: |
+          pipx run --spec maturin==1.16.0 maturin build --release --locked -m python/Cargo.toml -i python3 -o "$RUNNER_TEMP/wheel"
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install -r python/tests/requirements.txt "$RUNNER_TEMP"/wheel/*.whl
+          # Tesseract's PSM 13 text of the corpus, written by the reference suite
+          cp "$REF/dumps-$PLAT"/corpus/t13*.txt "$REF/data/corpus/"
+          export PATH="$TESS_BUILD/bin:$PATH" TESSDATA_PREFIX="$REF/tessdata/fast"
+          export TESSEROXIDE_CLI="$PWD/target/release/tesseroxide" TESSEROXIDE_CORPUS="$REF/data/corpus"
+          "$RUNNER_TEMP/venv/bin/pytest" python/tests -rs | tee "$RUNNER_TEMP/pytest.log"
+          if grep SKIPPED "$RUNNER_TEMP/pytest.log"; then
+            echo "::error::Python tests were skipped although everything they need should be here"
+            exit 1
+          fi
       - name: Summary
         if: always()
         run: |

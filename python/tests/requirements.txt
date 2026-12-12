@@ -1,0 +1,9 @@
+# What CI installs next to the wheel to run these tests (.github/workflows/ci.yml).
+iniconfig==2.3.1
+numpy==2.5.5
+packaging==26.4
+pillow==13.0.0
+pluggy==1.7.0
+pygments==2.21.0
+pytesseract==0.3.13
+pytest==9.2.0
