@@ -75,15 +75,15 @@ jobs:
       BENCH_REPS: ${{ inputs.reps }}
       LANGS: ${{ inputs.langs }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Environment
         run: |
           echo "TESS_ROOT=$RUNNER_TEMP/tess" >> "$GITHUB_ENV"
           echo "REF=$RUNNER_TEMP/ref" >> "$GITHUB_ENV"
-      - uses: dtolnay/rust-toolchain@master
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: ${{ env.RUST_VERSION }}
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: Dependencies (Linux)
         if: runner.os == 'Linux'
         run: |
@@ -99,7 +99,7 @@ jobs:
           python3 -m pip install --break-system-packages pillow numpy
       # not the key of the ci.yml reference job, which also has the compiler version: the first run builds Tesseract
       - name: Tesseract cache
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: ${{ runner.temp }}/tess
           key: tess-${{ matrix.os }}-${{ matrix.plat }}-${{ env.TESS_VERSION }}-${{ env.LEPT_VERSION }}-${{ env.OPJ_VERSION }}-${{ hashFiles('docker/build_tesseract.sh') }}
@@ -116,7 +116,7 @@ jobs:
             echo "TESS_BUILD=$TESS_ROOT/tess-build"
           } >> "$GITHUB_ENV"
       - name: Model cache
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: ${{ runner.temp }}/ref/tessdata
           key: tessdata-fast-best-eng-tur-v1
@@ -138,7 +138,7 @@ jobs:
             grep '^speedup' "$REF/dumps-$PLAT/bench.log" 2>/dev/null || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: bench-${{ matrix.plat }}

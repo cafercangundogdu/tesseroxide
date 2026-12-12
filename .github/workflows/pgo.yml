@@ -76,20 +76,20 @@ jobs:
     env:
       PGO_DATA: ${{ github.workspace }}/target/pgo-data
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@master
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: ${{ env.RUST_VERSION }}
           # llvm-profdata of the same LLVM as rustc
           components: llvm-tools
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: pgo-${{ matrix.target }}
       - name: Pillow (training image formats, incl. JPEG 2000)
         shell: bash
         run: python3 -m pip install --user --break-system-packages pillow || python3 -m pip install --user pillow
       - name: Training data cache
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: ${{ env.PGO_DATA }}
           key: pgo-data-v1-${{ hashFiles('scripts/pgo_data.sh', 'tests/data/*.png') }}
@@ -125,10 +125,12 @@ jobs:
           cp capi/include/tesseract/capi.h "$D/include/tesseract/"
           cp LICENSE NOTICE THIRD-PARTY-LICENSES README.md "$D/"
           cp licenses/README.ijg "$D/licenses/"
+          # notices of the Rust standard library, which is linked into the binaries
+          cp "$(rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html" "$D/licenses/"
           "$D/bin/tox" --version
           tar -czf "$D.tar.gz" "$D"
           echo "archive=$D.tar.gz" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: tesseroxide-pgo-${{ matrix.plat }}
           path: ${{ steps.pkg.outputs.archive }}

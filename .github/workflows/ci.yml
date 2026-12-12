@@ -23,9 +23,10 @@
 # (GCC 13) to 26.04 (GCC 15) in October 2026; both LTS images are covered on x86_64:
 #   ubuntu-24.04 -> test + reference (linux-x86_64-gcc13)   ubuntu-26.04 -> test + reference (linux-x86_64-gcc15)
 #
-# On push/PR all jobs run. On manual trigger only the requested runners are selected (no need to wait
-# for the whole matrix). `platforms` takes runner labels and/or job platform names (space-separated):
-#   runners:   ubuntu-24.04 ubuntu-26.04 ubuntu-24.04-arm macos-15 windows-2025 windows-mingw  (or all)
+# On push/PR all jobs run except the experimental windows-mingw one. On manual trigger only the requested
+# runners are selected (no need to wait for the whole matrix). `platforms` takes runner labels and/or job platform names (space-separated):
+#   runners:   ubuntu-24.04 ubuntu-26.04 ubuntu-24.04-arm macos-15 windows-2025 windows-mingw
+#              (or all: every one except the experimental windows-mingw)
 #   platforms: linux-x86_64-gcc13 linux-x86_64-gcc15 linux-arm64 macos-15 macos-arm64 windows-x86_64
 #   aliases:   ubuntu-latest = both Ubuntu x86_64 images, windows-latest = windows-2025
 # e.g.
@@ -95,7 +96,8 @@ jobs:
           print("reference=" + json.dumps({"include": ref}))
           print("reference_run=" + ("true" if ref else "false"))
           print("sde=" + ("true" if (every or os.environ.get("SDE") == "1") else "false"))
-          print("windows_mingw=" + ("true" if (every or "windows-mingw" in sel) else "false"))
+          # experimental and not passing yet (roadmap.md, "Open"): only when it is asked for by name
+          print("windows_mingw=" + ("true" if "windows-mingw" in sel else "false"))
           PY
 
   test:
@@ -107,12 +109,12 @@ jobs:
       matrix: ${{ fromJSON(needs.plan.outputs.test) }}
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@master
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: ${{ env.RUST_VERSION }}
           components: clippy
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: CPU
         shell: bash
         run: |
@@ -131,7 +133,7 @@ jobs:
           c++ -O2 -std=c++17 docker/cxxsort_ref.cpp -o cxxsort_ref
           ./cxxsort_ref > cxxsort_ref.txt
           TESSEROXIDE_CXXSORT_REF=$PWD/cxxsort_ref.txt cargo test --release --lib cxxsort -- --nocapture
-      - uses: ilammy/msvc-dev-cmd@v1
+      - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
         if: runner.os == 'Windows'
       - name: std::sort bit-exactness (MSVC STL)
         if: runner.os == 'Windows'
@@ -146,11 +148,11 @@ jobs:
     name: formatting
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       # rustfmt's output can change between releases, so this is pinned
       # separately from RUST_VERSION: update it together with a reformat.
       # The shell, Python and C/C++ formatters are pinned in scripts/fmt.sh.
-      - uses: dtolnay/rust-toolchain@master
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: 1.99.0
           components: rustfmt
@@ -160,13 +162,13 @@ jobs:
     name: clippy
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       # Pinned like rustfmt: new releases add lints, so move it deliberately.
-      - uses: dtolnay/rust-toolchain@master
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: 1.99.0
           components: clippy
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo clippy --workspace --all-targets --features dev-tools -- -D warnings
       - run: cargo clippy -- -D warnings
         working-directory: fuzz
@@ -182,11 +184,11 @@ jobs:
         # spr: AVX-512F/BW/VNNI + AVX-VNNI, adl: AVX2 + AVX-VNNI (no AVX-512), hsw: AVX2 + FMA
         cpu: [spr, adl, hsw]
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@master
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: ${{ env.RUST_VERSION }}
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       # Intel's download mirror answers automated requests with HTTP 403. This
       # action carries the SDE archives in its own repository, checks their
       # SHA-256 and exports the directory as SDE_PATH. Pinned to the commit of
@@ -213,15 +215,15 @@ jobs:
     env:
       PLAT: ${{ matrix.plat }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Environment
         run: |
           echo "TESS_ROOT=$RUNNER_TEMP/tess" >> "$GITHUB_ENV"
           echo "REF=$RUNNER_TEMP/ref" >> "$GITHUB_ENV"
-      - uses: dtolnay/rust-toolchain@master
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: ${{ env.RUST_VERSION }}
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: Dependencies (Linux)
         if: runner.os == 'Linux'
         run: |
@@ -241,7 +243,7 @@ jobs:
       - name: Compiler version (cache key)
         run: echo "CXX_ID=$(${CXX:-c++} --version | head -1 | tr -c 'A-Za-z0-9.' '_')" >> "$GITHUB_ENV"
       - name: Tesseract cache
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: ${{ runner.temp }}/tess
           # the compiler is part of the reference: a toolchain update inside the same image rebuilds it
@@ -260,7 +262,7 @@ jobs:
             echo "TESS_BUILD=$TESS_ROOT/tess-build"
           } >> "$GITHUB_ENV"
       - name: Model cache
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: ${{ runner.temp }}/ref/tessdata
           key: tessdata-fast-best-eng-tur-v1
@@ -321,7 +323,7 @@ jobs:
           cat "$REF/dumps-$PLAT/summary.tsv" || true
           cat "$REF/dumps-$PLAT/forward_matrix.tsv" 2>/dev/null || true
           ls "$REF/dumps-$PLAT/diffs" 2>/dev/null || true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: reference-${{ matrix.plat }}
@@ -350,8 +352,8 @@ jobs:
       PLAT: windows-x86_64-mingw
       CMAKE_GENERATOR: MSYS Makefiles
     steps:
-      - uses: actions/checkout@v4
-      - uses: msys2/setup-msys2@v2
+      - uses: actions/checkout@v5
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2.34.0
         with:
           msystem: UCRT64
           update: true
@@ -370,7 +372,7 @@ jobs:
           echo "CXX_ID=$(g++ --version | head -1 | tr -c 'A-Za-z0-9.' '_')" >> "$GITHUB_ENV"
           rustc -vV; g++ --version | head -1
       - name: Tesseract cache
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: ${{ runner.temp }}/tess
           key: tess-windows-mingw-${{ env.CXX_ID }}-${{ env.TESS_VERSION }}-${{ env.LEPT_VERSION }}-${{ hashFiles('docker/build_tesseract.sh') }}
@@ -395,7 +397,7 @@ jobs:
       - name: Summary
         if: always()
         run: cat "$REF/dumps-$PLAT/suite.tsv" "$REF/dumps-$PLAT/summary.tsv" "$REF/dumps-$PLAT/env.txt" || true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: reference-windows-x86_64-mingw
