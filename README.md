@@ -219,11 +219,14 @@ int main(int argc, char **argv) {
 
 ```sh
 cargo build --release -p tesseroxide-capi
-cc ocr.c -Icapi/include -Ltarget/release -ltesseroxide_c -o ocr && ./ocr page.jpg out
+cc ocr.c -Icapi/include -Ltarget/release -ltesseroxide_c -Wl,-rpath,"$PWD/target/release" -o ocr
+./ocr page.jpg out
 ```
 
-The same source linked with `-ltesseract` writes an identical `out.txt`. Function coverage, the Leptonica
-`Pix*` bridge and the differences are in [capi/README.md](capi/README.md).
+Run these in the repository root, with the program saved there as `ocr.c`. `-Wl,-rpath` stores the directory of
+the shared library in the program; without it Linux does not find `libtesseroxide_c.so` in `target/release` when
+the program starts. The same source linked with `-ltesseract` writes an identical `out.txt`. Function coverage,
+the Leptonica `Pix*` bridge and the differences are in [capi/README.md](capi/README.md).
 
 ### Python
 

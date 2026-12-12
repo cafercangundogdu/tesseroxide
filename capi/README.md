@@ -1,13 +1,19 @@
 # libtesseroxide_c — C ABI compatible with Tesseract `capi.h`
 
 Programs using the Tesseract 5.5 C API (`#include <tesseract/capi.h>`) compile and link **without source
-changes** against `-ltesseroxide_c` instead of `-ltesseract`. The header `include/tesseract/capi.h` is
-generated from `src/lib.rs` with cbindgen:
+changes** against `-ltesseroxide_c` instead of `-ltesseract`. From the repository root:
 
 ```sh
 cargo build --release -p tesseroxide-capi          # target/release/libtesseroxide_c.{dylib,so,a}
-cd capi && cbindgen --config cbindgen.toml --crate tesseroxide-capi --output include/tesseract/capi.h
-cc prog.c -Icapi/include -Ltarget/release -ltesseroxide_c
+cc prog.c -Icapi/include -Ltarget/release -ltesseroxide_c -Wl,-rpath,"$PWD/target/release" -o prog
+```
+
+`-Wl,-rpath` stores the directory of the shared library in the program, so that it is found when the program
+starts (on Linux it is not searched for in `target/release` otherwise). The header
+`include/tesseract/capi.h` is generated from `src/lib.rs` with cbindgen; after a change there:
+
+```sh
+(cd capi && cbindgen --config cbindgen.toml --crate tesseroxide-capi --output include/tesseract/capi.h)
 ```
 
 A program compiled against Tesseract's own `capi.h` can also link against libtesseroxide_c (identical ABI:
