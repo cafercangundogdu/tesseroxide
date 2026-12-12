@@ -515,12 +515,7 @@ impl<'e> MultiSession<'e> {
         if w == 0 || h == 0 {
             return Err(Error::EmptyImage { w, h });
         }
-        let lim = self
-            .main_override
-            .as_ref()
-            .map_or(Options::default().max_input_pixels, |o| {
-                o.1.max_input_pixels
-            });
+        let lim = self.lang_opt(0).max_input_pixels;
         if lim > 0 && w.saturating_mul(h) > lim {
             return Err(Error::ImageTooLarge {
                 w,

@@ -596,3 +596,19 @@ pub fn render_single(
     };
     render::page_text(f, &input, page_number as i32, &opts).ok_or_else(|| unsupported(fmt))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The limit is Tesseract's, not the lower default of the Rust API.
+    #[test]
+    fn page_size_limit() {
+        let p = Params::new();
+        assert!(check_page_size(&p, 7016, 9933).is_ok()); // A3 at 600 dpi
+        assert!(check_page_size(&p, 32767, 32767).is_ok());
+        assert!(check_page_size(&p, 32768, 1).is_err());
+        assert!(check_page_size(&p, 1, 32768).is_err());
+        assert_eq!(crate::Options::default().max_input_pixels, 50_000_000);
+    }
+}

@@ -583,7 +583,8 @@ impl Params {
     // ------------------------------------------------------------ engine mappings
     /// Line recognition options (Tesseract::LSTMRecognizeWord): threshold 0 if `tessedit_do_invert` is off;
     /// `lstm_choice_mode` / `lstm_choice_iterations`; PSM 13 (`PSM_RAW_LINE`) without crop, the others with the PSM 7 crop.
-    /// Limit fields (`max_*`) stay at their `Options::default()` values.
+    /// Images are limited as in Tesseract, to 32767 pixels per side ([`Options::default`] has a lower limit);
+    /// `max_scaled_width` stays at its default.
     pub fn line_options(&self) -> Options {
         Options {
             invert_threshold: if self.bool("tessedit_do_invert") {
@@ -594,6 +595,7 @@ impl Params {
             tight_crop: self.int("tessedit_pageseg_mode") != 13,
             lstm_choice_mode: self.int("lstm_choice_mode"),
             lstm_choice_iterations: self.int("lstm_choice_iterations"),
+            max_input_pixels: crate::engine::TESSERACT_MAX_PIXELS,
             ..Options::default()
         }
     }

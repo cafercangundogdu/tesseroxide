@@ -56,13 +56,17 @@ pub struct Options {
     /// a ~450:1 aspect ratio at 36 px height; a real text line is far below that.
     /// Time and memory grow linearly with this width.
     pub max_scaled_width: usize,
-    /// Maximum pixel count of the input image (w*h). Default 50 million.
+    /// Maximum pixel count of the input image (w*h). Default 50 million; the Tesseract-compatible interfaces (CLI, C,
+    /// Python, `compat`) use Tesseract's limit of 32767 x 32767 instead.
     pub max_input_pixels: usize,
     /// Tesseract `lstm_choice_mode` (0: off, 1: alternatives per symbol, 2: per timestep)
     pub lstm_choice_mode: i32,
     /// Tesseract `lstm_choice_iterations`
     pub lstm_choice_iterations: i32,
 }
+/// The largest image Tesseract recognizes: 32767 x 32767 pixels.
+pub(crate) const TESSERACT_MAX_PIXELS: usize = (i16::MAX as usize) * (i16::MAX as usize);
+
 impl Default for Options {
     fn default() -> Self {
         Options {
