@@ -1003,8 +1003,14 @@ fn first_layer(l: &Layer) -> &Layer {
 fn check_shape(l: &Layer, c: usize, int: bool, top: bool) -> Result<(usize, bool), String> {
     /// Per-layer channel limit (prevents huge tensor allocations on a corrupt file)
     const MAX_DEPTH: usize = 1 << 20;
+    /// The same for a convolution window: its output is allocated for every position of the line. The models in use
+    /// have 3x3 windows over 1 to 3 channels.
+    const MAX_CONVOLVE_DEPTH: usize = 1 << 14;
     let r = check_shape_inner(l, c, int, top)?;
-    if r.0 > MAX_DEPTH {
+    if r.0 == 0 {
+        return Err("layer without output".into());
+    }
+    if r.0 > MAX_DEPTH || matches!(l, Layer::Convolve { .. }) && r.0 > MAX_CONVOLVE_DEPTH {
         return Err(format!("layer depth too large: {}", r.0));
     }
     Ok(r)
@@ -1216,6 +1222,34 @@ mod tests {
             &mut ctx,
         );
         assert!(out.c > 0);
+    }
+
+    /// Layers without output and huge convolution windows come only from crafted files; the first panicked in the
+    /// forward pass, the second asked for gigabytes.
+    #[test]
+    fn degenerate_layers_are_refused() {
+        let fc = |no| Layer::FC {
+            kind: NT::Tanh,
+            ni: 1,
+            no,
+            w: Weights::Int {
+                rows: no,
+                cols: 2,
+                w: vec![0; no * 2],
+                scales: vec![0.0; no],
+            },
+        };
+        assert_eq!(check_shape(&fc(3), 1, true, false), Ok((3, true)));
+        let e = check_shape(&fc(0), 1, true, false).unwrap_err();
+        assert_eq!(e, "layer without output");
+        let conv = |h| Layer::Convolve {
+            ni: 1,
+            hx: h,
+            hy: h,
+        };
+        assert_eq!(check_shape(&conv(1), 1, true, false), Ok((9, true)));
+        let e = check_shape(&conv(511), 1, true, false).unwrap_err();
+        assert_eq!(e, "layer depth too large: 1046529");
     }
 
     #[test]
