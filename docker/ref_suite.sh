@@ -241,6 +241,7 @@ for step in $STEPS; do
       # `cdumps_nofma` from one without (x86-64 SSE). With a fused library the other is symlinked to the macOS
       # reference, if there is one (the FMA-less source build is platform-independent).
       if [ -x "$X/opjdump" ]; then
+        rm -rf "$IO/jp2/cdumps_brew" "$IO/jp2/cdumps_nofma" # of an earlier run, possibly with another compiler
         own=cdumps_nofma
         if [ "$arch" = arm64 ] || cc_has_fma; then
           own=cdumps_brew
@@ -306,7 +307,7 @@ for step in $STEPS; do
     IOSKIP=(--skip io::tests::leptonica_corpus --skip io::tests::tesseract_input_corpus)
     (cd "$REPO" && env TESSEROXIDE_FLOAT_TOL=0 TESSEROXIDE_REF="$TR" TESSEROXIDE_REF_DUMPS="$OUT" ${EXTRA_ENV[@]+"${EXTRA_ENV[@]}"} \
       cargo test --release --no-fail-fast -- "${IOSKIP[@]}" 2>&1 | tee "$OUT/cargo_test.log" |
-      grep -E "^test |test result|bit-exact|DIFF|fail|panicked|corpus|same")
+      grep -aE "^test |test result|bit-exact|DIFF|fail|panicked|corpus|same")
     r=$(grep -c "^test result: ok" "$OUT/cargo_test.log")
     f=$(grep -c "^test result: FAILED" "$OUT/cargo_test.log")
     # a build error yields no "test result" lines at all: treat "nothing ran" as a failure, not a pass
@@ -317,18 +318,19 @@ for step in $STEPS; do
       cd "$REPO" && env ${EXTRA_ENV[@]+"${EXTRA_ENV[@]}"} cargo test --release -q --lib io:: -- --nocapture --test-threads=1 \
         >"$OUT/io_test.log" 2>&1
       env ${EXTRA_ENV[@]+"${EXTRA_ENV[@]}"} TESSEROXIDE_IO_ONLY=t2_ cargo test --release -q --lib io::tests -- --nocapture \
-        --test-threads=1 2>&1 | grep -E "files2|^  DIFF" >>"$OUT/io_test.log"
+        --test-threads=1 2>&1 | grep -aE "files2|^  DIFF" >>"$OUT/io_test.log"
     )
-    grep -E "corpus|cdumps" "$OUT/io_test.log"
+    # -a: the DIFF lines show the start of the dumps, which can hold binary bytes; grep would print no line at all
+    grep -aE "corpus|cdumps" "$OUT/io_test.log"
     # Known: this distribution's library versions are older than Homebrew's -> feature difference (not numeric):
     #   *_ll_* / *lossless*: libjpeg-turbo < 3.0 cannot read lossless JPEG (SOF3)
     #   t2_ycbcr_tiny*: libtiff < 4.7 reads very small subsampled YCbCr, 4.7 rejects it
     KNOWN='_ll_|lossless|t2_ycbcr_tiny'
-    kn=$(grep "^  DIFF" "$OUT/io_test.log" | grep -cE "$KNOWN")
-    un=$(grep "^  DIFF" "$OUT/io_test.log" | grep -vcE "$KNOWN")
-    grep "^  DIFF" "$OUT/io_test.log" | grep -vE "$KNOWN" | head -10
+    kn=$(grep -a "^  DIFF" "$OUT/io_test.log" | grep -acE "$KNOWN")
+    un=$(grep -a "^  DIFF" "$OUT/io_test.log" | grep -avcE "$KNOWN")
+    grep -a "^  DIFF" "$OUT/io_test.log" | grep -avE "$KNOWN" | head -10
     [ "$un" = 0 ] || FAIL=1
-    note io "$(grep -E "corpus|cdumps" "$OUT/io_test.log" | tr '\n' ';') known version difference: $kn, unexpected: $un"
+    note io "$(grep -aE "corpus|cdumps" "$OUT/io_test.log" | tr '\n' ';') known version difference: $kn, unexpected: $un"
     ;;
   corpus)
     # ref/check_corpus.sh equivalent: Tesseract PSM13 (this platform) text == tesseroxide (without crop)
