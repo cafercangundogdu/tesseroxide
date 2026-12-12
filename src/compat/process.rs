@@ -368,14 +368,16 @@ impl TessApi {
     fn process_page(&mut self, p: ReadPage, name: &[u8], sink: &mut dyn PageSink) -> bool {
         // the previous page's images are no longer needed: release them before converting this one
         self.clear();
-        let dpi = p.image.yres;
-        self.set_decoded_image(p.image, p.file);
-        crate::memprof::mark("to_pix");
-        self.source_res = dpi;
+        self.source_res = p.image.yres;
         self.input_name = String::from_utf8_lossy(name).into_owned();
-        if !self.osd_only_sink()
-            && let Err(e) = self.recognize()
-        {
+        let r = if !self.osd_only_sink() {
+            self.set_page_image(p.image, p.file)
+                .inspect(|()| crate::memprof::mark("to_pix"))
+                .and_then(|()| self.recognize().map(|_| ()))
+        } else {
+            self.set_decoded_image(p.image, p.file)
+        };
+        if let Err(e) = r {
             self.log(&format!("Error: {}", super::err_msg(&e)));
             return false;
         }
@@ -399,12 +401,11 @@ impl TessApi {
             return 2;
         };
         self.clear();
-        let dpi = image.yres;
-        self.set_decoded_image(image, None);
-        self.source_res = dpi;
+        self.source_res = image.yres;
         self.input_name.clear();
         // AnalyseLayout: FindLines with the API's page segmentation mode (normally 2: layout only)
-        let first = match self.recognize_uncached(true) {
+        let r = self.set_page_image(image, None);
+        let first = match r.and_then(|()| self.recognize_uncached(true)) {
             Ok(page) => page.blocks.first().map(|b| {
                 (
                     b.orientation,

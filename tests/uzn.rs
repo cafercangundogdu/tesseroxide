@@ -201,7 +201,9 @@ fn uzn_library_page_options() {
     let (image, _) = tesseroxide::compat::adapter::decode_first_page(&bytes)
         .unwrap()
         .unwrap();
-    let pix = tesseroxide::compat::adapter::page_from_image(image, None).pix;
+    let pix = tesseroxide::compat::adapter::page_from_image(image, None)
+        .unwrap()
+        .pix;
     let run = |name: Option<String>| {
         let msgs = tesseroxide::page::lparams::Messages::default();
         let opt = tesseroxide::PageOptions {

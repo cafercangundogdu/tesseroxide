@@ -396,6 +396,26 @@ fn check_psm(p: i32) -> Result<()> {
     }
 }
 
+/// Size limits of a recognized image: `Options::max_input_pixels` (0: no limit) and 32767 pixels per side.
+pub(crate) fn check_size(w: usize, h: usize, max_input_pixels: usize) -> Result<()> {
+    if max_input_pixels > 0 && w.saturating_mul(h) > max_input_pixels {
+        return Err(Error::ImageTooLarge {
+            w,
+            h,
+            reason: format!("{} pixels > max_input_pixels {max_input_pixels}", w * h),
+        });
+    }
+    if w > i16::MAX as usize || h > i16::MAX as usize {
+        // find_components: "Input image too large!"
+        return Err(Error::ImageTooLarge {
+            w,
+            h,
+            reason: "size > 32767".into(),
+        });
+    }
+    Ok(())
+}
+
 /// Common page flow: thresholding + layout analysis + recognition.
 pub fn recognize_page_with<R: UnitRecognizer + Send>(
     img: ImageRef<'_>,
@@ -407,25 +427,7 @@ pub fn recognize_page_with<R: UnitRecognizer + Send>(
     if w == 0 || h == 0 {
         return Err(Error::EmptyImage { w, h });
     }
-    if opt.line.max_input_pixels > 0 && w.saturating_mul(h) > opt.line.max_input_pixels {
-        return Err(Error::ImageTooLarge {
-            w,
-            h,
-            reason: format!(
-                "{} pixels > max_input_pixels {}",
-                w * h,
-                opt.line.max_input_pixels
-            ),
-        });
-    }
-    if w > i16::MAX as usize || h > i16::MAX as usize {
-        // find_components: "Input image too large!"
-        return Err(Error::ImageTooLarge {
-            w,
-            h,
-            reason: "size > 32767".into(),
-        });
-    }
+    check_size(w, h, opt.line.max_input_pixels)?;
     let dpi = thresh::effective_dpi(opt.source_dpi, opt.user_dpi);
     // CFTIME=1: stage timings to stderr
     let tdbg = std::env::var_os("CFTIME").is_some();

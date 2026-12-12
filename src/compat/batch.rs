@@ -158,27 +158,34 @@ impl TessApi {
                 let input_name = String::from_utf8_lossy(input_name);
                 let page = image.map(|image| {
                     let (binary, xres, file_dpi) = (image.depth == 1, image.xres, image.yres);
-                    // the decoded pixels are not kept twice while the page is recognized (SourceImage::split)
-                    let (pix, src) = adapter::SourceImage::split(image, file);
                     let dpi = if user_dpi > 0 { user_dpi } else { file_dpi };
                     let warning = resolution_warning(me.main_params(), dpi);
                     let msgs = crate::page::lparams::Messages::default();
-                    let result = recognize_image(
-                        &me,
-                        &pix,
-                        None,
-                        dpi,
-                        osd.clone(),
-                        binary,
-                        Some(threads),
-                        &msgs,
-                        &input_name,
-                    );
-                    let (pix, source) = if keep_image {
-                        let s = src.unwrap_or_else(|p| p.rebuild(&pix));
-                        (Some(pix), Some(Arc::new(s)))
-                    } else {
-                        (None, None)
+                    // an image over the recognition limits is refused before its pixels are converted; the decoded
+                    // pixels are not kept twice while the page is recognized (SourceImage::split)
+                    let split = adapter::check_page_size(me.main_params(), image.w, image.h)
+                        .and_then(|()| adapter::SourceImage::split(image, file));
+                    let (pix, source, result) = match split {
+                        Ok((pix, src)) => {
+                            let result = recognize_image(
+                                &me,
+                                &pix,
+                                None,
+                                dpi,
+                                osd.clone(),
+                                binary,
+                                Some(threads),
+                                &msgs,
+                                &input_name,
+                            );
+                            if keep_image {
+                                let s = src.unwrap_or_else(|p| p.rebuild(&pix));
+                                (Some(pix), Some(Arc::new(s)), result)
+                            } else {
+                                (None, None, result)
+                            }
+                        }
+                        Err(e) => (None, None, Err(e)),
                     };
                     Recognized {
                         pix,
@@ -325,25 +332,35 @@ impl TessApi {
         let work = |_: usize, input: ImageInput| -> ImageDone {
             crate::page::par::with_threads(threads, || {
                 let mut msgs = vec![];
-                let decoded = match input {
+                let loaded = match input {
                     ImageInput::File(path) => std::fs::read(&path)
                         .map_err(|e| crate::Error::Io {
                             path: path.clone(),
                             source: e,
                         })
                         .and_then(|b| first_page(&b))
-                        .map(|(pix, src, dpi)| (pix, src, dpi, path)),
-                    ImageInput::Encoded(b) => {
-                        first_page(&b).map(|(pix, src, dpi)| (pix, src, dpi, String::new()))
-                    }
-                    ImageInput::Pix(p) => {
-                        let src = Arc::new(adapter::SourceImage::from_pix(&p));
-                        Ok((p, src, 0, String::new()))
-                    }
+                        .map(|l| (l, path)),
+                    ImageInput::Encoded(b) => first_page(&b).map(|l| (l, String::new())),
+                    ImageInput::Pix(p) => Ok((Loaded::Pix(p), String::new())),
                 };
-                let out = decoded.and_then(|(pix, source, file_dpi, name)| {
+                let out = loaded.and_then(|(loaded, name)| {
+                    let file_dpi = match &loaded {
+                        Loaded::Page(image, _) => image.yres.max(0),
+                        Loaded::Pix(_) => 0,
+                    };
                     let dpi = if user_dpi > 0 { user_dpi } else { file_dpi };
                     msgs.extend(resolution_warning(params, dpi));
+                    let (pix, source) = match loaded {
+                        Loaded::Page(image, file) => {
+                            adapter::check_page_size(params, image.w, image.h)?;
+                            let p = adapter::page_from_image(image, file)?;
+                            (p.pix, p.source)
+                        }
+                        Loaded::Pix(p) => {
+                            let src = Arc::new(adapter::SourceImage::from_pix(&p));
+                            (p, src)
+                        }
+                    };
                     let lm = crate::page::lparams::Messages::default();
                     // a file input is named by its path (`set_image_file`: SetInputName), the others have no name
                     let r = recognize_image(
@@ -387,13 +404,20 @@ impl TessApi {
     }
 }
 
-/// First page of an encoded image (as `set_image_bytes`): recognition image, PDF source, file dpi (0 = none).
-fn first_page(bytes: &[u8]) -> crate::Result<(crate::Pix, Arc<adapter::SourceImage>, i32)> {
+/// An [`ImageInput`] before its pixels are converted for recognition.
+enum Loaded {
+    /// decoded page; the bytes of a single-page file (for PDF embedding)
+    Page(io::Image, Option<Arc<Vec<u8>>>),
+    Pix(crate::Pix),
+}
+
+/// First page of an encoded image (as `set_image_bytes`).
+fn first_page(bytes: &[u8]) -> crate::Result<Loaded> {
     match adapter::decode_first_page(bytes)? {
-        Some((image, more)) => {
-            let p = adapter::page_from_image(image, (!more).then(|| Arc::new(bytes.to_vec())));
-            Ok((p.pix, p.source, p.dpi.max(0)))
-        }
+        Some((image, more)) => Ok(Loaded::Page(
+            image,
+            (!more).then(|| Arc::new(bytes.to_vec())),
+        )),
         None => Err(crate::Error::Unsupported("unknown image format".into())),
     }
 }

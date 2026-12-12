@@ -173,20 +173,20 @@ pub fn decode_image(bytes: &[u8]) -> Result<Option<Vec<DecodedPage>>> {
     } else {
         None
     };
-    Ok(Some(
-        imgs.into_iter()
-            .map(|image| page_from_image(image, file.clone()))
-            .collect(),
-    ))
+    imgs.into_iter()
+        .map(|image| page_from_image(image, file.clone()))
+        .collect::<Result<_>>()
+        .map(Some)
 }
 
-/// Page from a decoded image (`file`: bytes of a single-page file, for direct PDF embedding).
-pub fn page_from_image(image: io::Image, file: Option<Arc<Vec<u8>>>) -> DecodedPage {
-    DecodedPage {
-        pix: image.to_pix(),
+/// Page from a decoded image (`file`: bytes of a single-page file, for direct PDF embedding). An error if the
+/// recognition image would be too large (see `Image::try_to_pix`).
+pub fn page_from_image(image: io::Image, file: Option<Arc<Vec<u8>>>) -> Result<DecodedPage> {
+    Ok(DecodedPage {
+        pix: image.try_to_pix()?,
         dpi: image.yres,
         source: Arc::new(SourceImage { image, file }),
-    }
+    })
 }
 
 /// The first page of an in-memory image file and whether the file has more than one page (`None`: unknown
@@ -257,11 +257,12 @@ impl SourceImage {
     /// Splits a decoded page into the recognition image and its source without keeping the pixels twice when
     /// the source can be rebuilt exactly from the recognition image: 8 bpp gray without palette (the same
     /// bytes; the buffer is moved, not copied) and 32 bpp RGB (spp 3, no palette) whose alpha bytes are all
-    /// equal. Otherwise (palette, 1/2/4/16 bpp, alpha channel) the source is kept as decoded.
+    /// equal. Otherwise (palette, 1/2/4/16 bpp, alpha channel) the source is kept as decoded. An error if the
+    /// recognition image would be too large (see `Image::try_to_pix`).
     pub fn split(
         image: io::Image,
         file: Option<Arc<Vec<u8>>>,
-    ) -> (Pix, std::result::Result<SourceImage, PixBackedSource>) {
+    ) -> Result<(Pix, std::result::Result<SourceImage, PixBackedSource>)> {
         let alpha = match (image.depth, image.spp, &image.cmap) {
             (8, _, None) => Some(0),
             (32, 3, None) => {
@@ -271,11 +272,11 @@ impl SourceImage {
             }
             _ => None,
         };
-        match alpha {
+        Ok(match alpha {
             Some(alpha) => {
                 let header = image.header_only();
                 (
-                    image.into_pix(),
+                    image.try_into_pix()?,
                     Err(PixBackedSource {
                         header,
                         alpha,
@@ -283,8 +284,8 @@ impl SourceImage {
                     }),
                 )
             }
-            None => (image.to_pix(), Ok(SourceImage { image, file })),
-        }
+            None => (image.try_to_pix()?, Ok(SourceImage { image, file })),
+        })
     }
 }
 
@@ -371,6 +372,12 @@ pub struct Recognized {
 /// PSM values supported in this version (all of them; 0/1/12 require `osd.traineddata`).
 pub fn psm_supported(p: i32) -> bool {
     (0..=13).contains(&p)
+}
+
+/// The size limits of [`recognize_page`]. Checked before the pixels of a whole page are converted: a file of a few
+/// hundred kilobytes can hold an image whose conversion takes gigabytes.
+pub fn check_page_size(p: &Params, w: usize, h: usize) -> Result<()> {
+    crate::page::api::check_size(w, h, p.line_options().max_input_pixels)
 }
 
 /// Recognizes a page (or a `SetRectangle` region); PSM and the other settings come from the main language's

@@ -549,9 +549,9 @@ impl TessApi {
         &mut self,
         image: crate::io::Image,
         file: Option<Arc<Vec<u8>>>,
-    ) {
+    ) -> Result<()> {
         let (xres, binary) = (image.xres, image.depth == 1);
-        let (pix, source) = SourceImage::split(image, file);
+        let (pix, source) = SourceImage::split(image, file)?;
         self.set_image(pix);
         self.xres = xres;
         self.binary = binary;
@@ -559,6 +559,21 @@ impl TessApi {
             Ok(s) => self.source = Some(Arc::new(s)),
             Err(p) => self.pix_source = Some(p),
         }
+        Ok(())
+    }
+
+    /// [`TessApi::set_decoded_image`] for a page that is recognized as a whole: an image over the recognition limits
+    /// is refused before its pixels are converted, after the messages `Recognize` writes first.
+    pub(crate) fn set_page_image(
+        &mut self,
+        image: crate::io::Image,
+        file: Option<Arc<Vec<u8>>>,
+    ) -> Result<()> {
+        if let Err(e) = adapter::check_page_size(self.main_params(), image.w, image.h) {
+            self.before_recognition(true)?;
+            return Err(e);
+        }
+        self.set_decoded_image(image, file)
     }
 
     /// `SetImage(imagedata, width, height, bytes_per_pixel, bytes_per_line)`:
@@ -594,7 +609,7 @@ impl TessApi {
             Some((image, more)) => {
                 let dpi = image.yres;
                 // single-page file: kept for direct PDF embedding
-                self.set_decoded_image(image, (!more).then(|| Arc::new(bytes.to_vec())));
+                self.set_decoded_image(image, (!more).then(|| Arc::new(bytes.to_vec())))?;
                 if dpi > 0 {
                     self.source_res = dpi;
                 }
@@ -642,8 +657,9 @@ impl TessApi {
         Ok(self.page.as_ref().unwrap())
     }
 
-    /// `layout_only`: `AnalyseLayout` instead of `Recognize` (see [`adapter::analyse_layout_page`]).
-    pub(crate) fn recognize_uncached(&mut self, layout_only: bool) -> Result<Page> {
+    /// What `Recognize` / `AnalyseLayout` do before they look at the image: the engine and image checks, the OSD model
+    /// of PSM 1/12 (returned; messages if it cannot be loaded) and the `TessBaseAPI::Threshold` resolution warning.
+    fn before_recognition(&mut self, has_image: bool) -> Result<Option<Arc<crate::osd::OsdCtx>>> {
         if self.me.is_none() {
             if self.osd.main {
                 return Err(Error::Unsupported("the legacy engine (language 'osd') is not implemented; only OSD (psm 0) works with it".into()));
@@ -652,7 +668,7 @@ impl TessApi {
                 "Please call Init before attempting to recognize".into(),
             ));
         }
-        if self.image.is_none() {
+        if !has_image {
             return Err(Error::InvalidInput(
                 "Please call SetImage before attempting recognition.".into(),
             ));
@@ -665,11 +681,17 @@ impl TessApi {
             psm::AUTO_OSD | psm::SPARSE_TEXT_OSD => self.osd_ctx_for_layout(),
             _ => None,
         };
-        let dpi = self.dpi();
         // TessBaseAPI::Threshold: if there is no user dpi and the source resolution is implausible (except 0), a warning
-        if let Some(w) = resolution_warning(self.params(), dpi) {
+        if let Some(w) = resolution_warning(self.params(), self.dpi()) {
             self.log(&w);
         }
+        Ok(osd_ctx)
+    }
+
+    /// `layout_only`: `AnalyseLayout` instead of `Recognize` (see [`adapter::analyse_layout_page`]).
+    pub(crate) fn recognize_uncached(&mut self, layout_only: bool) -> Result<Page> {
+        let osd_ctx = self.before_recognition(self.image.is_some())?;
+        let dpi = self.dpi();
         if self.charset_dirty {
             self.me_mut().unwrap().apply_charset_filter();
             self.charset_dirty = false;
@@ -934,14 +956,17 @@ pub fn io_strerror(e: &std::io::Error) -> String {
     }
 }
 
-/// Raw buffer -> Pix (Tesseract `ImageThresholder::SetImage(const unsigned char*...)`).
+/// Raw buffer -> Pix (Tesseract `ImageThresholder::SetImage(const unsigned char*...)`). An image over Leptonica's
+/// size limits is an error (Tesseract does not check the result of its `pixCreate`).
 pub fn raw_to_pix(data: &[u8], w: usize, h: usize, bpp: usize, bpl: usize) -> Result<Pix> {
     if w == 0 || h == 0 {
         return Err(Error::EmptyImage { w, h });
     }
-    let row_need = match bpp {
-        0 => w.div_ceil(8),
-        1 | 3 | 4 => w * bpp,
+    // bytes per row, depth of the Leptonica image, bytes per pixel of the result
+    let (row_need, depth, channels) = match bpp {
+        0 => (w.div_ceil(8), 1, 1),
+        1 => (w, 8, 1),
+        3 | 4 => (w.saturating_mul(bpp), 32, 3),
         _ => {
             return Err(Error::InvalidInput(format!(
                 "Cannot convert RAW image to Pix with bpp = {}",
@@ -949,38 +974,41 @@ pub fn raw_to_pix(data: &[u8], w: usize, h: usize, bpp: usize, bpl: usize) -> Re
             )));
         }
     };
-    if bpl < row_need || data.len() < bpl * (h - 1) + row_need {
+    let need = bpl.checked_mul(h - 1).and_then(|n| n.checked_add(row_need));
+    if bpl < row_need || need.is_none_or(|n| data.len() < n) {
         return Err(Error::InvalidInput(format!(
             "image buffer too small: {} bytes for {w}x{h}, {bpp} bytes/pixel, {bpl} bytes/line",
             data.len()
         )));
     }
+    crate::io::check_pix_create("image", w, h, depth)?;
+    crate::io::check_converted(w, h, channels)?;
     let row = |y: usize| &data[y * bpl..y * bpl + row_need];
     Ok(match bpp {
         0 => {
-            let mut g = Gray::new(w, h);
+            let mut v = crate::io::try_zeroed("image", w * h)?;
             for y in 0..h {
                 let r = row(y);
                 for x in 0..w {
                     // bit 1 = white (the bit is cleared in Leptonica)
-                    g.data[y * w + x] = if r[x / 8] & (0x80 >> (x % 8)) != 0 {
+                    v[y * w + x] = if r[x / 8] & (0x80 >> (x % 8)) != 0 {
                         255
                     } else {
                         0
                     };
                 }
             }
-            Pix::Gray(g)
+            Pix::Gray(Gray { w, h, data: v })
         }
         1 => {
-            let mut v = Vec::with_capacity(w * h);
+            let mut v = crate::io::try_with_capacity("image", w * h)?;
             for y in 0..h {
                 v.extend_from_slice(row(y));
             }
             Pix::Gray(Gray { w, h, data: v })
         }
         _ => {
-            let mut v = Vec::with_capacity(w * h * 3);
+            let mut v = crate::io::try_with_capacity("image", w * h * 3)?;
             for y in 0..h {
                 for px in row(y).chunks_exact(bpp) {
                     v.extend_from_slice(&px[..3]);
@@ -1069,6 +1097,34 @@ mod tests {
         }
         assert!(raw_to_pix(&[0; 3], 2, 2, 1, 2).is_err());
         assert!(raw_to_pix(&[0; 8], 2, 2, 2, 4).is_err());
+    }
+
+    /// `SetImage` with sizes no Leptonica image can have, or whose result is too large.
+    #[test]
+    fn raw_size_limits() {
+        let e = |data: &[u8], w, h, bpp, bpl| {
+            let r = raw_to_pix(data, w, h, bpp, bpl);
+            err_msg(&r.map(|_| ()).unwrap_err())
+        };
+        // 32 bpp rows of 2^24 words
+        let data = vec![0; 1 << 26];
+        let m = e(&data, 1 << 24, 1, 4, 1 << 26);
+        assert!(m.contains("wpl >= 2^24"), "{m}");
+        let m = e(&data, 1 << 24, 1, 3, 1 << 26);
+        assert!(m.contains("wpl >= 2^24"), "{m}");
+        // 1 bpp: the result is 8 times as large
+        let data = vec![0; 8192 * 32768];
+        let m = e(&data, 65536, 32768, 0, 8192);
+        assert!(m.contains("2^31 bytes or more"), "{m}");
+        // sizes that overflow
+        for (w, h, bpl) in [
+            (2, usize::MAX, usize::MAX),
+            (usize::MAX, 1, usize::MAX),
+            (1 << 31, 1 << 31, 1 << 33),
+        ] {
+            let m = e(&[0; 8], w, h, 3, bpl);
+            assert!(m.contains("image buffer too small"), "{m}");
+        }
     }
 
     #[test]
