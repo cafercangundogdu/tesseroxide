@@ -10,8 +10,11 @@
 //! (generated from this file with cbindgen; see `cbindgen.toml`, `README.md`).
 //!
 //! Memory rules are identical to Tesseract: `char*` returns with `TessDeleteText`, `char**` returns with
-//! `TessDeleteTextArray`, `int*` returns with `TessDeleteIntArray`; `const char*` returns are owned by the
-//! API object (or the iterator).
+//! `TessDeleteTextArray`, `int*` returns with `TessDeleteIntArray`; `const char*` returns are not freed by the
+//! caller. They are valid at least as long as in Tesseract: until `TessBaseAPIDelete`, also after the
+//! iterator they came from is deleted. Exceptions: the input name is valid until it changes, a renderer's
+//! title until it changes or the renderer is deleted, and the texts that are static in Tesseract (global
+//! parameters, renderer extensions) are never freed.
 //!
 //! On the C side enums are an `int` typedef + constants (e.g. `typedef int TessPageSegMode; #define PSM_AUTO 3`):
 //! this is compatible with C sources and invalid values do not cause undefined behaviour in Rust.
@@ -19,13 +22,12 @@
 
 pub mod lept;
 
-use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::BTreeSet;
 use std::ffi::{CStr, CString, c_char, c_double, c_float, c_int, c_void};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use tesseroxide::compat::adapter::{OutputFormat, Params};
 use tesseroxide::compat::{self, DocumentWriter, TessApi};
-use tesseroxide::params::Value;
+use tesseroxide::params::{self, Value};
 use tesseroxide::result::Page;
 use tesseroxide::result::iter::{Level, ResultIter};
 
@@ -164,8 +166,11 @@ pub type TessProgressFunc = Option<
 /// `TessBaseAPI` (opaque).
 pub struct TessBaseAPI {
     api: TessApi,
-    /// Owner of `const char*` returns (key: which call)
-    cstr: RefCell<HashMap<String, CString>>,
+    /// Owner of `const char*` returns, also of the iterators'
+    strings: Arc<Strings>,
+    /// `GetInputName` return. Usually another one for every page, so it is not added to `strings`; Tesseract
+    /// frees it too when the name changes.
+    input_name: Mutex<CString>,
 }
 
 /// `TessResultIterator` and `TessPageIterator` are the same object (in C++ ResultIterator : PageIterator).
@@ -174,16 +179,17 @@ pub struct TessResultIterator {
     // field order matters: `it` references `page` and is dropped before it
     it: ResultIter<'static>,
     page: Arc<Page>,
-    /// owner of the returned `const char*` texts
-    cstr: RefCell<Vec<CString>>,
+    /// the API object's: in Tesseract the returned `const char*` texts belong to it and outlive the iterator
+    strings: Arc<Strings>,
 }
 /// Bkz. [`TessResultIterator`].
 pub type TessPageIterator = TessResultIterator;
 
 /// `TessChoiceIterator`
 pub struct TessChoiceIterator {
-    choices: Vec<(CString, f32)>,
+    choices: Vec<(String, f32)>,
     pos: usize,
+    strings: Arc<Strings>,
 }
 
 /// `TessMutableIterator` (unsupported; type only).
@@ -205,7 +211,7 @@ pub struct TessResultRenderer {
     doc: DocumentWriter,
     next: *mut TessResultRenderer,
     params: Params,
-    ext: CString,
+    ext: &'static str,
     title: CString,
 }
 
@@ -238,14 +244,40 @@ fn to_c_array(v: Vec<String>) -> *mut *mut c_char {
     Box::into_raw(ptrs.into_boxed_slice()) as *mut *mut c_char
 }
 
-impl TessBaseAPI {
-    /// `const char*` owned by the API.
-    fn keep(&self, key: &str, s: &str) -> *const c_char {
-        let c = CString::new(s.replace('\0', "")).unwrap_or_default();
-        let mut m = self.cstr.borrow_mut();
-        let e = m.entry(key.to_string()).or_default();
-        *e = c;
-        e.as_ptr()
+fn c_string(s: &str) -> CString {
+    CString::new(s.replace('\0', "")).unwrap_or_default()
+}
+
+/// Sets `kept` to `s`. An unchanged text is not replaced, so pointers to it stay valid.
+fn update(kept: &mut CString, s: &str) {
+    let c = c_string(s);
+    if *kept != c {
+        *kept = c;
+    }
+}
+
+/// Owner of `const char*` returns. Texts are only added, so a pointer is valid as long as the set, whatever
+/// is asked for later. Equal texts share one entry, so the set does not grow with the number of calls but
+/// with the distinct texts: characters, scripts and languages of the models, data directories, and the
+/// values of variables that the program reads back. `Arc` and not `CString`: the set moves its entries when it
+/// grows, and moving a `Box` ends the validity of the pointers made from it.
+#[derive(Default)]
+struct Strings(Mutex<BTreeSet<Arc<CStr>>>);
+
+/// What Tesseract keeps in static storage: these pointers outlive the API object and the renderer.
+static STATIC_STRINGS: Strings = Strings(Mutex::new(BTreeSet::new()));
+
+impl Strings {
+    fn keep(&self, s: &str) -> *const c_char {
+        let c = c_string(s);
+        let mut set = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(kept) = set.get(c.as_c_str()) {
+            return kept.as_ptr();
+        }
+        let kept: Arc<CStr> = c.into();
+        let p = kept.as_ptr();
+        set.insert(kept);
+        p
     }
 }
 
@@ -341,12 +373,11 @@ pub unsafe extern "C" fn TessDeleteIntArray(arr: *const c_int) {
 fn renderer(fmt: OutputFormat, outputbase: *const c_char) -> *mut TessResultRenderer {
     let base = unsafe { cstr(outputbase) }.unwrap_or("stdout");
     let doc = DocumentWriter::new(fmt, base);
-    let ext = CString::new(fmt.extension()).unwrap();
     Box::into_raw(Box::new(TessResultRenderer {
         doc,
         next: std::ptr::null_mut(),
         params: Params::new(),
-        ext,
+        ext: fmt.extension(),
         title: CString::default(),
     }))
 }
@@ -484,7 +515,8 @@ pub unsafe extern "C" fn TessResultRendererBeginDocument(
     let t = unsafe { cstr(title) }.unwrap_or("");
     for r in unsafe { chain(renderer) } {
         r.doc.begin(t);
-        r.title = CString::new(t).unwrap_or_default();
+        // `t` may be the title of a renderer of this chain, which `update` then leaves in place
+        update(&mut r.title, t);
     }
     if renderer.is_null() { FALSE } else { TRUE }
 }
@@ -530,7 +562,7 @@ impl compat::PageSink for CapiChain<'_> {
         let mut ok = true;
         for r in self.0.iter_mut() {
             merge_params(&mut r.params, api.params());
-            r.title = CString::new(title.as_str()).unwrap_or_default();
+            update(&mut r.title, &title);
             ok &= r.doc.begin_with(&title, &r.params, dd.as_deref());
         }
         ok
@@ -581,7 +613,7 @@ pub unsafe extern "C" fn TessResultRendererEndDocument(renderer: *mut TessResult
 pub unsafe extern "C" fn TessResultRendererExtention(
     renderer: *mut TessResultRenderer,
 ) -> *const c_char {
-    unsafe { renderer.as_ref() }.map_or(std::ptr::null(), |r| r.ext.as_ptr())
+    unsafe { renderer.as_ref() }.map_or(std::ptr::null(), |r| STATIC_STRINGS.keep(r.ext))
 }
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn TessResultRendererTitle(
@@ -601,7 +633,8 @@ pub extern "C" fn TessBaseAPICreate() -> *mut TessBaseAPI {
     compat::set_stderr_writer(c_stderr_write);
     Box::into_raw(Box::new(TessBaseAPI {
         api: TessApi::new(),
-        cstr: RefCell::new(HashMap::new()),
+        strings: Arc::default(),
+        input_name: Mutex::default(),
     }))
 }
 
@@ -622,7 +655,9 @@ pub unsafe extern "C" fn TessBaseAPISetInputName(handle: *mut TessBaseAPI, name:
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn TessBaseAPIGetInputName(handle: *mut TessBaseAPI) -> *const c_char {
     unsafe { capi(handle) }.map_or(std::ptr::null(), |a| {
-        a.keep("input_name", a.api.input_name())
+        let mut kept = a.input_name.lock().unwrap_or_else(PoisonError::into_inner);
+        update(&mut kept, a.api.input_name());
+        kept.as_ptr()
     })
 }
 
@@ -636,7 +671,7 @@ pub unsafe extern "C" fn TessBaseAPIGetSourceYResolution(handle: *mut TessBaseAP
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn TessBaseAPIGetDatapath(handle: *mut TessBaseAPI) -> *const c_char {
     unsafe { capi(handle) }.map_or(std::ptr::null(), |a| match a.api.datapath() {
-        Some(d) => a.keep("datapath", d),
+        Some(d) => a.strings.keep(d),
         None => std::ptr::null(),
     })
 }
@@ -733,7 +768,8 @@ pub unsafe extern "C" fn TessBaseAPIGetStringVariable(
         return std::ptr::null();
     };
     match a.api.get_variable(n) {
-        Some(v) => a.keep(&format!("var:{n}"), &v),
+        Some(v) if params::find(n).is_some_and(|d| d.global) => STATIC_STRINGS.keep(&v),
+        Some(v) => a.strings.keep(&v),
         None => std::ptr::null(),
     }
 }
@@ -1225,7 +1261,7 @@ pub unsafe extern "C" fn TessBaseAPIGetUnichar(
         .ok()
         .and_then(|i| l.engine.model.unicharset.s.get(i))
     {
-        Some(s) => a.keep(&format!("unichar:{unichar_id}"), s),
+        Some(s) => a.strings.keep(s),
         None => std::ptr::null(),
     }
 }
@@ -1283,7 +1319,7 @@ pub unsafe extern "C" fn TessBaseAPIDetectOrientationScript(
                     *orient_conf = r.orientation_conf;
                 }
                 if !script_name.is_null() {
-                    *script_name = a.keep("osd_script", &r.script);
+                    *script_name = a.strings.keep(&r.script);
                 }
                 if !script_conf.is_null() {
                     *script_conf = r.script_conf;
@@ -1337,9 +1373,7 @@ pub unsafe extern "C" fn TessBaseAPIGetThresholdedImageScaleFactor(
 pub unsafe extern "C" fn TessBaseAPIGetInitLanguagesAsString(
     handle: *const TessBaseAPI,
 ) -> *const c_char {
-    unsafe { capi(handle) }.map_or(std::ptr::null(), |a| {
-        a.keep("init_lang", a.api.init_languages())
-    })
+    unsafe { capi(handle) }.map_or(std::ptr::null(), |a| a.strings.keep(a.api.init_languages()))
 }
 
 #[unsafe(no_mangle)]
@@ -1583,7 +1617,8 @@ pub unsafe extern "C" fn TessBaseAPIGetIterator(
     match a.api.page() {
         Some(p) => {
             let preserve = a.api.params().bool("preserve_interword_spaces");
-            Box::into_raw(Box::new(TessResultIterator::new(p.clone(), preserve)))
+            let it = TessResultIterator::new(p.clone(), preserve, a.strings.clone());
+            Box::into_raw(Box::new(it))
         }
         None => std::ptr::null_mut(),
     }
@@ -1765,7 +1800,7 @@ fn level(l: TessPageIteratorLevel) -> Option<Level> {
 
 impl TessResultIterator {
     /// `GetIterator()` (reading order) — a copy of the page is kept together with the iterator.
-    fn new(page: Page, preserve_interword_spaces: bool) -> TessResultIterator {
+    fn new(page: Page, preserve_interword_spaces: bool, strings: Arc<Strings>) -> Self {
         let page = Arc::new(page);
         let mut it = ResultIter::new(&page);
         it.set_preserve_interword_spaces(preserve_interword_spaces);
@@ -1773,17 +1808,7 @@ impl TessResultIterator {
         // dropped first. 'static only expresses the self-reference and is not leaked outside.
         let it: ResultIter<'static> =
             unsafe { std::mem::transmute::<ResultIter<'_>, ResultIter<'static>>(it) };
-        TessResultIterator {
-            it,
-            page,
-            cstr: RefCell::new(vec![]),
-        }
-    }
-    fn keep(&self, s: &str) -> *const c_char {
-        let c = CString::new(s.replace('\0', "")).unwrap_or_default();
-        let p = c.as_ptr();
-        self.cstr.borrow_mut().push(c);
-        p
+        TessResultIterator { it, page, strings }
     }
 }
 
@@ -1792,7 +1817,7 @@ impl Clone for TessResultIterator {
         TessResultIterator {
             it: self.it.clone(),
             page: self.page.clone(),
-            cstr: RefCell::new(vec![]),
+            strings: self.strings.clone(),
         }
     }
 }
@@ -2020,16 +2045,16 @@ pub unsafe extern "C" fn TessResultIteratorGetChoiceIterator(
     let Some(sym) = it.it.symbol() else {
         return std::ptr::null_mut();
     };
-    let v: Vec<(String, f32)> = if it.it.choices().is_empty() {
+    let choices = if it.it.choices().is_empty() {
         vec![(sym.text.clone(), sym.confidence)]
     } else {
         it.it.choices().to_vec()
     };
-    let choices = v
-        .into_iter()
-        .map(|(s, c)| (CString::new(s.replace('\0', "")).unwrap_or_default(), c))
-        .collect();
-    Box::into_raw(Box::new(TessChoiceIterator { choices, pos: 0 }))
+    Box::into_raw(Box::new(TessChoiceIterator {
+        choices,
+        pos: 0,
+        strings: it.strings.clone(),
+    }))
 }
 
 #[unsafe(no_mangle)]
@@ -2070,7 +2095,7 @@ pub unsafe extern "C" fn TessResultIteratorWordRecognitionLanguage(
     };
     it.it
         .word_recognition_language()
-        .map_or(std::ptr::null(), |l| it.keep(l))
+        .map_or(std::ptr::null(), |l| it.strings.keep(l))
 }
 
 #[unsafe(no_mangle)]
@@ -2105,7 +2130,7 @@ pub unsafe extern "C" fn TessResultIteratorWordFontAttributes(
             }
         }
     }
-    f.name.map_or(std::ptr::null(), |n| it.keep(n))
+    f.name.map_or(std::ptr::null(), |n| it.strings.keep(n))
 }
 
 #[unsafe(no_mangle)]
@@ -2166,8 +2191,8 @@ pub unsafe extern "C" fn TessChoiceIteratorGetUTF8Text(
     handle: *const TessChoiceIterator,
 ) -> *const c_char {
     unsafe { handle.as_ref() }
-        .and_then(|c| c.choices.get(c.pos))
-        .map_or(std::ptr::null(), |(s, _)| s.as_ptr())
+        .and_then(|c| c.choices.get(c.pos).map(|(s, _)| c.strings.keep(s)))
+        .unwrap_or(std::ptr::null())
 }
 
 #[unsafe(no_mangle)]
@@ -2268,6 +2293,26 @@ mod tests {
             assert!(TessBaseAPIGetIterator(h).is_null());
             TessBaseAPIDelete(h);
         }
+    }
+
+    /// A program that runs for a long time may ask for the same texts again on every page.
+    #[test]
+    fn repeated_calls_keep_one_copy() {
+        let h = TessBaseAPICreate();
+        let kept_after = |page: i32| unsafe {
+            let name = CString::new(format!("page{page}.png")).unwrap();
+            TessBaseAPISetInputName(h, name.as_ptr());
+            assert_eq!(CStr::from_ptr(TessBaseAPIGetInputName(h)), &*name);
+            TessBaseAPISetVariable(h, c"tessedit_char_whitelist".as_ptr(), c"abc".as_ptr());
+            TessBaseAPIGetStringVariable(h, c"tessedit_char_whitelist".as_ptr());
+            TessBaseAPIGetInitLanguagesAsString(h);
+            capi(h).unwrap().strings.0.lock().unwrap().len()
+        };
+        for page in 0..100 {
+            // the whitelist and the (empty) languages
+            assert_eq!(kept_after(page), 2);
+        }
+        unsafe { TessBaseAPIDelete(h) };
     }
 
     /// The functions without an implementation exist (bindings resolve them at load time) and return
