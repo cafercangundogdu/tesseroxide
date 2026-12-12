@@ -344,6 +344,8 @@ pub enum Constraint {
 #[derive(Clone, Debug)]
 pub struct Params {
     vals: Vec<Value>,
+    /// indices of the parameters set by a config file other than Tesseract's own, see [`Params::ignored`]
+    from_files: Vec<usize>,
 }
 
 impl Default for Params {
@@ -353,6 +355,7 @@ impl Default for Params {
                 .iter()
                 .map(|d| Value::parse_default(d.ty, d.default))
                 .collect(),
+            from_files: vec![],
         }
     }
 }
@@ -456,6 +459,16 @@ impl Params {
     /// ParamUtils::ReadParamsFromFp: applies the config contents. Returns: names of parameters not found
     /// (Tesseract writes `"Warning: Parameter not found: <name>"` for each of them).
     pub fn read_config(&mut self, bytes: &[u8], c: Constraint) -> Vec<String> {
+        self.read_config_lines(bytes, c, &mut |_, _, _| {})
+    }
+
+    /// [`Params::read_config`]; `on_set` is called with the name and value of every parameter that was found.
+    fn read_config_lines(
+        &mut self,
+        bytes: &[u8],
+        c: Constraint,
+        on_set: &mut dyn FnMut(&mut Params, &str, &str),
+    ) -> Vec<String> {
         let mut missing = vec![];
         let mut pos = 0;
         while pos < bytes.len() {
@@ -491,7 +504,9 @@ impl Params {
                 }
             }
             let value = String::from_utf8_lossy(&line[v..]).into_owned();
-            if !self.set_with(&name, &value, c) {
+            if self.set_with(&name, &value, c) {
+                on_set(self, &name, &value);
+            } else {
                 missing.push(name);
             }
         }
@@ -509,12 +524,37 @@ impl Params {
         let path = resolve_config(datadir, name);
         match std::fs::read(&path) {
             Ok(b) => self
-                .read_config(&b, c)
+                .read_config_lines(&b, c, &mut |p, param, value| {
+                    if let Some(&i) = index().get(param)
+                        && !p.from_files.contains(&i)
+                        && !is_stock_setting(name, param, value)
+                    {
+                        p.from_files.push(i);
+                    }
+                })
                 .into_iter()
                 .map(|n| format!("Warning: Parameter not found: {n}"))
                 .collect(),
             Err(_) => vec![format!("read_params_file: Can't open {}", path.display())],
         }
+    }
+
+    /// The parameters the user changed although they are not implemented here ([`Support::NotImplemented`]): set
+    /// in `vars` (`-c name=value`) or by a config file and not at their default value. Not counted are values
+    /// from the config inside a traineddata file, what Tesseract's own config files set ([`STOCK_CONFIGS`]), and
+    /// `tessedit_ocr_engine_mode` 1, the LSTM engine alone, which is what tesseroxide runs.
+    pub(crate) fn ignored(&self, vars: &[(String, String)]) -> Vec<&'static str> {
+        let set = |i: usize, d: &ParamDef| {
+            self.from_files.contains(&i) || vars.iter().any(|(k, _)| k == d.name)
+        };
+        table::TABLE
+            .iter()
+            .enumerate()
+            .filter(|&(i, d)| d.support() == Support::NotImplemented && set(i, d))
+            .filter(|&(i, d)| self.vals[i] != Value::parse_default(d.ty, d.default))
+            .filter(|&(i, d)| d.name != "tessedit_ocr_engine_mode" || self.vals[i] != Value::Int(1))
+            .map(|(_, d)| d.name)
+            .collect()
     }
 
     /// ParamUtils::PrintParams (excluding the "Tesseract parameters:" header line)
@@ -617,6 +657,40 @@ pub fn resolve_config(datadir: Option<&Path>, name: &str) -> PathBuf {
         }
     }
     PathBuf::from(name)
+}
+
+/// The config files of Tesseract 5.5.4 (`tessdata/configs`, `tessdata/tessconfigs`) that set parameters which are
+/// not implemented here, with those settings as written there. Whoever names such a config asks for its purpose,
+/// not for these values, so [`Params::ignored`] leaves them out.
+const STOCK_CONFIGS: &[(&str, &[(&str, &str)])] = &[
+    ("box.train", STOCK_TRAINING),
+    ("box.train.stderr", STOCK_TRAINING),
+    ("get.images", &[("tessedit_write_images", "T")]),
+    (
+        "kannada",
+        &[
+            ("textord_skewsmooth_offset", "8"),
+            ("textord_skewsmooth_offset2", "8"),
+        ],
+    ),
+    ("linebox", &[("tessedit_resegment_from_line_boxes", "1")]),
+    ("lstm.train", STOCK_TRAINING),
+];
+const STOCK_TRAINING: &[(&str, &str)] = &[
+    ("textord_fast_pitch_test", "T"),
+    ("edges_childarea", "0.65"),
+    ("edges_boxarea", "0.9"),
+    ("tessedit_train_from_boxes", "T"), // box.train, box.train.stderr
+    ("tessedit_init_config_only", "T"), // lstm.train
+];
+
+/// Whether the config `name` is one of Tesseract's own and sets `param` to `value` there.
+fn is_stock_setting(name: &str, param: &str, value: &str) -> bool {
+    let file = Path::new(name).file_name();
+    STOCK_CONFIGS
+        .iter()
+        .filter(|(n, _)| file.is_some_and(|f| f == *n))
+        .any(|(_, set)| set.contains(&(param, value.trim_end())))
 }
 
 /// libc++ `istream >> int`: leading whitespace is skipped, sign + decimal digits; 0 if there are no digits
@@ -1032,6 +1106,88 @@ mod tests {
             let row = format!("| [{status}](#{anchor}) | {n} |");
             assert!(doc.contains(&row), "missing in the table: {row}");
         }
+    }
+
+    /// [`Params::ignored`], the parameters the command line warns about.
+    #[test]
+    fn ignored_parameters() {
+        // a traineddata file that holds only a language config
+        let config = b"textord_min_linesize 2\n";
+        let mut model = 1u32.to_le_bytes().to_vec();
+        model.extend(12i64.to_le_bytes());
+        model.extend(config);
+
+        let dir = std::env::temp_dir().join(format!("tesseroxide-params-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("configs")).unwrap();
+        let kannada =
+            "textord_skewsmooth_offset 8 \ntextord_skewsmooth_offset2 8\ntextord_no_rejects 1\n";
+        for (name, text) in [
+            ("kannada", kannada), // as in Tesseract
+            ("copy", kannada),
+            (
+                "mine",
+                "textord_heavy_nr 1\ntextord_heavy_nr 1\nno_such_param 1\n",
+            ),
+            ("off", "textord_heavy_nr 0\n"),
+        ] {
+            std::fs::write(dir.join("configs").join(name), text).unwrap();
+        }
+        let ignored = |configs: &[&str], vars: &[(&str, &str)]| {
+            let configs: Vec<String> = configs.iter().map(|c| c.to_string()).collect();
+            let vars: Vec<(String, String)> = vars
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect();
+            let (p, _) = lang_params(&model, None, Some(&dir), &configs, &vars);
+            assert_ne!(p.double("textord_min_linesize"), 1.25); // from the model, never reported
+            p.ignored(&vars)
+        };
+
+        assert!(ignored(&[], &[]).is_empty());
+        assert_eq!(
+            ignored(&[], &[("textord_heavy_nr", "1")]),
+            ["textord_heavy_nr"]
+        );
+        assert!(ignored(&[], &[("textord_heavy_nr", "0")]).is_empty()); // the default
+        for (name, value) in [
+            ("textord_no_rejects", "1"),       // applied
+            ("load_system_dawg", "0"),         // legacy engine
+            ("textord_debug_tabfind", "1"),    // debugging
+            ("textord_show_final_rows", "1"),  // debugging
+            ("tessedit_write_unlv", "1"),      // ends in an error
+            ("tessedit_ocr_engine_mode", "1"), // LSTM only
+            ("textord_noise_rowratio", "3"),   // not used by Tesseract
+            ("no_such_param", "1"),
+        ] {
+            assert!(ignored(&[], &[(name, value)]).is_empty(), "{name}");
+        }
+        assert_eq!(
+            ignored(&[], &[("tessedit_ocr_engine_mode", "0")]),
+            ["tessedit_ocr_engine_mode"]
+        );
+
+        // config files: Tesseract's own are exempt, for what they contain
+        assert_eq!(ignored(&["mine"], &[]), ["textord_heavy_nr"]);
+        assert!(ignored(&["off"], &[]).is_empty());
+        assert!(ignored(&["mine", "off"], &[]).is_empty()); // the last value counts
+        assert!(ignored(&["kannada"], &[]).is_empty());
+        let path = dir.join("configs").join("kannada");
+        assert!(ignored(&[path.to_str().unwrap()], &[]).is_empty());
+        let both = ["textord_skewsmooth_offset", "textord_skewsmooth_offset2"];
+        assert_eq!(ignored(&["copy"], &[]), both);
+        assert_eq!(
+            ignored(&["kannada"], &[("textord_skewsmooth_offset2", "9")]),
+            both[1..]
+        );
+        // each once, in the order of --print-parameters
+        assert_eq!(
+            ignored(
+                &["mine"],
+                &[("textord_heavy_nr", "1"), ("paragraph_text_based", "0")]
+            ),
+            ["textord_heavy_nr", "paragraph_text_based"]
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

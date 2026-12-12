@@ -13,7 +13,17 @@ them have an effect:
 | [Legacy engine](#legacy-engine) | 260 | no effect; Tesseract uses it in the legacy engine, for training or for UNLV output only, or not at all |
 | [Debugging](#debugging) | 113 | no effect; in Tesseract it prints messages, opens windows or writes debug files |
 
-In Rust, `tesseroxide::params::find("name")` returns the definition of a parameter, and its `support()` the status.
+When a parameter that is not implemented is set to another value than its default, the command line says so on
+stderr and continues:
+
+```
+Warning: The parameter 'textord_heavy_nr' is not implemented in tesseroxide and has no effect.
+```
+
+It does not say so for values from the language config inside a `.traineddata` file, nor for the settings in
+Tesseract's own config files (`kannada`, `get.images` and the training configs contain such parameters). The
+libraries do not warn. In Rust, `tesseroxide::params::find("name")` returns the definition of a parameter, and its
+`support()` the status.
 
 ## Applied
 

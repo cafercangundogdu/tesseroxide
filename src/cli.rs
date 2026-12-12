@@ -12,6 +12,8 @@
 //! stderr messages and exit codes are identical to Tesseract's; the differences:
 //! - no legacy engine: `--oem 0/2` falls back to LSTM with a warning, `--help-oem` says so, `--print-fonts-table` is absent;
 //! - OSD: with `--psm 0` (`-l osd`, `outputbase.osd`) and with 1/12 `osd.traineddata` (see `crate::osd`);
+//! - parameters: all are accepted; a warning names those set to another value than the default although tesseroxide
+//!   does not implement them (`Params::ignored`, docs/parameters.md); training modes and UNLV output are errors;
 //! - during the transition only the PSM / image / output formats supported by `adapter` work
 //!   (bkz. `crate::compat::adapter`).
 use crate::compat::adapter::psm;
@@ -510,6 +512,11 @@ pub fn run(argv: Vec<String>) -> ExitCode {
     {
         eprintln!("Could not initialize tesseract.");
         return ExitCode::FAILURE;
+    }
+    for name in api.params().ignored(&a.vars) {
+        api.log(&format!(
+            "Warning: The parameter '{name}' is not implemented in tesseroxide and has no effect."
+        ));
     }
     apply_simd_update(&mut api);
     if let Some(j) = a.jobs {
