@@ -34,6 +34,109 @@ fn process(file: &[u8], vars: &[(&str, &str)]) -> (bool, Vec<(usize, usize)>, St
     (ok, pages, String::from_utf8(STDERR.take()).unwrap())
 }
 
+const SHORT: u16 = 3;
+const LONG: u16 = 4;
+
+/// One directory of a TIFF: its tags, and the strips StripOffsets (273) and StripByteCounts (279) are made from.
+#[derive(Clone)]
+struct Dir {
+    tags: Vec<(u16, u16, Vec<u32>)>,
+    strips: Vec<Vec<u8>>,
+}
+
+impl Dir {
+    /// An uncompressed 8x8 page in one strip.
+    fn new(bps: u32, spp: u32, photometric: u32) -> Dir {
+        let mut d = Dir {
+            tags: vec![],
+            strips: vec![vec![0x55; (8 * bps * spp).div_ceil(8) as usize * 8]],
+        };
+        for (tag, value) in [
+            (256, 8),
+            (257, 8),
+            (258, bps),
+            (259, 1),
+            (262, photometric),
+            (277, spp),
+            (278, 8),
+        ] {
+            d = d.set(tag, &[value]);
+        }
+        d
+    }
+
+    /// Replaces or adds a tag (SHORT; LONG if a value needs it). Without values the tag is removed.
+    fn set(mut self, tag: u16, values: &[u32]) -> Dir {
+        self.tags.retain(|t| t.0 != tag);
+        if let Some(max) = values.iter().max() {
+            let typ = if *max < 65536 { SHORT } else { LONG };
+            self.tags.push((tag, typ, values.to_vec()));
+        }
+        self
+    }
+}
+
+/// A little-endian TIFF with these directories; the last one points to `next`.
+fn tiff(dirs: &[Dir], next: u32) -> Vec<u8> {
+    let mut f = b"II*\0\0\0\0\0".to_vec();
+    let mut link = 4;
+    for d in dirs {
+        let mut tags = d.tags.clone();
+        let offsets = d.strips.iter().map(|s| {
+            let at = f.len() as u32;
+            f.extend_from_slice(s);
+            at
+        });
+        let offsets: Vec<u32> = offsets.collect();
+        let counts = d.strips.iter().map(|s| s.len() as u32).collect();
+        for (tag, values) in [(273, offsets), (279, counts)] {
+            if !tags.iter().any(|t| t.0 == tag) {
+                tags.push((tag, LONG, values));
+            }
+        }
+        tags.sort_by_key(|t| t.0);
+        let mut entries = vec![];
+        for (tag, typ, values) in &tags {
+            let mut bytes: Vec<u8> = if *typ == SHORT {
+                values
+                    .iter()
+                    .flat_map(|v| (*v as u16).to_le_bytes())
+                    .collect()
+            } else {
+                values.iter().flat_map(|v| v.to_le_bytes()).collect()
+            };
+            if bytes.len() > 4 {
+                let at = f.len() as u32;
+                f.extend_from_slice(&bytes);
+                bytes = at.to_le_bytes().to_vec();
+            }
+            bytes.resize(4, 0);
+            entries.extend_from_slice(&tag.to_le_bytes());
+            entries.extend_from_slice(&typ.to_le_bytes());
+            entries.extend_from_slice(&(values.len() as u32).to_le_bytes());
+            entries.extend_from_slice(&bytes);
+        }
+        let at = f.len() as u32;
+        f[link..link + 4].copy_from_slice(&at.to_le_bytes());
+        f.extend_from_slice(&(tags.len() as u16).to_le_bytes());
+        f.extend_from_slice(&entries);
+        link = f.len();
+        f.extend_from_slice(&next.to_le_bytes());
+    }
+    f
+}
+
+/// A CMYK page needs four samples; with fewer the reader went past the end of the last pixel.
+#[test]
+fn cmyk_needs_four_samples() {
+    let page = tesseroxide::io::decode(&tiff(&[Dir::new(8, 4, 5)], 0)).unwrap();
+    assert_eq!((page[0].w, page[0].h, page[0].depth), (8, 8, 32));
+    let e = tesseroxide::io::decode(&tiff(&[Dir::new(8, 3, 5)], 0))
+        .map(|_| ())
+        .unwrap_err();
+    assert!(e.to_string().contains("CMYK"), "{e}");
+}
+
 /// Tesseract does not threshold an image over 32767 pixels per side; PSM 0 has no other size limit.
 #[test]
 fn osd_size_limit() {

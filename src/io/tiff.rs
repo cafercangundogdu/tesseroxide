@@ -1550,6 +1550,9 @@ fn page(t: &Tiff, m: &Tags) -> Result<Image> {
                 if t.get1(m, 332).unwrap_or(1) != 1 || bps != 8 {
                     return err("tiff", "only 8-bit CMYK");
                 }
+                if spp < 4 {
+                    return err("tiff", "CMYK with 3 samples per pixel");
+                }
                 Rgba::Cmyk
             }
             0 | 1 => Rgba::Gray { white: photo == 0 },
