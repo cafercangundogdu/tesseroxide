@@ -97,7 +97,7 @@ jobs:
         run: |
           brew install libpng jpeg-turbo libtiff webp openjpeg giflib pkgconf || true
           python3 -m pip install --break-system-packages pillow numpy
-      # SAME key as the ci.yml reference job: the Tesseract built there comes from the cache
+      # not the key of the ci.yml reference job, which also has the compiler version: the first run builds Tesseract
       - name: Tesseract cache
         uses: actions/cache@v4
         with:

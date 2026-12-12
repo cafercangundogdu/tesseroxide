@@ -205,7 +205,7 @@ fn run(
         .map_err(|e| Fail::Runtime(compat::err_msg(&e)))
 }
 
-/// Recognizes an image file. `kind`: txt, tsv, box, hocr (the others once their renderers land).
+/// Recognizes an image file. `kind`: txt, tsv, box, hocr, alto, page, pdf, lstmbox, wordstrbox or osd ([`fmt_of`]).
 #[pyfunction]
 #[pyo3(signature = (path, lang=None, args=Vec::new(), kind="txt".to_string()))]
 fn recognize_file(

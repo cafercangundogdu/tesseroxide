@@ -60,9 +60,9 @@ What the bindings parse, compared with Tesseract 5.5.4 when invoked as `tesserac
   with a Tesseract-specific pattern), PHP `version_compare` and Ruby's `\d+.\d+` read it as 5.5.4. The following
   lines list tesseroxide's codecs instead of Leptonica's libraries.
 - `--list-langs`, `--print-parameters`: identical.
-- `--help`, `--help-extra`, `--help-psm`, `--help-oem`: the usage lines are identical; `--help-extra` adds the
-  `--jobs`/`--threads` options and lacks `--print-fonts-table`; `--help-psm`/`--help-oem` end with a note on OSD
-  and the missing legacy engine. No tested binding reads these.
+- `--help`, `--help-psm`: identical. `--help-extra` adds the `--jobs`/`--threads` options, says that `--loglevel`
+  has no effect and lacks `--print-fonts-table`; it and `--help-oem` have a note on the missing legacy engine.
+  No tested binding reads these.
 - stdout, output files, error messages and exit codes: the binding suites above, which include their error
   cases (missing image, unknown language, blank page, OSD with too few characters), pass the same way. The one
   difference seen: Leptonica's error lines from page layout (`Error in boxClipToRectangle: box outside

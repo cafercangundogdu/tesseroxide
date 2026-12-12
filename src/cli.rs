@@ -13,9 +13,7 @@
 //! - no legacy engine: `--oem 0/2` falls back to LSTM with a warning, `--help-oem` says so, `--print-fonts-table` is absent;
 //! - OSD: with `--psm 0` (`-l osd`, `outputbase.osd`) and with 1/12 `osd.traineddata` (see `crate::osd`);
 //! - parameters: all are accepted; a warning names those set to another value than the default although tesseroxide
-//!   does not implement them (`Params::ignored`, docs/parameters.md); training modes and UNLV output are errors;
-//! - during the transition only the PSM / image / output formats supported by `adapter` work
-//!   (bkz. `crate::compat::adapter`).
+//!   does not implement them (`Params::ignored`, docs/parameters.md); training modes and UNLV output are errors.
 use crate::compat::adapter::psm;
 use crate::compat::{self, TessApi};
 use std::process::ExitCode;
