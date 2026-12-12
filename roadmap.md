@@ -6,12 +6,13 @@ Tesseract-compatible CLI and C ABI, a Rust library and a Python binding.
 ## Scope
 
 - **Bit-exactness.** Line recognition targets bit-exact results with the Tesseract build of the same
-  platform. For page layout the minimum target is identical text; the reference suites below compare the
-  output files byte by byte and record where that holds.
+  platform. Compared so far: macOS arm64, Linux arm64 and Linux x86-64; the reference suite has never run on
+  Windows (see "Open"). For page layout the minimum target is identical text; the reference suites below compare
+  the output files byte by byte and record where that holds.
 - **Not ported:** the legacy OCR engine (OEM 0) and the training tools. Orientation and script detection
   (OSD) is supported, through the subset of the legacy classifier that it needs.
 
-The item numbers used below group the work: 1 correctness on every platform, 2 page level, 3 input, output
+The item numbers used below group the work: 1 correctness per platform, 2 page level, 3 input, output
 and parameters, 4 interfaces for existing Tesseract users, 5 performance, 6 validation on real data.
 
 ## Status by area

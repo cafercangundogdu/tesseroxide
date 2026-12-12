@@ -20,15 +20,18 @@ were recorded against Tesseract 5.5.3; the 5.5.3 → 5.5.4 changes were ported a
 (PSM 0/1/3/4/6/11/12, English, Hebrew, Arabic, Hindi and language mixes) the txt, TSV, hOCR, ALTO, PAGE XML
 and box-format outputs and the exit codes are identical to Tesseract 5.5.4 (Homebrew, macOS arm64). Within that:
 
+- **Platforms compared:** macOS arm64, Linux arm64 and Linux x86-64. Parity with a Windows build of Tesseract
+  has not been established; only the unit tests run there (see [Platforms and SIMD](#platforms-and-simd)).
 - **Line recognition** (network, beam search, dictionaries) is bit-exact with `tessdata_fast` (int8) models on
-  every platform. With `tessdata_best` (float) models it is bit-exact on arm64 (clang and GCC builds) and on
-  x86-64 against GCC builds (x86-64 builds on the AVX2 and AVX-512 paths, x86-64-v3 builds on the AVX2 path;
-  a v3 build has not yet been compared on AVX-512 hardware). Tesseract's own results depend on how it was compiled (FMA contraction, the C++ standard library's
-  `std::sort`, GCC's dot-product code, on x86-64 the `-march` level); tesseroxide follows the toolchain Tesseract
-  is normally built with on each target (libc++ on Apple/Android/FreeBSD, libstdc++ on Linux, MSVC STL on
-  Windows; the baseline x86-64 ISA). Against a differently built Tesseract the text stays the same but float
-  outputs (best-model network values, TSV confidences) can differ in the last bits: e.g. a Tesseract compiled
-  for x86-64-v3, as Ubuntu 26.04's `amd64v3` GCC does by default, needs `TESSEROXIDE_X86_MARCH=x86-64-v3`.
+  these three platforms. With `tessdata_best` (float) models it is bit-exact on arm64 (clang and GCC builds) and
+  on Linux x86-64 against GCC builds (x86-64 builds on the AVX2 and AVX-512 paths, x86-64-v3 builds on the AVX2
+  path; a v3 build has not yet been compared on AVX-512 hardware). Tesseract's own results depend on how it was
+  compiled (FMA contraction, the C++ standard library's `std::sort`, GCC's dot-product code, on x86-64 the
+  `-march` level); tesseroxide follows the toolchain Tesseract is normally built with on each target (libc++ on
+  Apple/Android/FreeBSD, libstdc++ on Linux, MSVC STL on Windows; the baseline x86-64 ISA). Against a differently
+  built Tesseract the text stays the same but float outputs (best-model network values, TSV confidences) can
+  differ in the last bits: e.g. a Tesseract compiled for x86-64-v3, as Ubuntu 26.04's `amd64v3` GCC does by
+  default, needs `TESSEROXIDE_X86_MARCH=x86-64-v3`.
 - **Page layout, OSD, image readers and renderers** were compared on the reference sets recorded in
   [roadmap.md](roadmap.md) (e.g. PSM 3/4/6/11 on 304 English and 120 Turkish pages; 283 + 168 + 2883 image
   files against Leptonica dumps; pytesseract's test suite) on macOS arm64 and in Linux arm64/x86-64 Docker
@@ -500,7 +503,8 @@ With the previous Otsu-box heuristic, PSM 7 identical text was: corpus 60/60 + 5
 
 ## Line recognition reference
 
-The line path (`Engine` / `Session`) stage by stage, with the Tesseract code it reproduces:
+The line path (`Engine` / `Session`) stage by stage, with the Tesseract code it reproduces. "bit-exact" is
+meant for macOS arm64, Linux arm64 and Linux x86-64, the platforms that were compared:
 
 | Stage | Tesseract equivalent | fast (int8) | best (float) |
 |---|---|---|---|
