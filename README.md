@@ -84,6 +84,8 @@ and box-format outputs and the exit codes are identical to Tesseract 5.5.4 (Home
   [capi/README.md](capi/README.md));
 - JPEG 2000 above 8 bits, tiled TIFF, animated WebP, multi-frame GIF — Leptonica rejects these as well, and
   tesseroxide reports the same errors; 12/16-bit and hierarchical JPEG;
+- images over 50 million pixels (A3 at 600 dpi has 70 million), except through the Rust API
+  (`Options::max_input_pixels`); Tesseract recognizes up to 32767 × 32767 pixels;
 - reading PDF input (Tesseract does not either).
 
 ## Installation

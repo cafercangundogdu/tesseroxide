@@ -120,6 +120,18 @@ of Tesseract has not been established.
 - Several languages (`-l eng+tur`): a language that recognizes nothing in a word is rated by the number of blobs in
   the word, as in Tesseract, and no longer replaces what the other language read there (50 of 4,720 runs with
   eng+tur and tur+eng differed from Tesseract 5.5.4, now none).
+- Images whose pixels need far more memory than the file are refused before the memory is allocated, with
+  Leptonica's messages: a 281 KB PNG (40000 x 40000, 1 bpp palette with transparency) asked for 6.4 GB and aborted
+  the process. The limits apply to the depth that is allocated (PNG, TIFF, GIF, JPEG 2000) and to the image that is
+  converted for recognition; memory that is not available is an error, not an abort.
+- PNG files with a damaged, repeated or misplaced optional chunk (text, colour, resolution, transparency) are read
+  like libpng reads them; they were refused. 12,000 files with random optional chunks give the same pixels,
+  resolution and palette as Leptonica (4,790 before).
+- Multi-page TIFF: when a page cannot be read, the reason is printed, also with `--jobs`: Leptonica's line, or
+  `Error: cannot read page N of the TIFF file, stopping there: ...` where Leptonica prints nothing. The output still
+  ends before that page with exit code 0, as in Tesseract. `io::decode_pages` returns the reason to library users.
+- `--psm 0` refuses images over 32767 pixels per side with Tesseract's `Image too large` message. A CMYK TIFF with
+  fewer than four samples per pixel is an error (was a panic).
 - Searchable PDF: 1 bpp pages whose CCITT G4 data has an odd length now include the alignment byte libtiff
   adds, so the PDF is byte-identical to Tesseract's (76/76 over the 38 Tesseract test images x PSM 3/6; was
   42/76).
@@ -162,6 +174,9 @@ of Tesseract has not been established.
 ### Security
 - `ruzstd` raised to 0.9.1 (RUSTSEC-2026-0344: a small ZSTD-compressed TIFF strip could expand to gigabytes
   in one block); regression test added.
+- Small files can no longer make the image readers allocate gigabytes for other data than pixels: JPEG 2000 headers
+  with many tiles and components (49 KB asked for 35 GB), LZMA-compressed TIFF strips (625 KB expanded to 4 GB) and
+  PNG colour profiles (up to 1 GB; no longer read).
 
 ### Known limitations
 - No legacy OCR engine (OEM 0/2 fall back to LSTM; only the OSD subset of the legacy classifier is ported) and
@@ -174,6 +189,16 @@ of Tesseract has not been established.
   written to stderr (seen on 1 of 72 images).
 - 16 bpp images are thresholded from the high byte only (Tesseract uses two 8-bit channels); ordinary 16-bit
   scans give identical results, a file whose high bytes are all zero does not.
+- Colour palette images (8 bpp): Tesseract recognizes a line that is exactly as high as the model's input (36 pixels)
+  from the palette indices instead of the colours, which gives wrong text; tesseroxide uses the colours.
+- Images over 50 million pixels (A3 at 600 dpi has 70 million) are refused; Tesseract recognizes up to 32767 x 32767.
+  Only the Rust API can change the limit (`Options::max_input_pixels`).
+- Damaged TIFF files: Tesseract still returns some RGB pages (damaged JPEG strips, unknown compression) where
+  tesseroxide stops with a message, and it exits with 1 where tesseroxide exits with 0 if libtiff refuses the first
+  directory. `-c tessedit_page_number=N` does not reach a page behind one that cannot be read. The compressions NeXT,
+  ThunderScan, PixarLog, JBIG, SGILog and LERC are not supported.
+- Images with an alpha channel in formats other than PNG: Tesseract's Otsu binarization also uses the alpha channel,
+  tesseroxide does not. The result differs only if the transparency varies within the image.
 - 178 parameters that Tesseract uses outside the legacy engine, mostly in the page layout, have no effect, for
   example `textord_tabfind_find_tables`, `paragraph_text_based` and `tessedit_write_images`. For a few applied
   ones some values give a different result (`docs/parameters.md`).

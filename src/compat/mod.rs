@@ -1083,7 +1083,7 @@ mod tests {
 
     #[test]
     fn raw_formats() {
-        // 1 bpp: 1 = beyaz
+        // 1 bpp: 1 = white
         let p = raw_to_pix(&[0b1000_0000, 0], 2, 2, 0, 1).unwrap();
         match p {
             Pix::Gray(g) => assert_eq!(g.data, vec![255, 0, 0, 0]),
