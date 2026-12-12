@@ -9,7 +9,9 @@ The crate, the C library and the Python wheel share one version number.
 
 ## [Unreleased]
 
-First public release, planned as 0.1.0. Compatibility target: Tesseract 5.5.4 with Leptonica 1.87
+## [0.1.0] - 2026-12-12
+
+First public release. Compatibility target: Tesseract 5.5.4 with Leptonica 1.87
 (LSTM engine). "Identical" below means compared byte by byte (outputs) or bit by bit (pixels, network values)
 against those libraries on the reference sets recorded in `roadmap.md` (most of them recorded against
 Tesseract 5.5.3; the 5.5.4 changes are listed under "Changed" and in `docs/upstream-5.5.4.md`). The comparisons
@@ -130,6 +132,9 @@ of Tesseract has not been established.
 - Multi-page TIFF: when a page cannot be read, the reason is printed, also with `--jobs`: Leptonica's line, or
   `Error: cannot read page N of the TIFF file, stopping there: ...` where Leptonica prints nothing. The output still
   ends before that page with exit code 0, as in Tesseract. `io::decode_pages` returns the reason to library users.
+- The CLI, the C library and the Python package recognize images up to Tesseract's limit of 32767 x 32767 pixels; they
+  refused more than 50 million (A3 at 600 dpi has 70 million). Text, TSV and hOCR of 8 pages from 70 to 1,074 million
+  pixels are identical to Tesseract 5.5.4. The Rust API keeps 50 million as its default (`Options::max_input_pixels`).
 - `--psm 0` refuses images over 32767 pixels per side with Tesseract's `Image too large` message. A CMYK TIFF with
   fewer than four samples per pixel is an error (was a panic).
 - Searchable PDF: 1 bpp pages whose CCITT G4 data has an odd length now include the alignment byte libtiff
@@ -177,6 +182,7 @@ of Tesseract has not been established.
 - Small files can no longer make the image readers allocate gigabytes for other data than pixels: JPEG 2000 headers
   with many tiles and components (49 KB asked for 35 GB), LZMA-compressed TIFF strips (625 KB expanded to 4 GB) and
   PNG colour profiles (up to 1 GB; no longer read).
+- Crafted models with a layer without output (a panic) or a huge convolution window (gigabytes of memory) are refused.
 
 ### Known limitations
 - No legacy OCR engine (OEM 0/2 fall back to LSTM; only the OSD subset of the legacy classifier is ported) and
@@ -191,8 +197,8 @@ of Tesseract has not been established.
   scans give identical results, a file whose high bytes are all zero does not.
 - Colour palette images (8 bpp): Tesseract recognizes a line that is exactly as high as the model's input (36 pixels)
   from the palette indices instead of the colours, which gives wrong text; tesseroxide uses the colours.
-- Images over 50 million pixels (A3 at 600 dpi has 70 million) are refused; Tesseract recognizes up to 32767 x 32767.
-  Only the Rust API can change the limit (`Options::max_input_pixels`).
+- `osd` together with other languages: `-l eng+osd --psm 1` gives other detection scores than Tesseract, and
+  `-l osd+eng` stops with an error where Tesseract recognizes the page.
 - Damaged TIFF files: Tesseract still returns some RGB pages (damaged JPEG strips, unknown compression) where
   tesseroxide stops with a message, and it exits with 1 where tesseroxide exits with 0 if libtiff refuses the first
   directory. `-c tessedit_page_number=N` does not reach a page behind one that cannot be read. The compressions NeXT,
@@ -203,4 +209,5 @@ of Tesseract has not been established.
   example `textord_tabfind_find_tables`, `paragraph_text_based` and `tessedit_write_images`. For a few applied
   ones some values give a different result (`docs/parameters.md`).
 
-[Unreleased]: https://github.com/cafercangundogdu/tesseroxide/commits/main
+[Unreleased]: https://github.com/cafercangundogdu/tesseroxide/compare/v0.1.0...main
+[0.1.0]: https://github.com/cafercangundogdu/tesseroxide/releases/tag/v0.1.0

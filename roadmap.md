@@ -44,7 +44,7 @@ and parameters, 4 interfaces for existing Tesseract users, 5 performance, 6 vali
 | 4.2 C ABI | ✅ 125 of 140 functions (the other 15 exported as stubs); example C program identical with both libraries; existing bindings: docs/bindings.md |
 | 4.3 Python | ✅ PyO3 (confidence field now populated) |
 | 4.4 Tessdata discovery | ✅ |
-| 4.5 Release | 🟡 metadata, `dev-tools` feature, release profile ready; not published |
+| 4.5 Release | 🟡 metadata, `dev-tools` feature, release profile ready; first release: crates.io only (checklist in `docs/release.md`) |
 | 4.6 License | ✅ LICENSE + NOTICE |
 | 5.1 AVX-VNNI | ✅ written; on-hardware verification in CI |
 | 5.2 Activation | ✅ (i0, i1-i0) pair tables: a single load per strip in the NEON search (~13%). Merging gate+cell+quantization into one pass was tried: no gain (the bottleneck is the search computation, not memory) |
@@ -200,8 +200,9 @@ against Tesseract 5.5.3; the 5.5.4 changes and their verification are below and 
   become the default x86 flavor once v3 compilers are common (Ubuntu's amd64v3 variant; RHEL 10 builds for v3); the default is
   the baseline ISA every x86-64 distribution's default compiler targets, v3 is opt-in.
 - Windows MinGW reference job: the Tesseract build now passes (the WIN32 library is `libtesseract55.a`, in
-  5.5.3 too); the 2026-11-11 run then stopped in `harness/gen_tests.py`, which wrote the Turkish ground truth
-  in the ANSI code page (now UTF-8, not yet run). The reference suite itself has never run on Windows.
+  5.5.3 too) and so does `harness/gen_tests.py`; the 2026-12-12 run then stopped compiling `harness/dump2.cpp`
+  (`allheaders.h` not found). The reference suite itself has never run on Windows. The job therefore runs only when
+  it is started by name (`-f platforms=windows-mingw`), not on every push.
 - 5.5 wasm32 simd128 path: not started.
 - 6.2 / 6.3 side-by-side comparison tool and migration guide: not started.
 - C ABI gaps: layout-only `AnalyseLayout`, functions returning Leptonica `Boxa`/`Pixa`/`Pix`, UNLV output,

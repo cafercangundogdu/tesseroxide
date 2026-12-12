@@ -6,8 +6,8 @@ image decoding and every output format — without linking Tesseract, Leptonica 
 ships as a Rust library, a Tesseract-compatible command line (`tesseroxide`, short name `tox`), a C library
 with Tesseract's `capi.h` interface, and a Python module with a pytesseract-like API.
 
-Status: version 0.1.0, not yet published to crates.io or PyPI (build from source, see
-[Installation](#installation)). Compatibility target: **Tesseract 5.5.4** with **Leptonica 1.87**. Changes are
+Status: version 0.1.0. The library and the command line are on crates.io; the C library and the Python package are
+built from source (see [Installation](#installation)). Compatibility target: **Tesseract 5.5.4** with **Leptonica 1.87**. Changes are
 listed in [CHANGELOG.md](CHANGELOG.md); the detailed project status is in [roadmap.md](roadmap.md).
 
 ## How "identical to Tesseract" is meant
@@ -84,8 +84,8 @@ and box-format outputs and the exit codes are identical to Tesseract 5.5.4 (Home
   [capi/README.md](capi/README.md));
 - JPEG 2000 above 8 bits, tiled TIFF, animated WebP, multi-frame GIF — Leptonica rejects these as well, and
   tesseroxide reports the same errors; 12/16-bit and hierarchical JPEG;
-- images over 50 million pixels (A3 at 600 dpi has 70 million), except through the Rust API
-  (`Options::max_input_pixels`); Tesseract recognizes up to 32767 × 32767 pixels;
+- images over 32767 pixels per side, as in Tesseract. The Rust API's default options stop at 50 million pixels
+  (A3 at 600 dpi has 70 million); `Options::max_input_pixels` changes that;
 - reading PDF input (Tesseract does not either).
 
 ## Installation
@@ -93,14 +93,19 @@ and box-format outputs and the exit codes are identical to Tesseract 5.5.4 (Home
 Rust 1.89 or newer. The release profile uses fat LTO (a release build takes a few minutes).
 
 ```sh
+cargo install tesseroxide                   # installs the commands `tesseroxide` and `tox`
+cargo add tesseroxide                       # or: use it as a library
+```
+
+The C library and the Python package are built from source:
+
+```sh
 git clone https://github.com/cafercangundogdu/tesseroxide && cd tesseroxide
-cargo install --path .                      # installs `tesseroxide` and `tox`
 cargo build --release -p tesseroxide-capi   # target/release/libtesseroxide_c.{so,dylib,dll,a}
 pip install maturin && maturin build --release -m python/Cargo.toml   # Python wheel in target/wheels/
 ```
 
-As a library: `tesseroxide = { git = "https://github.com/cafercangundogdu/tesseroxide" }` until the crate is
-published. Pure Rust; no C compiler or system library is needed.
+Pure Rust; no C compiler or system library is needed.
 
 ### Models
 
