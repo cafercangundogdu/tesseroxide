@@ -61,6 +61,9 @@ GetUNLVText, MeanTextConf, AllWordConfidences, Clear, End, Oem, GetUnichar, NumD
 ClearAdaptiveClassifier / ClearPersistentCache / SetMinOrientationMargin (no-op), GetTextDirection (FALSE),
 GetGradient (0), GetThresholdedImageScaleFactor (1), AnalyseLayout¹ (NULL).
 
+`SetVariable` and `ReadConfigFile` accept every parameter of Tesseract 5.5.4; 77 of the 633 are applied, see
+[docs/parameters.md](../docs/parameters.md).
+
 **Renderer:** TessTextRendererCreate, TessHOcrRendererCreate, TessHOcrRendererCreate2, TessTsvRendererCreate,
 TessBoxTextRendererCreate, TessAltoRendererCreate, TessPAGERendererCreate, TessPDFRendererCreate,
 TessUnlvRendererCreate, TessLSTMBoxRendererCreate, TessWordStrBoxRendererCreate, TessDeleteResultRenderer,

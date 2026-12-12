@@ -53,7 +53,11 @@ and box-format outputs and the exit codes are identical to Tesseract 5.5.4 (Home
     only. Ordinary 16-bit scans give identical results (8/8 checked); a degenerate file whose high bytes are
     all zero does not;
   - with OEM 0/2 on an LSTM-only model Tesseract fails because the legacy components are missing, while
-    tesseroxide recognizes with LSTM (see "Not supported"); `tessedit_write_images` is not implemented;
+    tesseroxide recognizes with LSTM (see "Not supported");
+  - 178 parameters that Tesseract uses outside the legacy engine, mostly in the page layout, are accepted but not
+    implemented, for example `textord_tabfind_find_tables`, `paragraph_text_based` and `tessedit_write_images`. The
+    command line names them on stderr when they are set to another value than their default. The list, and the
+    values for which an applied parameter gives a different result, are in [docs/parameters.md](docs/parameters.md);
   - `-c tessedit_pageseg_mode=2` together with TSV/hOCR/PDF output: Tesseract 5.5.4 crashes after writing the
     header, tesseroxide writes the complete output (plain `--psm 2` behaves as in Tesseract).
 
@@ -68,7 +72,7 @@ and box-format outputs and the exit codes are identical to Tesseract 5.5.4 (Home
 | Binarization | Tesseract Otsu, Leptonica Otsu, Sauvola (`thresholding_method` 0/1/2) |
 | Input formats | PNG, JPEG (sequential/progressive, Huffman/arithmetic, lossless), TIFF (multi-page, BigTIFF; none, LZW, Deflate, PackBits, CCITT G3/G4, JPEG, ZSTD, LZMA), BMP, PNM/PAM, GIF, WebP, JPEG 2000 (JP2/J2K incl. HTJ2K, 8 bit); image lists |
 | Output formats | txt, TSV, hOCR, ALTO, PAGE XML, box, lstmbox, wordstrbox, searchable PDF |
-| Parameters | the 633 parameters of Tesseract 5.5.4 (`-c name=value`, config files, `--print-parameters` byte-identical) |
+| Parameters | all 633 parameters of Tesseract 5.5.4 are accepted (`-c name=value`, config files) and listed by `--print-parameters`; 77 are applied, training modes and UNLV output (5) end in an error, the others have no effect ([docs/parameters.md](docs/parameters.md)) |
 | Interfaces | Rust library, CLI (`tesseroxide` / `tox`), C ABI (125 of the 140 `capi.h` functions; the other 15 exported as stubs), Python |
 | Throughput | in-page threads, page-parallel batch mode (`--jobs`), one shared model per process |
 
@@ -135,7 +139,8 @@ Output files, stdout/stderr messages and exit codes match Tesseract's; tools tha
 executable, such as pytesseract and OCRmyPDF, work with `tesseroxide` in its place (see
 [Using tesseroxide with existing Tesseract bindings](#using-tesseroxide-with-existing-tesseract-bindings)).
 tesseroxide additions: `--jobs N|auto` (`TESSEROXIDE_JOBS`) and `--threads N` (`TESSEROXIDE_THREADS`), see
-[Server deployment](#server-deployment-throughput). `--version` reports `5.5.4+tesseroxide.<version>` on its first
+[Server deployment](#server-deployment-throughput), and a warning on stderr for parameters that are set but
+[not implemented](docs/parameters.md#not-implemented). `--version` reports `5.5.4+tesseroxide.<version>` on its first
 line, followed by the compiled-in image codecs.
 
 **Zone files.** As in Tesseract, when the input image `page.tif` has a UNLV zone file `page.uzn` next to it

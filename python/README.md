@@ -19,7 +19,9 @@ pdfs = tesseroxide.images_to_outputs(["a.png", "b.tiff"], kind="pdf", jobs=0)  #
 Functions: `image_to_string`, `image_to_data`, `image_to_boxes`, `image_to_osd`, `image_to_pdf_or_hocr`,
 `image_to_alto_xml`, `images_to_outputs`, `get_languages`, `get_tesseract_version`; `Output`,
 `TesseractError`. `config` takes Tesseract command-line options (`--psm`, `--oem`, `--dpi`, `--tessdata-dir`,
-`--user-words`, `--user-patterns`, `-c name=value`, config file names).
+`--user-words`, `--user-patterns`, `-c name=value`, config file names). Every Tesseract parameter is accepted, but not
+every one has an effect; see the
+[parameter list](https://github.com/cafercangundogdu/tesseroxide/blob/main/docs/parameters.md).
 
 Images: a file path (PNG, JPEG, TIFF, BMP, PNM, GIF, WebP, JPEG 2000), encoded bytes, a `numpy` array
 (`HxW`, `HxWx3`, `HxWx4`, `uint8`) or a `PIL.Image`.

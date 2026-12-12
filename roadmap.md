@@ -37,7 +37,7 @@ and parameters, 4 interfaces for existing Tesseract users, 5 performance, 6 vali
 | 3.3 PDF | ✅ byte-identical on the initial reference cases (except date); JPEG 2000 input via /JPXDecode 13/13. Later found and fixed: odd-length G4 streams lacked libtiff's alignment byte (now 76/76 over the 38 Tesseract test images x PSM 3/6, 153/155 on a wider generated set) |
 | 3.4 Original coordinates | ✅ word/symbol boxes identical |
 | 3.5 Multilingual | ✅ all scenarios identical |
-| 3.6 Parameters | ✅ 631 parameters; `--print-parameters` byte-identical |
+| 3.6 Parameters | 🟡 all 633 accepted and listed (`--print-parameters` byte-identical to Homebrew's Tesseract), 77 applied, 178 used by Tesseract but not implemented: [docs/parameters.md](docs/parameters.md) |
 | 3.7 Result iterator | ✅ |
 | 3.8 RTL | ✅ 14 RTL models (fast+best) × PSM 13/7: 280/280 identical |
 | 4.1 CLI | ✅ pytesseract in its own package **56/56** (identical to Tesseract); all output files byte-identical. Minor difference: empty/partial PDF file behaviour on the error path |
@@ -120,7 +120,8 @@ against Tesseract 5.5.3; the 5.5.4 changes and their verification are below and 
 - Input: PNG, JPEG, TIFF (multi-page, BigTIFF, LZW/Deflate/PackBits/CCITT/JPEG/ZSTD/LZMA), BMP, PNM, GIF, WebP,
   JPEG 2000 — pixel-identical to Leptonica on the reference corpora (3.1).
 - Output: txt, TSV, hOCR, ALTO, PAGE XML, box/lstmbox/wordstrbox, searchable PDF (3.2, 3.3; PDF with the
-  exception listed under "Open"); 633 parameters, `--print-parameters` byte-identical to 5.5.4 (3.6).
+  exception listed under "Open"); all 633 parameters accepted and listed, `--print-parameters` byte-identical to
+  Homebrew's 5.5.4; 77 of them applied, see "Open" (3.6).
 - Interfaces: Tesseract-compatible CLI `tesseroxide` / `tox` incl. pytesseract's own suite 56/56 (4.1), C ABI
   125 of 140 `capi.h` functions (4.2), Python binding (4.3), tessdata discovery (4.4), LICENSE + NOTICE (4.6).
 - Performance: batched/tiled GEMM, parallel layout analysis, page-parallel batch mode (`--jobs`), SIMD image
@@ -208,7 +209,10 @@ against Tesseract 5.5.3; the 5.5.4 changes and their verification are below and 
 - 16 bpp images: thresholded from the high byte only, where Tesseract uses two 8-bit channels (ordinary 16-bit
   scans identical 8/8; a file whose high bytes are all zero differs — the 2 remaining cases of the 155-job PDF
   set and 1 of the 120 PSM 2 cases).
-- `tessedit_write_images` not implemented; C ABI `AnalyseLayout` returns NULL.
+- 178 parameters that Tesseract uses outside the legacy engine, mostly in the page layout, are accepted without effect
+  (`tessedit_write_images`, `textord_tabfind_find_tables`, `paragraph_text_based`, ...); for a few applied ones some
+  values give a different result ([docs/parameters.md](docs/parameters.md), measured 2026-12-12).
+- C ABI `AnalyseLayout` returns NULL.
 - Resolved after the 5.5.4 move: `--psm 2` (119/120 identical incl. stdout/stderr/exit code, 88/88 with zone
   files), `--psm 9` circle removal (40/40 and 58/58), searchable PDF on 1 bpp pages (76/76), the corrupt
   unicharset case (160/160 mutations), in-memory model-load messages (187/187).
