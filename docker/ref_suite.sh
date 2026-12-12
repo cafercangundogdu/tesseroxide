@@ -110,7 +110,10 @@ PY
 # x86-64: a compiler whose default target already has FMA (Ubuntu 26.04's amd64v3 gcc-15 is configured
 # --with-arch-64=x86-64-v3) built a Tesseract in which GCC contracts multiply-adds -> select tesseroxide's
 # matching flavor (src/act.rs X86Level) unless the caller chose one.
-if [ "$arch" = x86_64 ] && [ -z "${TESSEROXIDE_X86_MARCH:-}" ] && echo | "${CC:-gcc}" -dM -E - 2>/dev/null | grep -q '__FMA__'; then
+# grep reads to the end on purpose: `grep -q` stops at the match, the compiler can then die of SIGPIPE and pipefail
+# turns the answer into "no" (seen in one of eight calls on a busy machine).
+cc_has_fma() { ${CC:-gcc} -dM -E -x c /dev/null 2>/dev/null | grep __FMA__ >/dev/null; }
+if [ "$arch" = x86_64 ] && [ -z "${TESSEROXIDE_X86_MARCH:-}" ] && cc_has_fma; then
   export TESSEROXIDE_X86_MARCH=x86-64-v3
   echo "reference compiler targets FMA by default -> TESSEROXIDE_X86_MARCH=$TESSEROXIDE_X86_MARCH"
 fi
@@ -239,7 +242,7 @@ for step in $STEPS; do
       # reference, if there is one (the FMA-less source build is platform-independent).
       if [ -x "$X/opjdump" ]; then
         own=cdumps_nofma
-        if [ "$arch" = arm64 ] || ${CC:-gcc} -dM -E -x c /dev/null | grep -q __FMA__; then
+        if [ "$arch" = arm64 ] || cc_has_fma; then
           own=cdumps_brew
           [ -d "$REF/io/jp2/cdumps_nofma" ] && ln -sfn "$REF/io/jp2/cdumps_nofma" "$IO/jp2/cdumps_nofma"
         fi

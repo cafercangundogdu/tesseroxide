@@ -33,13 +33,13 @@ for t in "${targets[@]}"; do
       msg="$(printf '%s\n' "$out" | grep -A1 -m1 'panicked at' | tail -1 | sed -E 's/[0-9]+/N/g' | cut -c1-80)"
       sig="panic ${sig#panicked at } | $msg"
       sig="${sig//$ROOT\//}"
-    elif printf '%s\n' "$out" | grep -q 'out-of-memory\|malloc limit'; then
+    elif grep -q 'out-of-memory\|malloc limit' <<<"$out"; then
       fr="$(printf '%s\n' "$out" | grep -m1 -oE 'in _R[^ ]*tesseroxide[^ ]*' | head -1)"
       sig="oom ${fr#in }"
-    elif printf '%s\n' "$out" | grep -q 'ERROR: libFuzzer: timeout'; then
+    elif grep -q 'ERROR: libFuzzer: timeout' <<<"$out"; then
       fr="$(printf '%s\n' "$out" | grep -oE 'in _R[^ ]*tesseroxide[^ ]*' | head -1)"
       sig="timeout ${fr#in }"
-    elif printf '%s\n' "$out" | grep -q 'ERROR: AddressSanitizer'; then
+    elif grep -q 'ERROR: AddressSanitizer' <<<"$out"; then
       fr="$(printf '%s\n' "$out" | grep -oE 'in _R[^ ]*tesseroxide[^ ]*' | head -1)"
       sig="asan-alloc ${fr#in }"
     else
