@@ -16,10 +16,12 @@ int main(int argc, char **argv) {
     return 1;
   }
   TessBaseAPISetPageSegMode(api, PSM_OSD_ONLY);
+  int rc = 0;
   for (int i = 2; i < argc; ++i) {
     PIX *pix = pixRead(argv[i]);
     if (!pix) {
       printf("%s READFAIL\n", argv[i]);
+      rc = 1;
       continue;
     }
     TessBaseAPISetImage2(api, pix);
@@ -36,5 +38,5 @@ int main(int argc, char **argv) {
   }
   TessBaseAPIEnd(api);
   TessBaseAPIDelete(api);
-  return 0;
+  return rc;
 }
