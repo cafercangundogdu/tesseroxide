@@ -857,6 +857,32 @@ pub(crate) fn check_pix_create(fmt: &str, w: usize, h: usize, d: u32) -> Result<
     Ok(())
 }
 
+/// What Leptonica prints (after "Error in ") when its `pixCreate` refuses a size, see [`check_pix_create`]. The
+/// function that called it adds a line of its own.
+pub(crate) fn pix_create_lines(w: usize, h: usize, d: u32) -> Vec<String> {
+    let (wi, hi) = (w as i32, h as i32);
+    let wpl = (w as u64 * d as u64).div_ceil(32);
+    let mut v = vec![];
+    let reason = if wi <= 0 {
+        "width must be > 0"
+    } else if hi <= 0 {
+        "height must be > 0"
+    } else {
+        v.push(format!(
+            "pixCreateHeader: requested w = {w}, h = {h}, d = {d}"
+        ));
+        if wpl > (1 << 24) - 1 {
+            "wpl >= 2^24"
+        } else {
+            "requested bytes >= 2^31"
+        }
+    };
+    v.push(format!("pixCreateHeader: {reason}"));
+    v.push("pixCreateNoInit: pixd not made".into());
+    v.push("pixCreate: pixd not made".into());
+    v
+}
+
 /// Size limit of the buffers a decoded image is converted to for recognition ([`Image::try_to_pix`]): below
 /// 2^31 bytes like an image itself. `channels`: bytes per pixel of the result.
 pub(crate) fn check_converted(w: usize, h: usize, channels: usize) -> Result<()> {
@@ -878,9 +904,16 @@ pub(crate) fn unsupported<T>(fmt: &str, msg: impl std::fmt::Display) -> Result<T
 }
 
 /// Decodes all pages of the in-memory image. TIFF: read along the directory chain like Tesseract's
-/// `ProcessPagesMultipageTiff` loop; if a page cannot be read (and is not the first page), it stops there. Other
-/// formats are single page (GIF: error like Leptonica if there are multiple frames).
+/// `ProcessPagesMultipageTiff` loop; if a page cannot be read (and is not the first page), it stops there and returns
+/// the pages before it without saying so: [`decode_pages`] also returns the reason. Other formats are single page
+/// (GIF: error like Leptonica if there are multiple frames).
 pub fn decode(bytes: &[u8]) -> Result<Vec<Image>> {
+    decode_pages(bytes).map(|(pages, _)| pages)
+}
+
+/// [`decode`] and, if a TIFF has more pages than it returns, the error of the first one that is missing: pages after one
+/// that cannot be read are not returned.
+pub fn decode_pages(bytes: &[u8]) -> Result<(Vec<Image>, Option<Error>)> {
     let format = detect_format(bytes);
     let mut img = match format {
         ImageFormat::Tiff { .. } => return tiff::decode_all(bytes),
@@ -903,7 +936,7 @@ pub fn decode(bytes: &[u8]) -> Result<Vec<Image>> {
     // pixReadStream: the input format is the findFileFormat result
     img.format = format;
     check_cmap(&img)?;
-    Ok(vec![img])
+    Ok((vec![img], None))
 }
 
 /// The first page of the in-memory image ([`decode`]`[0]` with the same errors; of a TIFF only the first page is
@@ -913,8 +946,8 @@ pub fn decode_first(bytes: &[u8]) -> Result<Image> {
         let mut it = tiff::Pages::new(bytes);
         return match it.next() {
             Some(img) => Ok(img),
-            None => match it.stop.take() {
-                Some(e) => Err(e),
+            None => match it.stop {
+                Some(s) => Err(s.error),
                 None => err("tiff", "missing page"),
             },
         };
@@ -923,21 +956,41 @@ pub fn decode_first(bytes: &[u8]) -> Result<Image> {
 }
 
 /// The pages of a TIFF decoded one at a time, like [`decode`] (which collects them) but without keeping them
-/// all in memory. After the iteration ends, [`TiffPages::stop_line`] gives the line Leptonica prints for the page
-/// where reading stopped (`Error in pixReadFromTiffStream: ...`), for the cases this reader knows the exact text
-/// of (a row `TIFFReadScanline` cannot read, an RGBA image whose first strip cannot be loaded).
+/// all in memory. After the iteration has ended, [`TiffPages::stop_lines`] gives the messages for the page where
+/// reading stopped.
 pub(crate) struct TiffPages<'a>(tiff::Pages<'a>);
 
 impl<'a> TiffPages<'a> {
     pub(crate) fn new(bytes: &'a [u8]) -> TiffPages<'a> {
         TiffPages(tiff::Pages::new(bytes))
     }
-    /// `Error in pixReadFromTiffStream: ...` for the page where reading stopped (see [`TiffPages`]).
-    pub(crate) fn stop_line(&self) -> Option<String> {
-        self.0.stop.as_ref().and_then(|e| {
-            let m = e.to_string();
-            m.find(tiff::LEPT).map(|i| format!("Error in {}", &m[i..]))
-        })
+    /// Whether the directory chain goes on after the last page read (also if the next page cannot be read).
+    pub(crate) fn has_next(&self) -> bool {
+        self.0.off != 0
+    }
+    /// Why reading stopped before the end of the directory chain: the lines Leptonica prints
+    /// (`Error in pixReadFromTiffStream: ...`) where this reader knows them, otherwise a line of our own with the page
+    /// number (Leptonica prints nothing if libtiff cannot read the directory, and some pages only this reader cannot
+    /// read). `wanted`: index of the only page that is asked for; Leptonica does not read the pages before it.
+    pub(crate) fn stop_lines(&self, wanted: Option<usize>) -> Vec<String> {
+        let Some(s) = &self.0.stop else {
+            return vec![];
+        };
+        if !s.lines.is_empty() && wanted.is_none_or(|i| i + 1 == s.page) {
+            return s.lines.iter().map(|l| format!("Error in {l}")).collect();
+        }
+        let reason = match &s.error {
+            Error::InvalidInput(m) => m.strip_prefix("tiff: ").unwrap_or(m).to_string(),
+            Error::Unsupported(m) => {
+                format!("unsupported: {}", m.strip_prefix("tiff: ").unwrap_or(m))
+            }
+            e => e.to_string(),
+        };
+        let rest = if s.page > 1 { ", stopping there" } else { "" };
+        vec![format!(
+            "Error: cannot read page {} of the TIFF file{rest}: {reason}",
+            s.page
+        )]
     }
 }
 

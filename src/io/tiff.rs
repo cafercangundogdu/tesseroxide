@@ -44,7 +44,7 @@ use super::ccitt;
 use super::jpeg;
 use super::{Image, ImageFormat, TiffCompression, err, unsupported};
 use crate::act::ContractFma;
-use crate::error::Result;
+use crate::error::{Error, Result};
 use std::collections::HashMap;
 
 const MAX_DIM: u64 = 1 << 20;
@@ -306,31 +306,38 @@ pub(super) fn first_compression(d: &[u8]) -> TiffCompression {
     comp_kind(t.get1(&m, 259).unwrap_or(1))
 }
 
-/// All pages (see the module note). If the first page cannot be read that is an error; if a later one cannot, it stops there.
-pub(super) fn decode_all(d: &[u8]) -> Result<Vec<Image>> {
-    let (pages, stop) = decode_all_report(d);
+/// All pages (see the module note) and, if there are more, the error of the page where reading stopped. If that is the
+/// first page it is an error.
+pub(super) fn decode_all(d: &[u8]) -> Result<(Vec<Image>, Option<Error>)> {
+    let mut it = Pages::new(d);
+    let pages: Vec<Image> = it.by_ref().collect();
+    let stop = it.stop.map(|s| s.error);
     match stop {
         Some(e) if pages.is_empty() => Err(e),
         _ if pages.is_empty() => err("tiff", "missing page"),
-        _ => Ok(pages),
+        _ => Ok((pages, stop)),
     }
 }
 
-/// The pages that could be read and the error of the page (or directory) where reading stopped, if any.
-pub(super) fn decode_all_report(d: &[u8]) -> (Vec<Image>, Option<crate::error::Error>) {
-    let mut it = Pages::new(d);
-    let pages: Vec<Image> = it.by_ref().collect();
-    (pages, it.stop)
+/// The page where reading a TIFF stopped before the end of its directory chain.
+pub(super) struct Stop {
+    /// page number, from 1
+    pub(super) page: usize,
+    pub(super) error: Error,
+    /// the lines Leptonica prints for this page (after "Error in "), if they are known; none if libtiff cannot read the
+    /// directory, or if the reason is a limit of this reader
+    pub(super) lines: Vec<String>,
 }
 
-/// The pages of a TIFF decoded one at a time, along the directory chain (what [`decode_all_report`] collects):
-/// iteration ends at the end of the chain, at a directory seen before, or at the first page (or directory)
-/// that cannot be read; [`Pages::stop`] then holds that error.
+/// The pages of a TIFF decoded one at a time, along the directory chain (what [`decode_all`] collects): iteration
+/// ends at the end of the chain, at the first page (or directory) that cannot be read, or at a directory seen before;
+/// [`Pages::stop`] then says why, unless the chain has ended.
 pub(super) struct Pages<'a> {
     t: Option<Tiff<'a>>,
-    off: u64,
+    /// the next directory (0: end of the chain)
+    pub(super) off: u64,
     seen: std::collections::HashSet<u64>,
-    pub(super) stop: Option<crate::error::Error>,
+    pub(super) stop: Option<Stop>,
 }
 
 impl<'a> Pages<'a> {
@@ -346,7 +353,11 @@ impl<'a> Pages<'a> {
                 t: None,
                 off: 0,
                 seen: Default::default(),
-                stop: err::<()>("tiff", "invalid TIFF header").err(),
+                stop: Some(Stop {
+                    page: 1,
+                    error: Error::InvalidInput("tiff: invalid TIFF header".into()),
+                    lines: vec![],
+                }),
             },
         }
     }
@@ -356,22 +367,29 @@ impl Iterator for Pages<'_> {
     type Item = Image;
     fn next(&mut self) -> Option<Image> {
         let t = self.t.as_ref()?;
-        if self.off == 0 || !self.seen.insert(self.off) {
-            self.t = None;
+        if self.off == 0 {
             return None;
         }
-        let Some((m, next)) = t.ifd(self.off) else {
-            self.stop = err::<()>("tiff", "directory could not be read").err();
-            self.t = None;
-            return None;
+        let number = self.seen.len() + 1;
+        let mut lines = vec![];
+        let r = if !self.seen.insert(self.off) {
+            err("tiff", "the directory chain returns to an earlier page")
+        } else if let Some((m, next)) = t.ifd(self.off) {
+            page(t, &m, &mut lines).map(|img| (img, next))
+        } else {
+            err("tiff", "directory could not be read")
         };
-        match page(t, &m) {
-            Ok(img) => {
+        match r {
+            Ok((img, next)) => {
                 self.off = next;
                 Some(img)
             }
-            Err(e) => {
-                self.stop = Some(e);
+            Err(error) => {
+                self.stop = Some(Stop {
+                    page: number,
+                    error,
+                    lines,
+                });
                 self.t = None;
                 None
             }
@@ -985,15 +1003,24 @@ enum Rgba {
     Lab(LabTab),
 }
 
-/// Marks an error text as the line Leptonica's `pixReadFromTiffStream` prints (see `io::tiff_failure_line`).
-pub(super) const LEPT: &str = "pixReadFromTiffStream: ";
+/// The lines Leptonica prints for a page it cannot read (see [`Stop::lines`]), collected where the error is found.
+struct Lept<'a>(&'a mut Vec<String>);
 
-/// `TIFFReadScanline` failed: Leptonica gives up the page with "spp = N, read fail at line N".
-fn read_fail<T>(spp: usize, line: usize) -> Result<T> {
-    err(
-        "tiff",
-        format!("{LEPT}spp = {spp}, read fail at line {line}"),
-    )
+impl Lept<'_> {
+    /// The line of `pixReadFromTiffStream` for the error that is returned next.
+    fn says(&mut self, m: impl std::fmt::Display) -> String {
+        let l = format!("pixReadFromTiffStream: {m}");
+        self.0.push(l.clone());
+        l
+    }
+    /// `TIFFReadScanline` failed (1 and 2 samples per pixel).
+    fn read_fail(&mut self, spp: usize, line: usize) -> String {
+        self.says(format!("spp = {spp}, read fail at line {line}"))
+    }
+    /// `TIFFReadRGBAImageOriented` failed (3 and 4 samples per pixel).
+    fn rgba_fail(&mut self) -> String {
+        self.says("failed to read tiffdata")
+    }
 }
 
 /// Geometry needed for the strip arrays.
@@ -1179,8 +1206,9 @@ fn strip_arrays(t: &Tiff, m: &Tags, g: StripGeom) -> Result<(Vec<u64>, Vec<u64>,
     Ok((offs, counts, chopped))
 }
 
-/// One page (`pixReadFromTiffStream`).
-fn page(t: &Tiff, m: &Tags) -> Result<Image> {
+/// One page (`pixReadFromTiffStream`). `lines`: see [`Stop::lines`].
+fn page(t: &Tiff, m: &Tags, lines: &mut Vec<String>) -> Result<Image> {
+    let mut lept = Lept(lines);
     let bps = t.get1(m, 258).unwrap_or(1);
     let spp = t.get1(m, 277).unwrap_or(1);
     let comp = t.get1(m, 259).unwrap_or(1);
@@ -1253,30 +1281,46 @@ fn page(t: &Tiff, m: &Tags) -> Result<Image> {
     // --- pixReadFromTiffStream
     let sample_fmt = t.get1(m, 339).unwrap_or(1);
     if sample_fmt != 1 {
+        // (other values: libtiff refuses the directory)
+        if matches!(sample_fmt, 2..=6) {
+            lept.says(format!("sample format = {sample_fmt} is not uint"));
+        }
         return unsupported("tiff", format!("sample format {sample_fmt} is not uint"));
     }
     if m.contains_key(&322) || m.contains_key(&323) {
+        lept.says("tiled format is not supported");
         return unsupported(
             "tiff",
             "tiled TIFF not supported (Leptonica does not read it either)",
         );
     }
     if comp == 6 {
+        lept.says("old style jpeg format is not supported");
         return unsupported("tiff", "old JPEG (OJPEG)");
     }
     if comp == 50001 {
+        lept.says("webp in tiff not generally supported yet");
         return unsupported("tiff", "WebP inside TIFF");
     }
     if ![1, 2, 4, 8, 16].contains(&bps) {
+        // (0: libtiff refuses the directory)
+        if bps != 0 {
+            lept.says(format!("invalid bps = {bps}"));
+        }
         return err("tiff", format!("invalid bps {bps}"));
     }
     if spp == 2 && bps != 8 {
+        lept.says(format!("for 2 spp, only handle 8 bps; this is {bps} bps"));
         return err("tiff", "only 8 bps for 2 spp");
     }
     if (spp == 3 || spp == 4) && bps < 8 {
+        lept.says(format!(
+            "for 3 and 4 spp, only handle 8 and 16 bps; this is {bps} bps"
+        ));
         return err("tiff", "8/16 bps for 3/4 spp");
     }
     if !(1..=4).contains(&spp) {
+        lept.says(format!("spp = {spp}; not in {{1,2,3,4}}"));
         return err("tiff", format!("spp={spp}"));
     }
     let (bps, spp) = (bps as u32, spp as usize);
@@ -1288,14 +1332,15 @@ fn page(t: &Tiff, m: &Tags) -> Result<Image> {
         return err("tiff", "zero size");
     }
     if w > MAX_DIM || h > MAX_DIM {
-        return err("tiff", "image too large");
-    }
-    if w * h > MAX_PIXELS {
+        let (name, v) = if w > MAX_DIM {
+            ("width", w)
+        } else {
+            ("height", h)
+        };
+        lept.says(format!("{name} = {} pixels; too large", v as i32));
         return err("tiff", "image too large");
     }
     let (w, h) = (w as usize, h as usize);
-    // Leptonica pixCreate limits (4 * wpl * h < 2^31), before the strip buffers are allocated
-    super::check_pix_create("tiff", w, h, d as u32)?;
     // TIFFScanlineSize and Leptonica's consistency check
     let packedbpl = (bps as usize * spp * w).div_ceil(8);
     let ycc_block = hs * vs + 2;
@@ -1310,8 +1355,21 @@ fn page(t: &Tiff, m: &Tags) -> Result<Image> {
     let half = (2 * tiffbpl as isize - packedbpl as isize).abs() <= 8;
     let twothirds = (3 * tiffbpl as isize - 2 * packedbpl as isize).abs() <= 8;
     if tiffbpl != packedbpl && !half && !twothirds {
+        lept.says(format!(
+            "invalid tiffbpl: tiffbpl = {tiffbpl}, packedbpl = {packedbpl}, bps = {bps}, spp = {spp}, w = {w}"
+        ));
         return err("tiff", "invalid row size (separate planes?)");
     }
+    // Leptonica's pixCreate limits (4 * wpl * h < 2^31) and our own, before the strip buffers are allocated
+    let fits = super::check_pix_create("tiff", w, h, d as u32);
+    if fits.is_err() {
+        lept.0.extend(super::pix_create_lines(w, h, d as u32));
+        lept.says("pix not made");
+    }
+    if w as u64 * h as u64 > MAX_PIXELS {
+        return err("tiff", "image too large");
+    }
+    fits?;
     let fill_rev = t.get1(m, 266).unwrap_or(1) == 2;
     // the predictor only for LZW/Deflate/ZSTD/LZMA (TIFFPredictorInit)
     let predictor = if matches!(comp, 5 | 8 | 32946 | 50000 | 34925) {
@@ -1323,6 +1381,12 @@ fn page(t: &Tiff, m: &Tags) -> Result<Image> {
         1 => {}
         2 if bps == 8 || bps == 16 => {}
         _ => {
+            // the codec cannot be set up
+            if spp <= 2 {
+                lept.read_fail(spp, 0);
+            } else {
+                lept.rgba_fail();
+            }
             return err(
                 "tiff",
                 format!("predictor {predictor} not supported for this image"),
@@ -1333,6 +1397,11 @@ fn page(t: &Tiff, m: &Tags) -> Result<Image> {
         comp,
         1 | 2 | 3 | 4 | 5 | 7 | 8 | 32771 | 32773 | 32946 | 34925 | 50000
     ) {
+        // libtiff has no codec for it either, except for NeXT, ThunderScan, PixarLog, JBIG, SGILog and LERC (with 3 and
+        // 4 samples it ignores that and gives an empty page)
+        if spp <= 2 && !matches!(comp, 32766 | 32809 | 32909 | 34661 | 34676 | 34677 | 34887) {
+            lept.read_fail(spp, 0);
+        }
         return unsupported("tiff", format!("compression {comp}"));
     }
     let mut rps = (t.get1(m, 278).unwrap_or(u32::MAX as u64) as usize).clamp(1, h);
@@ -1375,11 +1444,28 @@ fn page(t: &Tiff, m: &Tags) -> Result<Image> {
         lzw_compat: None,
         rev: Vec::new(),
     };
-    let jpeg_strip = |s: usize, mode: jpeg::ColorMode| {
+    // a strip of `rows` rows; the error comes with the number of rows libtiff reads before it fails (`None`: it does
+    // not fail, or that is not known)
+    let jpeg_strip = |s: usize, rows: usize, mode: jpeg::ColorMode| {
         let src =
             t.d.get(offs[s] as usize..(offs[s] as usize).saturating_add(counts[s] as usize))
                 .unwrap_or(&[]);
-        jpeg::decode_raw(src, jpeg_tables, mode)
+        let dj = jpeg::decode_raw(src, jpeg_tables, mode).map_err(|e| {
+            let started = jpeg::has_scan(src, jpeg_tables);
+            (e, (!started).then_some(0))
+        })?;
+        if dj.w == w && dj.ncomp == spp && dj.h >= rows {
+            return Ok(dj);
+        }
+        let read = if planar == 2 {
+            None
+        } else if dj.ncomp != spp || dj.w > w {
+            Some(0) // JPEGPreDecode
+        } else {
+            (dj.w == w).then_some(dj.h)
+        };
+        let e = Error::InvalidInput("tiff jpeg: strip size/components mismatch".into());
+        Err((e, read))
     };
     let mut img = Image::try_new("tiff", w, h, d)?;
     // Leptonica inverts MINISBLACK 1 bpp and MINISWHITE 8 bpp images without a palette after reading (pixInvert);
@@ -1416,6 +1502,7 @@ fn page(t: &Tiff, m: &Tags) -> Result<Image> {
         if let Some(mode) = fax_mode {
             // Fax3SetupState: 1 bit per sample only
             if bps != 1 || spp != 1 {
+                lept.read_fail(spp, 0);
                 return err("tiff", "CCITT only 1 bpp");
             }
             if comp == 3 && t4 & 2 != 0 {
@@ -1427,7 +1514,7 @@ fn page(t: &Tiff, m: &Tags) -> Result<Image> {
                 let y0 = s * rps;
                 let rows = rps.min(h - y0);
                 let Ok((src, base)) = rd.fetch(s) else {
-                    return read_fail(spp, y0);
+                    return err("tiff", lept.read_fail(spp, y0));
                 };
                 fax.start_strip(src, base);
                 let bpl = img.bpl();
@@ -1436,7 +1523,7 @@ fn page(t: &Tiff, m: &Tags) -> Result<Image> {
                     .enumerate()
                 {
                     if !fax.row(row) {
-                        return read_fail(spp, y0 + k);
+                        return err("tiff", lept.read_fail(spp, y0 + k));
                     }
                 }
             }
@@ -1449,17 +1536,17 @@ fn page(t: &Tiff, m: &Tags) -> Result<Image> {
                 let n = rows * rowbytes;
                 let dj;
                 let data: &[u8] = if comp == 7 {
-                    dj = jpeg_strip(
-                        s,
-                        if spp == 1 {
-                            jpeg::ColorMode::Auto
-                        } else {
-                            jpeg::ColorMode::None
-                        },
-                    )?;
-                    if dj.w != w || dj.ncomp != spp || dj.h < rows {
-                        return err("tiff jpeg", "strip size/components mismatch");
-                    }
+                    let mode = if spp == 1 {
+                        jpeg::ColorMode::Auto
+                    } else {
+                        jpeg::ColorMode::None
+                    };
+                    dj = jpeg_strip(s, rows, mode).map_err(|(e, read)| {
+                        if let Some(k) = read {
+                            lept.read_fail(spp, y0 + k);
+                        }
+                        e
+                    })?;
                     &dj.data[..n]
                 } else {
                     if let Err(e) = rd.read(s, &mut buf[..n], rowbytes, rowbytes, stride) {
@@ -1489,7 +1576,7 @@ fn page(t: &Tiff, m: &Tags) -> Result<Image> {
                                 lo
                             }
                         };
-                        return read_fail(spp, y0 + line);
+                        return err("tiff", lept.read_fail(spp, y0 + line));
                     }
                     &buf[..n]
                 };
@@ -1523,6 +1610,8 @@ fn page(t: &Tiff, m: &Tags) -> Result<Image> {
     } else {
         // TIFFReadRGBAImageOriented (TIFFRGBAImageOK + TIFFRGBAImageBegin + PickContigCase)
         read_oriented = true;
+        // (until `kind` is known every error is a failure of that function: the line is withdrawn then)
+        lept.rgba_fail();
         let ncolor = spp - extras.len();
         let photo = match photometric {
             Some(p) => p,
@@ -1620,6 +1709,7 @@ fn page(t: &Tiff, m: &Tags) -> Result<Image> {
             32844 | 32845 => return unsupported("tiff", "SGILog (LogL/LogLuv)"),
             _ => return unsupported("tiff", format!("spp={spp} photometric {photo}")),
         };
+        lept.0.clear();
         if spp == 4 {
             img.spp = 4;
         }
@@ -1646,10 +1736,12 @@ fn page(t: &Tiff, m: &Tags) -> Result<Image> {
                 } else {
                     jpeg::ColorMode::None
                 };
-                dj = jpeg_strip(s, mode)?;
-                if dj.w != w || dj.ncomp != spp || dj.h < rows {
-                    return err("tiff jpeg", "strip size/components mismatch");
-                }
+                dj = jpeg_strip(s, rows, mode).map_err(|(e, read)| {
+                    if s == 0 && read == Some(0) {
+                        lept.rgba_fail();
+                    }
+                    e
+                })?;
                 &dj.data[..rows * rowbytes]
             } else {
                 // bytes read from this strip: TIFFScanlineSize * rows (YCbCr: rows rounded to the subsampling)
@@ -1671,7 +1763,7 @@ fn page(t: &Tiff, m: &Tags) -> Result<Image> {
                     }
                     None => {
                         if rd.fetch(s).is_err() {
-                            return err("tiff", format!("{LEPT}failed to read tiffdata"));
+                            return err("tiff", lept.rgba_fail());
                         }
                         let mut b: Vec<u8> = super::try_zeroed("tiff", strip_size.max(need))?;
                         let _ = rd.read(s, &mut b[..need], need, tiffbpl.max(1), pred_stride);
@@ -1812,6 +1904,7 @@ fn page(t: &Tiff, m: &Tags) -> Result<Image> {
     // palette
     if let Some(cm) = cmap_raw {
         if bps > 8 {
+            lept.says("colormap size > 256");
             return err("tiff", "palette larger than 256");
         }
         let n = 1usize << bps;

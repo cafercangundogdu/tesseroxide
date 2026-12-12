@@ -224,14 +224,18 @@ impl TessApi {
             }
             // Pages are decoded one at a time as the loop reaches them (one page ahead: whether the file has more
             // than one readable page decides the "Page N" lines and the direct PDF embedding of a single page).
-            // The page where reading stops: Leptonica's error line, printed when the loop reaches it.
+            // The page where reading stops: the reason is printed when the loop reaches it.
             let mut it = io::TiffPages::new(&data);
             let first = it.next();
+            // "Page 1" is printed if there is a second directory, readable or not
+            let chained = it.has_next();
             let second = if first.is_some() { it.next() } else { None };
             crate::memprof::mark("decode");
+            let mut report_stop = true;
             if stdin && first.is_none() && !leptread::tiff_opens(&data) {
                 // the first page could not be read: the loop ends, the document closes empty (success like Tesseract)
                 self.lept_lines(leptread::tiff_mem_open_failure(&data));
+                report_stop = false;
             }
             let multi = second.is_some();
             let file = (first.is_some() && !multi).then(|| Arc::new(data.clone()));
@@ -251,33 +255,39 @@ impl TessApi {
                 if !self.process_batch(items, plan, filename.as_bytes(), sink) {
                     return false;
                 }
-                return sink.end_document(self);
+            } else {
+                for (i, image) in first
+                    .into_iter()
+                    .chain(second)
+                    .chain(it.by_ref())
+                    .enumerate()
+                {
+                    if want >= 0 && i != want as usize {
+                        continue;
+                    }
+                    if (want < 0 && chained) || i > 0 {
+                        self.log(&format!("Page {}", i + 1));
+                    }
+                    if !self.process_page(
+                        ReadPage {
+                            image,
+                            file: file.clone(),
+                        },
+                        filename.as_bytes(),
+                        sink,
+                    ) {
+                        return false;
+                    }
+                    if want >= 0 {
+                        // the pages after it are not read
+                        report_stop = false;
+                        break;
+                    }
+                }
             }
-            for (i, image) in first
-                .into_iter()
-                .chain(second)
-                .chain(it.by_ref())
-                .enumerate()
-            {
-                if want >= 0 && i != want as usize {
-                    continue;
-                }
-                if (want < 0 && multi) || i > 0 {
-                    self.log(&format!("Page {}", i + 1));
-                }
-                if !self.process_page(
-                    ReadPage {
-                        image,
-                        file: file.clone(),
-                    },
-                    filename.as_bytes(),
-                    sink,
-                ) {
-                    return false;
-                }
-            }
-            if let Some(l) = it.stop_line() {
-                self.lept_lines(vec![l.into_bytes()]);
+            if report_stop {
+                let lines = it.stop_lines(usize::try_from(want).ok());
+                self.lept_lines(lines.into_iter().map(String::into_bytes).collect());
             }
         } else {
             // "Fail early if we can, before producing any output"

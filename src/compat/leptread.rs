@@ -347,6 +347,13 @@ fn inner_messages(f: ImageFormat, data: &[u8], err: &str, mem: bool) -> Lines {
         }
         ImageFormat::Jp2 => out.extend(jp2_messages(data)),
         ImageFormat::Jpeg => out.extend(jpeg_messages(data, mem)),
+        ImageFormat::Tiff { .. } => {
+            let mut pages = io::TiffPages::new(data);
+            if pages.next().is_none() {
+                let lines = pages.stop_lines(None);
+                out.extend(lines.into_iter().map(String::into_bytes));
+            }
+        }
         _ => {}
     }
     out

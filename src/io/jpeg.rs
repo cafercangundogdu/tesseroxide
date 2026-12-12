@@ -2518,6 +2518,17 @@ pub fn decode_raw(bytes: &[u8], tables: Option<&[u8]>, mode: ColorMode) -> Resul
     decode_planar(bytes, tables, mode)?.interleave()
 }
 
+/// Whether the headers of a JPEG strip in a TIFF (`tables`: `JPEGTables`) can be read up to the first scan. If not,
+/// libtiff does not start to decode the strip.
+pub(super) fn has_scan(bytes: &[u8], tables: Option<&[u8]>) -> bool {
+    let mut st = State::new();
+    st.stop_at_sos = true;
+    tables.is_none_or(|t| st.parse(t, true).is_ok())
+        && st.parse(bytes, false).is_ok()
+        && st.first_sos.is_some()
+        && st.frame.is_some()
+}
+
 // Test hook: decode without single-scan streaming, to compare against the streaming path.
 #[cfg(test)]
 thread_local!(static NO_STREAM: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
