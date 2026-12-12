@@ -128,8 +128,6 @@ typedef bool (*TessProgressFunc)(ETEXT_DESC *ths, int left, int right, int top, 
 extern "C" {
 #endif // __cplusplus
 
-extern int fputs(const char *s, FILE *stream);
-
 // Version string: `5.5.4+tesseroxide.<version>`.
 const char *TessVersion(void);
 
@@ -495,10 +493,6 @@ void TessMonitorSetProgressFunc(ETEXT_DESC *monitor, TessProgressFunc progress_f
 int TessMonitorGetProgress(ETEXT_DESC *monitor);
 
 void TessMonitorSetDeadlineMSecs(ETEXT_DESC *monitor, int deadline);
-
-#if defined(__unix__)
-extern void *dlsym(void *handle, const char *symbol);
-#endif
 
 #ifdef __cplusplus
 } // extern "C"
