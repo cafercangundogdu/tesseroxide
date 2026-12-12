@@ -294,15 +294,43 @@ fn png_lines(libpng: &str) -> Lines {
 
 // ------------------------------------------------------------ per-format internal messages
 
+/// `pixCreate` refused the size of the image (`err`: the text of `io::check_pix_create`): its lines and the one of the
+/// reader that called it.
+fn size_refused(f: ImageFormat, err: &str, mem: bool) -> Option<Lines> {
+    let (_, size) = err.strip_suffix(')')?.split_once(" (w = ")?;
+    let (w, size) = size.split_once(", h = ")?;
+    let (h, d) = size.split_once(", d = ")?;
+    let (w, h, d) = (w.parse().ok()?, h.parse().ok()?, d.parse().ok()?);
+    let reader = match f {
+        ImageFormat::Png if mem => "pixReadMemPng: pix not made",
+        ImageFormat::Png => "pixReadStreamPng: pix not made",
+        ImageFormat::Pnm => "pixReadStreamPnm: pix not made",
+        ImageFormat::Gif => "gifToPix: failed to allocate pixd",
+        ImageFormat::Jpeg => "pixReadStreamJpeg: rowbuffer or pix not made",
+        _ => return None,
+    };
+    let mut out = Lines::new();
+    for l in io::pix_create_lines(w, h, d) {
+        line(&mut out, format!("Error in {l}"));
+    }
+    line(&mut out, format!("Error in {reader}"));
+    Some(out)
+}
+
 /// Lines before the "… no pix returned" line on reader failure.
 fn inner_messages(f: ImageFormat, data: &[u8], err: &str, mem: bool) -> Lines {
     let mut out = Lines::new();
+    let refused = size_refused(f, err, mem);
     match f {
-        ImageFormat::Png => {
-            let m = png_check(data).unwrap_or_else(|| err.to_string());
-            out.extend(png_lines(&png_mem_msg(m, mem)));
-            out.push(png_internal(mem));
-        }
+        ImageFormat::Png => match (png_check(data), refused) {
+            // libpng has read the whole file before the image is created
+            (None, Some(lines)) => out.extend(lines),
+            (m, _) => {
+                let m = m.unwrap_or_else(|| err.to_string());
+                out.extend(png_lines(&png_mem_msg(m, mem)));
+                out.push(png_internal(mem));
+            }
+        },
         ImageFormat::Bmp => {
             if let Some(m) = bmp_check(data) {
                 out.push(m.into_bytes());
@@ -310,13 +338,15 @@ fn inner_messages(f: ImageFormat, data: &[u8], err: &str, mem: bool) -> Lines {
         }
         ImageFormat::Pnm => {
             // pixReadMemPnm: pixReadStreamPnm with a memory stream
-            out.extend(pnm_messages(data, err));
+            out.extend(refused.unwrap_or_else(|| pnm_messages(data, err)));
             if mem {
                 line(&mut out, "Error in pixReadMemPnm: pix not read");
             }
         }
         ImageFormat::Gif => {
-            if let Some(n) = err
+            if let Some(lines) = refused {
+                out.extend(lines);
+            } else if let Some(n) = err
                 .strip_prefix("gif: ")
                 .and_then(|m| m.split(' ').next())
                 .and_then(|n| n.parse::<u32>().ok())
@@ -346,7 +376,17 @@ fn inner_messages(f: ImageFormat, data: &[u8], err: &str, mem: bool) -> Lines {
             line(&mut out, format!("Error in pixReadMemWebP: {m}"));
         }
         ImageFormat::Jp2 => out.extend(jp2_messages(data)),
-        ImageFormat::Jpeg => out.extend(jpeg_messages(data, mem)),
+        ImageFormat::Jpeg => {
+            // the image is created after the header has been read
+            match refused {
+                Some(lines) if jpeg_header_error(data).0.is_none() => out.extend(lines),
+                _ => out.extend(jpeg_messages(data)),
+            }
+            // pixReadMemJpeg: pixReadStreamJpeg with a memory stream
+            if mem {
+                line(&mut out, "Error in pixReadMemJpeg: pix not read");
+            }
+        }
         ImageFormat::Tiff { .. } => {
             let mut pages = io::TiffPages::new(data);
             if pages.next().is_none() {
@@ -819,9 +859,8 @@ fn jpeg_header_error(d: &[u8]) -> (Option<String>, Option<String>) {
     }
 }
 
-fn jpeg_messages(d: &[u8], mem: bool) -> Lines {
+fn jpeg_messages(d: &[u8]) -> Lines {
     let mut out = Lines::new();
-    // pixReadMemJpeg: pixReadStreamJpeg with a memory stream, then "pix not read"
     let func = "pixReadStreamJpeg";
     let (err, warning) = jpeg_header_error(d);
     let warned = warning.is_some();
@@ -847,9 +886,6 @@ fn jpeg_messages(d: &[u8], mem: bool) -> Lines {
             }
             line(&mut out, format!("Error in {func}: bad data"));
         }
-    }
-    if mem {
-        line(&mut out, "Error in pixReadMemJpeg: pix not read");
     }
     out
 }
@@ -879,6 +915,59 @@ pub(crate) fn tiff_mem_open_failure(d: &[u8]) -> Lines {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// An image Leptonica cannot hold: `pixCreate`'s lines. The PNG has one bit per pixel in the file, but a palette
+    /// with transparency becomes 32 bpp.
+    #[test]
+    fn refused_sizes() {
+        let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
+        let wh = [40000u32.to_be_bytes(), 40000u32.to_be_bytes()].concat();
+        for (name, data) in [
+            (b"IHDR", [&wh[..], &[1, 3, 0, 0, 0]].concat()),
+            (b"PLTE", vec![0, 0, 0, 255, 255, 255]),
+            (b"tRNS", vec![0]),
+            (b"IDAT", vec![]),
+            (b"IEND", vec![]),
+        ] {
+            png.extend_from_slice(&(data.len() as u32).to_be_bytes());
+            let body = [&name[..], &data].concat();
+            png.extend_from_slice(&body);
+            png.extend_from_slice(&crc32(&body).to_be_bytes());
+        }
+        let mut jpeg = b"\xff\xd8\xff\xc0\x00\x0b\x08".to_vec();
+        jpeg.extend_from_slice(b"\xea\x60\xea\x60\x01\x01\x11\x00"); // 60000x60000, gray
+        jpeg.extend_from_slice(b"\xff\xda\x00\x08\x01\x01\x00\x00\x3f\x00");
+        let pnm = b"P5\n50000 50000\n255\n0000".to_vec();
+        for (data, w, d, reader) in [
+            (&png, 40000, 32, "pixReadMemPng: pix not made"),
+            (
+                &jpeg,
+                60000,
+                8,
+                "pixReadStreamJpeg: rowbuffer or pix not made\nError in pixReadMemJpeg: pix not read",
+            ),
+            (
+                &pnm,
+                50000,
+                8,
+                "pixReadStreamPnm: pix not made\nError in pixReadMemPnm: pix not read",
+            ),
+        ] {
+            let mut out = Lines::new();
+            assert!(pix_read_mem(data, &mut out).is_none());
+            out.pop(); // "Error in pixReadMem: ...: no pix returned"
+            assert_eq!(
+                String::from_utf8(out.join(&b'\n')).unwrap(),
+                format!(
+                    "Error in pixCreateHeader: requested w = {w}, h = {w}, d = {d}\n\
+                     Error in pixCreateHeader: requested bytes >= 2^31\n\
+                     Error in pixCreateNoInit: pixd not made\n\
+                     Error in pixCreate: pixd not made\n\
+                     Error in {reader}"
+                )
+            );
+        }
+    }
 
     #[test]
     fn png_truncated() {
