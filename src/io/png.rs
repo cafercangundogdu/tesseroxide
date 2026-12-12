@@ -7,6 +7,7 @@
 //! PNG -> [`Image`] (Leptonica `pixReadStreamPng`, `PNG_TRANSFORM_STRIP_16`).
 use super::{Image, ImageFormat};
 use crate::error::{Error, Result};
+use std::borrow::Cow;
 
 /// Byte limit of the PNG decoder (see `image.rs`).
 const PNG_BYTE_LIMIT: usize = 1 << 30;
@@ -38,7 +39,73 @@ pub(crate) fn check_header(info: &png::Info) -> Result<()> {
     super::check_pix_create("png", w as usize, h as usize, d)
 }
 
+/// CRC of a chunk (over its type and data).
+pub(crate) fn crc32(d: &[u8]) -> u32 {
+    let mut c = !0u32;
+    for &b in d {
+        c ^= b as u32;
+        for _ in 0..8 {
+            c = if c & 1 != 0 {
+                0xedb8_8320 ^ (c >> 1)
+            } else {
+                c >> 1
+            };
+        }
+    }
+    !c
+}
+
+/// The file without the optional chunks before the image data that the readers do not use (texts, colour profile,
+/// ...), and without a pHYs or tRNS chunk that libpng ignores after a warning (damaged, repeated or in the wrong
+/// place): the png crate refuses the whole file because of them, and it decompresses the colour profile.
+pub(crate) fn used_chunks(bytes: &[u8]) -> Cow<'_, [u8]> {
+    let color_type = bytes.get(25).copied().unwrap_or(0);
+    let (mut palette, mut phys, mut trns) = (0, false, false);
+    let mut kept: Vec<&[u8]> = vec![];
+    let (mut from, mut pos) = (0, 8);
+    while let Some(&[a, b, c, d, ref name @ ..]) =
+        bytes.get(pos..).and_then(<[u8]>::first_chunk::<8>)
+    {
+        let len = u32::from_be_bytes([a, b, c, d]) as usize;
+        let Some(end) = len.checked_add(pos + 12).filter(|&e| e <= bytes.len()) else {
+            break;
+        };
+        let (body, crc) = bytes[pos + 4..end].split_at(4 + len);
+        let intact = || crc32(body).to_be_bytes() == crc;
+        let used = match name {
+            b"IDAT" => break,
+            b"PLTE" => {
+                palette = len / 3;
+                true
+            }
+            // the last byte is the unit: none (0) or metre (1)
+            b"pHYs" => len == 9 && intact() && !std::mem::replace(&mut phys, true) && body[12] < 2,
+            b"tRNS" => {
+                let fits = match color_type {
+                    0 => len == 2,
+                    2 => len == 6,
+                    3 => (1..=palette).contains(&len),
+                    _ => false,
+                };
+                fits && intact() && !std::mem::replace(&mut trns, true)
+            }
+            _ => !name[0].is_ascii_lowercase(),
+        };
+        if !used {
+            kept.push(&bytes[from..pos]);
+            from = end;
+        }
+        pos = end;
+    }
+    if kept.is_empty() {
+        return Cow::Borrowed(bytes);
+    }
+    kept.push(&bytes[from..]);
+    Cow::Owned(kept.concat())
+}
+
 pub(super) fn decode(bytes: &[u8]) -> Result<Image> {
+    let bytes = &used_chunks(bytes)[..];
     let pe = |e: png::DecodingError| Error::Png(e.to_string());
     let mut dec = png::Decoder::new_with_limits(
         bytes,
@@ -47,8 +114,6 @@ pub(super) fn decode(bytes: &[u8]) -> Result<Image> {
         },
     );
     dec.set_transformations(png::Transformations::STRIP_16);
-    // not used, and it would be decompressed up to the byte limit
-    dec.set_ignore_iccp_chunk(true);
     let mut rd = dec.read_info().map_err(pe)?;
     check_header(rd.info())?;
     let info = rd.info();
@@ -120,7 +185,7 @@ pub(super) fn decode(bytes: &[u8]) -> Result<Image> {
                 img.cmap = cmap;
                 if depth == 1 {
                     if img.cmap.is_none() {
-                        img.invert(); // png 0 = siyah
+                        img.invert(); // png 0 = black
                     } else {
                         img = img.remove_colormap_based_on_src("png")?;
                     }

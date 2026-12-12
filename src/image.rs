@@ -211,6 +211,7 @@ impl Pix {
     }
     /// Decodes in-memory PNG data (Leptonica `pixReadMemPng` + Tesseract `SetImage` conversions).
     pub fn decode_png(bytes: &[u8]) -> Result<Pix> {
+        let bytes = &crate::io::png::used_chunks(bytes)[..];
         let pe = |e: png::DecodingError| Error::Png(e.to_string());
         let mut dec = png::Decoder::new_with_limits(
             bytes,
@@ -219,8 +220,6 @@ impl Pix {
             },
         );
         dec.set_transformations(png::Transformations::STRIP_16);
-        // not used, and it would be decompressed up to the byte limit
-        dec.set_ignore_iccp_chunk(true);
         let mut rd = dec.read_info().map_err(pe)?;
         // libpng + Leptonica size limits, before the output buffer is allocated
         crate::io::png::check_header(rd.info())?;

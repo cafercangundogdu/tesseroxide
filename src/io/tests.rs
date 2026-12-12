@@ -382,33 +382,111 @@ fn png_header(w: u32, h: u32, depth: u8, color: u8) -> Vec<u8> {
 
 /// [`png_header`] with `chunks` (type, data) between the IHDR and the IDAT.
 fn png_start(w: u32, h: u32, depth: u8, color: u8, chunks: &[(&[u8; 4], &[u8])]) -> Vec<u8> {
-    fn crc32(d: &[u8]) -> u32 {
-        let mut c = !0u32;
-        for &b in d {
-            c ^= b as u32;
-            for _ in 0..8 {
-                c = if c & 1 != 0 {
-                    0xedb8_8320 ^ (c >> 1)
-                } else {
-                    c >> 1
-                };
-            }
-        }
-        !c
-    }
     let mut v = vec![137, 80, 78, 71, 13, 10, 26, 10];
     let mut ihdr = w.to_be_bytes().to_vec();
     ihdr.extend(h.to_be_bytes());
     ihdr.extend([depth, color, 0, 0, 0]);
     for (name, data) in [(b"IHDR", &ihdr[..])].iter().chain(chunks) {
-        let chunk = [&name[..], data].concat();
-        v.extend((data.len() as u32).to_be_bytes());
-        v.extend(&chunk);
-        v.extend(crc32(&chunk).to_be_bytes());
+        v.extend(png_chunk(name, data));
     }
     // truncated IDAT
     v.extend([0, 0, 0x0c, 0xcb, b'I', b'D', b'A', b'T', 0x78, 0x9c, 0xed]);
     v
+}
+
+/// A chunk with its length and CRC.
+fn png_chunk(name: &[u8; 4], data: &[u8]) -> Vec<u8> {
+    let body = [&name[..], data].concat();
+    let len = (data.len() as u32).to_be_bytes();
+    [&len[..], &body, &png::crc32(&body).to_be_bytes()].concat()
+}
+
+/// Optional chunks that are damaged, repeated or in the wrong place do not matter: libpng only warns about them. The
+/// first intact resolution and transparency count.
+#[test]
+fn png_damaged_optional_chunks() {
+    let encode = |color, palette: &[u8], data: &[u8]| {
+        let mut out = vec![];
+        let mut e = ::png::Encoder::new(&mut out, 2, 1);
+        e.set_color(color);
+        if !palette.is_empty() {
+            e.set_palette(palette.to_vec());
+        }
+        let mut w = e.write_header().unwrap();
+        w.write_image_data(data).unwrap();
+        w.finish().unwrap();
+        out
+    };
+    let insert = |file: &[u8], at: usize, chunks: &[Vec<u8>]| {
+        [&file[..at], &chunks.concat(), &file[at..]].concat()
+    };
+    let phys = |x: u32, unit: u8| {
+        png_chunk(
+            b"pHYs",
+            &[&x.to_be_bytes()[..], &x.to_be_bytes(), &[unit]].concat(),
+        )
+    };
+    let crc_error = |mut chunk: Vec<u8>| {
+        *chunk.last_mut().unwrap() ^= 1;
+        chunk
+    };
+    let after_ihdr = 33;
+    let mut damaged = vec![
+        png_chunk(b"tEXt", b"no separator"),
+        png_chunk(b"tEXt", &[b'K'; 100]),
+        png_chunk(b"zTXt", b"Title\0\x07data"),
+        png_chunk(b"iTXt", b"Title\0\x05\0en\0T\0abc"),
+        png_chunk(b"iTXt", b"Title\0\0\0en\0T\0\xff\xfe"),
+        png_chunk(b"gAMA", b"\0"),
+        png_chunk(b"gAMA", b"\0\0\xb1\x8f"),
+        png_chunk(b"gAMA", b"\0\0\xb1\x8f"),
+        png_chunk(b"sRGB", b"\x09"),
+        png_chunk(b"cHRM", b"\0"),
+        png_chunk(b"acTL", b"\0"),
+        png_chunk(b"iCCP", b"x"),
+        png_chunk(b"pHYs", b"\0"),
+        crc_error(phys(5906, 1)),
+        phys(11811, 1),
+        phys(23622, 1),
+    ];
+    let palette = [9, 9, 9, 200, 100, 50];
+    use ::png::ColorType::*;
+    for (file, trns) in [
+        (encode(Grayscale, &[], &[7, 8]), &b"\0"[..]),
+        (encode(Grayscale, &[], &[7, 8]), b"\0\x07\0"),
+        (encode(Rgb, &[], &[1, 2, 3, 4, 5, 6]), b"\0\x01"),
+        (encode(Rgba, &[], &[1, 2, 3, 255, 4, 5, 6, 0]), b"\0\x01"),
+        (encode(Indexed, &palette, &[0, 1]), b"\0"), // before the palette
+    ] {
+        damaged.push(png_chunk(b"tRNS", trns));
+        let got = insert(&file, after_ihdr, &damaged);
+        damaged.pop();
+        let pix = |b: &[u8]| crate::Pix::decode_png(b).unwrap().to_gray().data;
+        assert_eq!(pix(&got), pix(&file));
+        let (got, want) = (decode_first(&got).unwrap(), decode_first(&file).unwrap());
+        assert_eq!(
+            (got.depth, got.spp, &got.cmap),
+            (want.depth, want.spp, &want.cmap)
+        );
+        assert_eq!(got.values(), want.values());
+        assert_eq!((got.xres, got.yres), (300, 300));
+    }
+    // an unknown unit: no resolution, also if there is another chunk
+    let gray = encode(Grayscale, &[], &[7, 8]);
+    let f = insert(&gray, after_ihdr, &[phys(5906, 2), phys(11811, 1)]);
+    assert_eq!(decode_first(&f).unwrap().xres, 0);
+    // transparency of a palette: no values, more than colours, a CRC error; the last one is used
+    let file = encode(Indexed, &palette, &[0, 1]);
+    let idat = file.windows(4).position(|w| w == b"IDAT").unwrap() - 4;
+    let mut trns = vec![
+        png_chunk(b"tRNS", &[]),
+        png_chunk(b"tRNS", &[0; 3]),
+        crc_error(png_chunk(b"tRNS", &[0; 2])),
+    ];
+    assert_eq!(decode_first(&insert(&file, idat, &trns)).unwrap().spp, 1);
+    trns.push(png_chunk(b"tRNS", &[5, 6]));
+    let img = decode_first(&insert(&file, idat, &trns)).unwrap();
+    assert_eq!((img.spp, img.values()), (4, vec![0x0909_0905, 0xc864_3206]));
 }
 
 /// The dimensions in the header are rejected by the libpng + Leptonica limits before any buffer is allocated (previously: a giant allocation).

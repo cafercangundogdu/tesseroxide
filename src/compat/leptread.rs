@@ -15,6 +15,7 @@
 //!
 //! For a file truncated in the JPEG entropy data, the line where Leptonica stops ("read error at scanline N;
 //! nwarn = M") comes from `io::jpeg::leptonica_abort` (imitation of libjpeg-turbo reading).
+use crate::io::png::crc32;
 use crate::io::{self, ImageFormat};
 
 /// Leptonica/library lines (bytes: file names may not be UTF-8).
@@ -245,21 +246,6 @@ fn png_internal(mem: bool) -> Vec<u8> {
 }
 
 // ------------------------------------------------------------ PNG
-
-fn crc32(d: &[u8]) -> u32 {
-    let mut c = !0u32;
-    for &b in d {
-        c ^= b as u32;
-        for _ in 0..8 {
-            c = if c & 1 != 0 {
-                0xedb8_8320 ^ (c >> 1)
-            } else {
-                c >> 1
-            };
-        }
-    }
-    !c
-}
 
 /// Chunk walk: libpng's read error (truncated file: "Read Error"; CRC on a critical chunk: "<name>: CRC error").
 fn png_check(d: &[u8]) -> Option<String> {
