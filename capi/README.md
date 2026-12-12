@@ -91,6 +91,10 @@ tesseroxide extensions (not in Tesseract's header): `TessBaseAPIGetOsdText`, `Te
 
 `IsValidWord` returns the same values as Tesseract 5.5.4 (180/180: 45 words × eng, deu, fra, eng+deu).
 
+`const char*` results belong to the library, as in Tesseract. They stay valid until `TessBaseAPIDelete`, also after the
+iterator they came from is deleted; the input name and the title of a renderer only until they change. `char*`
+results and arrays are freed with `TessDeleteText`, `TessDeleteTextArray` and `TessDeleteIntArray`.
+
 **Not implemented (15, exported as stubs):** functions that return or take Leptonica `Boxa`/`Pixa`/`Pix` results
 (GetRegions, GetTextlines, GetTextlines1, GetStrips, GetWords, GetConnectedComponents, GetComponentImages,
 GetComponentImages1, GetThresholdedImage, GetInputImage, SetInputImage, TessPageIteratorGetBinaryImage,
@@ -121,3 +125,16 @@ There is no `Pix*` path on Windows; use the raw `TessBaseAPISetImage`.
   `examples/capi_osd.c`); additionally `TessBaseAPIGetOsdText(api, page)` (PSM 0 text, freed with `TessDeleteText`).
   In PSM 1/12 `Recognize` corrects the orientation with `osd.traineddata` from tessdata. There is no recognition (legacy) with `-l osd`.
 - `TessBaseAPIGetIterator` returns NULL before recognition (as in Tesseract; `TessBaseAPIRecognize` first).
+- With `lstm_choice_mode` 1 or 2 the choice iterator also returns the spaces among the choices of a symbol.
+- Return values that differ in corner cases (compared with Tesseract 5.5.4):
+
+  | call | tesseroxide | Tesseract |
+  |---|---|---|
+  | `GetInputName` before an input name is set | `""` | NULL |
+  | `GetStringVariable` for an int or bool parameter | its value | NULL |
+  | `GetUnichar(-1)` | NULL | `__INVALID_UNICHAR__` |
+  | `SetVariable` for a parameter that only `Init*` may set, `SetDebugVariable` for one that is not a debug parameter | sets it, returns TRUE | ignores it, returns TRUE |
+  | `Init*` again with the same data path, languages and engine mode | parameters back to their defaults | parameters kept |
+  | `GetInputName`, `GetInitLanguagesAsString` after `End` | unchanged | cleared |
+  | `TessResultRendererInsert` | appends to the end of the chain | inserts directly after the given renderer |
+  | `TessResultRendererImageNum` before the first page | 0 | -1 |
