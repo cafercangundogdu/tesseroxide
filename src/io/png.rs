@@ -16,7 +16,8 @@ const PNG_USER_MAX: u32 = 1_000_000;
 
 /// IHDR dimensions before the image buffer is allocated: libpng `png_check_IHDR` (31 bits and the user limit)
 /// and Leptonica `pixReadStreamPng`'s `pixCreate(w, h, d)` limits (`d`: bit depth for a single channel —
-/// 8 with STRIP_16 for 16 bit —, 32 for 2/3/4 channels). Prevents a huge buffer allocation from a corrupt/fake header.
+/// 8 with STRIP_16 for 16 bit —, 32 for 2/3/4 channels and for a single channel with tRNS, which becomes RGBA).
+/// Prevents a huge buffer allocation from a corrupt/fake header.
 pub(crate) fn check_header(info: &png::Info) -> Result<()> {
     let (w, h) = (info.width, info.height);
     if w > 0x7fff_ffff || h > 0x7fff_ffff {
@@ -29,7 +30,9 @@ pub(crate) fn check_header(info: &png::Info) -> Result<()> {
         return Err(Error::Png("Image height exceeds user limit in IHDR".into()));
     }
     let d = match info.color_type {
-        png::ColorType::Grayscale | png::ColorType::Indexed => (info.bit_depth as u32).min(8),
+        png::ColorType::Grayscale | png::ColorType::Indexed if info.trns.is_none() => {
+            (info.bit_depth as u32).min(8)
+        }
         _ => 32,
     };
     super::check_pix_create("png", w as usize, h as usize, d)
@@ -54,7 +57,7 @@ pub(super) fn decode(bytes: &[u8]) -> Result<Image> {
         Some(d) if d.unit == png::Unit::Meter => (d.xppu, d.yppu),
         _ => (0, 0),
     };
-    let mut buf = vec![0; rd.output_buffer_size()];
+    let mut buf = super::try_zeroed("png", rd.output_buffer_size())?;
     let fi = rd.next_frame(&mut buf).map_err(pe)?;
     let (w, h) = (fi.width as usize, fi.height as usize);
     let depth = fi.bit_depth as u8;
@@ -85,7 +88,7 @@ pub(super) fn decode(bytes: &[u8]) -> Result<Image> {
                 None
             };
             if let Some(tr) = &trns {
-                let mut img = Image::new(w, h, 32);
+                let mut img = Image::try_new("png", w, h, 32)?;
                 img.spp = 4;
                 if let Some(cmap) = &cmap {
                     // palette with tRNS -> RGBA (missing alpha entries are opaque)
@@ -117,14 +120,14 @@ pub(super) fn decode(bytes: &[u8]) -> Result<Image> {
                     if img.cmap.is_none() {
                         img.invert(); // png 0 = siyah
                     } else {
-                        img = img.remove_colormap_based_on_src();
+                        img = img.remove_colormap_based_on_src("png")?;
                     }
                 }
                 img
             }
         }
         png::ColorType::GrayscaleAlpha => {
-            let mut img = Image::new(w, h, 32);
+            let mut img = Image::try_new("png", w, h, 32)?;
             img.spp = 4;
             for (row, out) in buf.chunks(ls).zip(img.words_mut().chunks_exact_mut(w)) {
                 for (o, p) in out.iter_mut().zip(row.chunks_exact(2)) {
@@ -139,7 +142,7 @@ pub(super) fn decode(bytes: &[u8]) -> Result<Image> {
             } else {
                 4
             };
-            let mut img = Image::new(w, h, 32);
+            let mut img = Image::try_new("png", w, h, 32)?;
             img.spp = n as u8;
             for (row, out) in buf.chunks(ls).zip(img.words_mut().chunks_exact_mut(w)) {
                 if n == 3 {

@@ -51,7 +51,7 @@ const MS_CBD: u32 = 0xff78;
 const MS_SOP: u32 = 0xff91;
 
 /// Upper bound on the total number of samples in the output image (against corrupt/oversized files; 2^28 = 1 GiB i32)
-const MAX_IMAGE_SAMPLES: u64 = 1 << 28;
+pub(super) const MAX_IMAGE_SAMPLES: u64 = 1 << 28;
 
 const ST_MHSIZ: u32 = 0x0002;
 const ST_MH: u32 = 0x0004;
@@ -1162,7 +1162,10 @@ impl J2k {
                 ic.data = Some(d);
                 continue;
             }
-            let dst = ic.data.get_or_insert_with(|| vec![0; n]);
+            let dst = match &mut ic.data {
+                Some(d) => d,
+                none => none.insert(super::zero_samples(n)?),
+            };
             for j in 0..hd as usize {
                 let s0 = so + j * stride;
                 let d0 = doff + j * dw;

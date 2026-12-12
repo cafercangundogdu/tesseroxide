@@ -1488,7 +1488,7 @@ impl TileDecoder<'_> {
         for tc in tile.comps.iter_mut() {
             let r = &tc.resolutions[tc.minimum_num_resolutions as usize - 1];
             let n = (r.x1 - r.x0).max(0) as usize * (r.y1 - r.y0).max(0) as usize;
-            tc.data = vec![0; n];
+            tc.data = super::zero_samples(n)?;
         }
         self.t2_decode(tile, src)?;
         // tier 1

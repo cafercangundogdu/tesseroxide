@@ -1354,7 +1354,7 @@ fn page(t: &Tiff, m: &Tags) -> Result<Image> {
                 .unwrap_or(&[]);
         jpeg::decode_raw(src, jpeg_tables, mode)
     };
-    let mut img = Image::new(w, h, d);
+    let mut img = Image::try_new("tiff", w, h, d)?;
     // Leptonica inverts MINISBLACK 1 bpp and MINISWHITE 8 bpp images without a palette after reading (pixInvert);
     // here it is done while unpacking the rows
     let invert = cmap_raw.is_none() && {
@@ -1414,7 +1414,8 @@ fn page(t: &Tiff, m: &Tags) -> Result<Image> {
                 }
             }
         } else {
-            let mut buf: Vec<u8> = super::zeroed(if comp == 7 { 0 } else { rps * rowbytes });
+            let mut buf: Vec<u8> =
+                super::try_zeroed("tiff", if comp == 7 { 0 } else { rps * rowbytes })?;
             for s in 0..nstrips {
                 let y0 = s * rps;
                 let rows = rps.min(h - y0);
@@ -1642,7 +1643,7 @@ fn page(t: &Tiff, m: &Tags) -> Result<Image> {
                         if rd.fetch(s).is_err() {
                             return err("tiff", format!("{LEPT}failed to read tiffdata"));
                         }
-                        let mut b: Vec<u8> = super::zeroed(strip_size.max(need));
+                        let mut b: Vec<u8> = super::try_zeroed("tiff", strip_size.max(need))?;
                         let _ = rd.read(s, &mut b[..need], need, tiffbpl.max(1), pred_stride);
                         buf.insert(b)
                     }
@@ -1801,7 +1802,7 @@ fn page(t: &Tiff, m: &Tags) -> Result<Image> {
             super::check_cmap(&img)?;
         }
         if bps == 1 {
-            img = img.remove_colormap_based_on_src();
+            img = img.remove_colormap_based_on_src("tiff")?;
         }
     }
     // orientation
@@ -1847,7 +1848,7 @@ fn page(t: &Tiff, m: &Tags) -> Result<Image> {
             img.flip_lr();
         }
         if rot != 0 {
-            img = img.rotate90(rot);
+            img = img.rotate90("tiff", rot)?;
         }
     }
     Ok(img)

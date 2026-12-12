@@ -460,32 +460,37 @@ impl Jp2 {
                     return Err("pclr: no component data".into());
                 }
             }
+            // every column becomes a component of the full size; a file can list 255 of them
+            let total: u64 = cmap
+                .iter()
+                .map(|c| &comps[c.0 as usize])
+                .map(|c| c.w as u64 * c.h as u64)
+                .sum();
+            if total > 4 * super::j2k::MAX_IMAGE_SAMPLES {
+                return Err("pclr: image too large".into());
+            }
             let mut newc: Vec<ImageComp> = Vec::with_capacity(n);
             for (i, c) in cmap.iter().enumerate() {
                 let old = &comps[c.0 as usize];
-                let mut nc = ImageComp {
-                    data: None,
-                    ..old.clone()
-                };
+                let mut nc = ImageComp { data: None, ..*old };
                 nc.prec = p.channel_size[i] as u32;
                 nc.sgnd = p.channel_sign[i] as u32;
                 let src = old.data.as_ref().unwrap();
                 let max = (nc.w as usize * nc.h as usize).min(src.len());
                 let top_k = p.nr_entries as i32 - 1;
-                let dst: Vec<i32> = if c.1 == 0 {
-                    src[..max].to_vec()
+                let mut dst = super::zero_samples(max)?;
+                if c.1 == 0 {
+                    dst.copy_from_slice(&src[..max]);
                 } else {
                     let pcol = c.2 as usize;
-                    src[..max]
-                        .iter()
-                        .map(|&k| {
-                            p.entries
-                                .get(k.clamp(0, top_k) as usize * n + pcol)
-                                .copied()
-                                .unwrap_or(0) as i32
-                        })
-                        .collect()
-                };
+                    for (o, &k) in dst.iter_mut().zip(src) {
+                        *o = p
+                            .entries
+                            .get(k.clamp(0, top_k) as usize * n + pcol)
+                            .copied()
+                            .unwrap_or(0) as i32;
+                    }
+                }
                 nc.data = Some(dst);
                 newc.push(nc);
             }
@@ -520,5 +525,41 @@ impl Jp2 {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every palette column becomes a component of the full size: the total is limited before the first allocation.
+    #[test]
+    fn palette_size_limit() {
+        let expand = |side: u32, columns: u8| {
+            let mut jp2 = Jp2 {
+                comps_read: true,
+                pclr: Some(Pclr {
+                    entries: vec![7; columns as usize],
+                    channel_size: vec![8; columns as usize],
+                    channel_sign: vec![0; columns as usize],
+                    nr_entries: 1,
+                    nr_channels: columns,
+                    cmap: Some((0..columns).map(|i| (0, 1, i)).collect()),
+                }),
+                ..Default::default()
+            };
+            let index = ImageComp {
+                w: side,
+                h: side,
+                data: Some(vec![0; 4]),
+                ..Default::default()
+            };
+            let mut comps = vec![index];
+            jp2.postprocess(&mut comps).map(|()| comps)
+        };
+        let comps = expand(2, 3).unwrap();
+        assert_eq!(comps.len(), 3);
+        assert!(comps.iter().all(|c| c.data == Some(vec![7; 4])));
+        assert_eq!(expand(1 << 14, 5).unwrap_err(), "pclr: image too large");
     }
 }

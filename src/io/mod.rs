@@ -237,14 +237,26 @@ fn set_packed(row: &mut [u8], x: usize, depth: u8, v: u32) {
 }
 
 impl Image {
-    /// Image filled with zeros (`pixCreate`; spp=3 at 32 bpp).
+    /// Image filled with zeros (`pixCreate`; spp=3 at 32 bpp), of any size. Panics if the memory is not
+    /// available.
     pub fn new(w: usize, h: usize, depth: u8) -> Image {
+        Image::zeros("image", w, h, depth).unwrap_or_else(|e| panic!("Image::new: {e}"))
+    }
+
+    /// `pixCreate` for a size that comes from a file: an error (`fmt`: its prefix) if the size is over Leptonica's
+    /// limits ([`check_pix_create`]) or the memory is not available.
+    pub(crate) fn try_new(fmt: &str, w: usize, h: usize, depth: u8) -> Result<Image> {
+        check_pix_create(fmt, w, h, depth as u32)?;
+        Image::zeros(fmt, w, h, depth)
+    }
+
+    fn zeros(fmt: &str, w: usize, h: usize, depth: u8) -> Result<Image> {
         let raster = if depth == 32 {
-            Raster::Words(zeroed(w * h))
+            Raster::Words(try_zeroed(fmt, w * h)?)
         } else {
-            Raster::Bytes(zeroed(bytes_per_line(w, depth) * h))
+            Raster::Bytes(try_zeroed(fmt, bytes_per_line(w, depth) * h)?)
         };
-        Image::with_raster(w, h, depth, raster)
+        Ok(Image::with_raster(w, h, depth, raster))
     }
 
     fn with_raster(w: usize, h: usize, depth: u8, raster: Raster) -> Image {
@@ -478,10 +490,10 @@ impl Image {
             }
         }
     }
-    /// `pixRotate90`: `dir` = 1 clockwise, -1 counterclockwise.
-    pub(crate) fn rotate90(&self, dir: i32) -> Image {
+    /// `pixRotate90`: `dir` = 1 clockwise, -1 counterclockwise (`fmt`: see [`Image::try_new`]).
+    pub(crate) fn rotate90(&self, fmt: &str, dir: i32) -> Result<Image> {
         let (w, h) = (self.w, self.h);
-        let mut d = Image::new(h, w, self.depth);
+        let mut d = Image::try_new(fmt, h, w, self.depth)?;
         (d.spp, d.cmap, d.xres, d.yres, d.format) = (
             self.spp,
             self.cmap.clone(),
@@ -500,13 +512,13 @@ impl Image {
                 d.set(nx, ny, self.get(x, y));
             }
         }
-        d
+        Ok(d)
     }
 
-    /// New image of the same size, resolution and format whose pixels are `f(value)` (depth `depth`, spp
-    /// `spp`, no palette). Fast paths for 1/8 bpp sources through a lookup table.
-    fn map_pixels(&self, depth: u8, spp: u8, f: impl Fn(u32) -> u32) -> Image {
-        let mut out = Image::new(self.w, self.h, depth);
+    /// `out` (a new image of the same size) with the resolution and format of this one, spp `spp` and the pixels
+    /// `f(value)`. Fast paths for 1/8 bpp sources through a lookup table.
+    fn map_pixels(&self, mut out: Image, spp: u8, f: impl Fn(u32) -> u32) -> Image {
+        let depth = out.depth;
         (out.spp, out.xres, out.yres, out.format) = (spp, self.xres, self.yres, self.format);
         if self.depth <= 8 && (depth == 8 || depth == 32) {
             let lut: Vec<u32> = (0..1u32 << self.depth).map(&f).collect();
@@ -533,10 +545,11 @@ impl Image {
         out
     }
 
-    /// `pixRemoveColormap(pixs, REMOVE_CMAP_BASED_ON_SRC)`
-    pub(crate) fn remove_colormap_based_on_src(self) -> Image {
+    /// `pixRemoveColormap(pixs, REMOVE_CMAP_BASED_ON_SRC)` (`fmt`: see [`Image::try_new`]; the new image can be up
+    /// to 32 times as large).
+    pub(crate) fn remove_colormap_based_on_src(self, fmt: &str) -> Result<Image> {
         let Some(cmap) = self.cmap.clone() else {
-            return self;
+            return Ok(self);
         };
         let opaque = cmap.iter().all(|c| c[3] == 255);
         let color = cmap.iter().any(|c| c[0] != c[1] || c[0] != c[2]);
@@ -551,9 +564,10 @@ impl Image {
                     if opaque { rgb } else { rgb | c[3] as u32 }
                 })
                 .collect();
-            return self.map_pixels(32, if opaque { 3 } else { 4 }, |v| {
+            let out = Image::try_new(fmt, self.w, self.h, 32)?;
+            return Ok(self.map_pixels(out, if opaque { 3 } else { 4 }, |v| {
                 lut.get(v as usize).copied().unwrap_or(0)
-            });
+            }));
         }
         if self.depth == 1 && bw {
             let mut d = Image { cmap: None, ..self };
@@ -562,10 +576,11 @@ impl Image {
             if v0 < v1 {
                 d.invert();
             }
-            return d;
+            return Ok(d);
         }
         let gm = graymap(&cmap, self.depth);
-        self.map_pixels(8, 1, |v| gm[v as usize] as u32)
+        let out = Image::try_new(fmt, self.w, self.h, 8)?;
+        Ok(self.map_pixels(out, 1, |v| gm[v as usize] as u32))
     }
 
     /// The Leptonica image Tesseract keeps after `SetImage` (`GetInputImage()`; 5.5.4, unchanged since 5.5.3):
@@ -599,14 +614,15 @@ impl Image {
             });
         }
         if self.depth == 2 || self.depth == 4 {
+            let out = Image::new(self.w, self.h, 8);
             return Cow::Owned(match &self.cmap {
                 Some(cmap) => {
                     let gm = graymap(cmap, self.depth);
-                    self.map_pixels(8, 1, |v| gm[v as usize] as u32)
+                    self.map_pixels(out, 1, |v| gm[v as usize] as u32)
                 }
                 None => {
                     let k = if self.depth == 2 { 85 } else { 17 };
-                    self.map_pixels(8, 1, |v| v * k)
+                    self.map_pixels(out, 1, |v| v * k)
                 }
             });
         }
@@ -651,29 +667,73 @@ impl Image {
     ///   `pixConvertTo8` (most significant byte) from the LSTM path is assumed.
     /// - 32 bpp: RGB (alpha ignored for non-PNG formats); if all pixels are r==g==b it is reduced to
     ///   `Pix::Gray` (bit-exact result).
+    ///
+    /// The result can be much larger than the image (a 1 bpp image grows 8 times). This function converts an
+    /// image of any size and panics if the memory is not available; [`Image::try_to_pix`] returns an error.
     pub fn to_pix(&self) -> Pix {
-        self.tesseract_input_cow().lstm_view()
+        self.convert(false)
+            .unwrap_or_else(|e| panic!("Image::to_pix: {e}"))
+    }
+
+    /// [`Image::to_pix`] for images of untrusted files: an error if the result would take 2^31 bytes or more
+    /// (Leptonica's limit for an image) or the memory is not available.
+    pub fn try_to_pix(&self) -> Result<Pix> {
+        self.convert(true)
     }
 
     /// [`Image::to_pix`] consuming the image: an 8 bpp gray image without palette hands its pixel buffer to
     /// the result (no copy).
     pub fn into_pix(self) -> Pix {
-        if self.depth == 8 && self.cmap.is_none() {
-            let (w, h) = (self.w, self.h);
-            if let Raster::Bytes(data) = self.raster {
-                return Pix::Gray(Gray { w, h, data });
-            }
-            unreachable!("8 bpp image with word storage");
+        match self.take_gray() {
+            Ok(p) => p,
+            Err(i) => i.to_pix(),
         }
-        self.to_pix()
     }
 
-    fn lstm_view(&self) -> Pix {
+    /// [`Image::into_pix`] with the errors of [`Image::try_to_pix`].
+    pub fn try_into_pix(self) -> Result<Pix> {
+        match self.take_gray() {
+            Ok(p) => Ok(p),
+            Err(i) => i.try_to_pix(),
+        }
+    }
+
+    /// The pixel buffer of an 8 bpp gray image without palette as a `Pix`; any other image is given back.
+    fn take_gray(self) -> std::result::Result<Pix, Image> {
+        match self {
+            Image {
+                w,
+                h,
+                depth: 8,
+                cmap: None,
+                raster: Raster::Bytes(data),
+                ..
+            } => Ok(Pix::Gray(Gray { w, h, data })),
+            i => Err(i),
+        }
+    }
+
+    /// [`Image::to_pix`]; `limited`: with the size limit of [`Image::try_to_pix`].
+    fn convert(&self, limited: bool) -> Result<Pix> {
+        if self.depth == 32 && self.spp == 4 && self.format == ImageFormat::Png {
+            return self.tesseract_input_cow().lstm_view(limited);
+        }
+        // 2/4 bpp: the same values as from the 8 bpp image of `tesseract_input`, without that image
+        self.lstm_view(limited)
+    }
+
+    fn lstm_view(&self, limited: bool) -> Result<Pix> {
         let (w, h) = (self.w, self.h);
+        let pixels = |channels: usize| -> Result<Vec<u8>> {
+            if limited {
+                check_converted(w, h, channels)?;
+            }
+            try_zeroed("image", w * h * channels)
+        };
         // 8 bpp gray through a lookup table on the source value (1/2/4/8 bpp)
-        let gray_lut = |lut: &dyn Fn(u32) -> u8| -> Pix {
+        let gray_lut = |lut: &dyn Fn(u32) -> u8| -> Result<Pix> {
             let table: Vec<u8> = (0..1u32 << self.depth.min(8)).map(lut).collect();
-            let mut data: Vec<u8> = zeroed(w * h);
+            let mut data = pixels(1)?;
             for y in 0..h {
                 let (src, o) = (self.row(y), &mut data[y * w..(y + 1) * w]);
                 match self.depth {
@@ -697,7 +757,7 @@ impl Image {
                     }
                 }
             }
-            Pix::Gray(Gray { w, h, data })
+            Ok(Pix::Gray(Gray { w, h, data }))
         };
         match self.depth {
             1 => gray_lut(&|v| if v & 1 != 0 { 0 } else { 255 }),
@@ -705,31 +765,29 @@ impl Image {
                 Some(cmap) => {
                     let color = cmap.iter().any(|c| c[0] != c[1] || c[0] != c[2]);
                     if self.depth == 8 && color {
-                        let mut data = Vec::with_capacity(w * h * 3);
-                        for y in 0..h {
-                            for &v in self.row(y) {
-                                let c = cmap.get(v as usize).copied().unwrap_or([0; 4]);
-                                data.extend_from_slice(&c[..3]);
-                            }
+                        let mut data = pixels(3)?;
+                        for (o, &v) in data.chunks_exact_mut(3).zip(self.raster()) {
+                            let c = cmap.get(v as usize).copied().unwrap_or([0; 4]);
+                            o.copy_from_slice(&c[..3]);
                         }
-                        Pix::Rgb(Rgb { w, h, data })
+                        Ok(Pix::Rgb(Rgb { w, h, data }))
                     } else {
                         let gm = graymap(cmap, self.depth);
                         gray_lut(&|v| gm[v as usize])
                     }
                 }
-                None if self.depth == 8 => Pix::Gray(Gray {
-                    w,
-                    h,
-                    data: self.raster().to_vec(),
-                }),
+                None if self.depth == 8 => {
+                    let mut data = try_with_capacity("image", w * h)?;
+                    data.extend_from_slice(self.raster());
+                    Ok(Pix::Gray(Gray { w, h, data }))
+                }
                 None => {
                     let k = if self.depth == 2 { 85 } else { 17 };
                     gray_lut(&|v| (v * k) as u8)
                 }
             },
             16 => {
-                let mut data: Vec<u8> = zeroed(w * h);
+                let mut data = pixels(1)?;
                 for y in 0..h {
                     for (o, p) in data[y * w..(y + 1) * w]
                         .iter_mut()
@@ -738,7 +796,7 @@ impl Image {
                         *o = p[0];
                     }
                 }
-                Pix::Gray(Gray { w, h, data })
+                Ok(Pix::Gray(Gray { w, h, data }))
             }
             _ => {
                 let words = self.words();
@@ -746,17 +804,17 @@ impl Image {
                 if words.iter().all(|&v| {
                     (v >> 24) as u8 == (v >> 16) as u8 && (v >> 16) as u8 == (v >> 8) as u8
                 }) {
-                    let mut data: Vec<u8> = zeroed(w * h);
+                    let mut data = pixels(1)?;
                     for (o, &v) in data.iter_mut().zip(words) {
                         *o = (v >> 24) as u8;
                     }
-                    return Pix::Gray(Gray { w, h, data });
+                    return Ok(Pix::Gray(Gray { w, h, data }));
                 }
-                let mut data = zeroed(w * h * 3);
+                let mut data = pixels(3)?;
                 for (o, &v) in data.chunks_exact_mut(3).zip(words) {
                     o.copy_from_slice(&[(v >> 24) as u8, (v >> 16) as u8, (v >> 8) as u8]);
                 }
-                Pix::Rgb(Rgb { w, h, data })
+                Ok(Pix::Rgb(Rgb { w, h, data }))
             }
         }
     }
@@ -797,6 +855,19 @@ pub(crate) fn check_pix_create(fmt: &str, w: usize, h: usize, d: u32) -> Result<
         return err(fmt, "fuzzer requested > 64 MB or > 20K; refused");
     }
     Ok(())
+}
+
+/// Size limit of the buffers a decoded image is converted to for recognition ([`Image::try_to_pix`]): below
+/// 2^31 bytes like an image itself. `channels`: bytes per pixel of the result.
+pub(crate) fn check_converted(w: usize, h: usize, channels: usize) -> Result<()> {
+    match w.checked_mul(h).and_then(|n| n.checked_mul(channels)) {
+        Some(n) if n <= i32::MAX as usize => Ok(()),
+        _ => Err(Error::ImageTooLarge {
+            w,
+            h,
+            reason: format!("2^31 bytes or more at {channels} bytes per pixel"),
+        }),
+    }
 }
 
 pub(crate) fn err<T>(fmt: &str, msg: impl std::fmt::Display) -> Result<T> {
@@ -926,25 +997,70 @@ pub fn read_images(path: impl AsRef<std::path::Path>) -> Result<Vec<Image>> {
     decode(&bytes)
 }
 
-/// Reads all pages of the file in the form Tesseract sees for recognition (see [`Image::to_pix`]).
+/// Reads all pages of the file in the form Tesseract sees for recognition (see [`Image::try_to_pix`]).
 pub fn read_image(path: impl AsRef<std::path::Path>) -> Result<Vec<Pix>> {
-    Ok(read_images(path)?.iter().map(Image::to_pix).collect())
+    read_images(path)?.iter().map(Image::try_to_pix).collect()
 }
 
 #[cfg(test)]
 mod tests;
 
-/// Zeroed pixel buffer. Large buffers come straight from fresh (untouched) pages. On Linux they can be marked
-/// for transparent huge pages (`MADV_HUGEPAGE`) before the decoder writes them, so the first write faults in
+/// Integer types (all bytes zero = the value 0), for [`try_zeroed`].
+///
+/// # Safety
+/// Only for types whose all-zero bytes are a valid value.
+pub(crate) unsafe trait Integer: Copy {}
+// SAFETY: every bit pattern of an integer is a valid value.
+unsafe impl Integer for u8 {}
+// SAFETY: as above.
+unsafe impl Integer for i16 {}
+// SAFETY: as above.
+unsafe impl Integer for i32 {}
+// SAFETY: as above.
+unsafe impl Integer for u32 {}
+
+/// `n` zeros; an error (`fmt`: its prefix) instead of aborting the process if the memory is not available: the
+/// sizes come from the file, and an image below Leptonica's limits can still need gigabytes.
+///
+/// Like `vec![0; n]` this is `calloc`: large buffers come straight from fresh (untouched) pages. On Linux they can
+/// be marked for transparent huge pages (`MADV_HUGEPAGE`) before the decoder writes them, so the first write faults in
 /// 2 MB pages instead of thousands of 4 KB pages — opt-in only (`TESSEROXIDE_DECODE_HUGEPAGE=1`): on a long-running,
 /// fragmented host with `defrag=madvise` every first touch runs synchronous direct compaction, and in a
 /// multi-threaded process the page migrations cost TLB-shootdown IPIs to all CPUs (much slower than the 4 KB
 /// faults it saves). The packed image storage keeps these buffers small anyway.
-pub(crate) fn zeroed<T: Copy + Default>(n: usize) -> Vec<T> {
-    let v = vec![T::default(); n];
+pub(crate) fn try_zeroed<T: Integer>(fmt: &str, n: usize) -> Result<Vec<T>> {
+    if n == 0 {
+        return Ok(Vec::new());
+    }
+    let Ok(layout) = std::alloc::Layout::array::<T>(n) else {
+        return no_memory(fmt, n, size_of::<T>());
+    };
+    // SAFETY: `n` is not 0 and no `Integer` is zero-sized, so neither is the layout.
+    let p = unsafe { std::alloc::alloc_zeroed(layout) }.cast::<T>();
+    if p.is_null() {
+        return no_memory(fmt, n, size_of::<T>());
+    }
     #[cfg(target_os = "linux")]
-    hugepage_hint(v.as_ptr() as usize, n * std::mem::size_of::<T>());
-    v
+    hugepage_hint(p as usize, layout.size());
+    // SAFETY: `p` comes from the global allocator with the layout of `n` values of `T`, and the zeros are valid
+    // values (`Integer`).
+    Ok(unsafe { Vec::from_raw_parts(p, n, n) })
+}
+
+/// An empty vector with room for `n` values, with the error of [`try_zeroed`]: for buffers that are filled in order.
+pub(crate) fn try_with_capacity<T>(fmt: &str, n: usize) -> Result<Vec<T>> {
+    let mut v = Vec::new();
+    match v.try_reserve_exact(n) {
+        Ok(()) => Ok(v),
+        Err(_) => no_memory(fmt, n, size_of::<T>()),
+    }
+}
+
+fn no_memory<T>(fmt: &str, n: usize, size: usize) -> Result<T> {
+    err(
+        fmt,
+        format!("cannot allocate {} bytes", n.saturating_mul(size)),
+    )
 }
 
 #[cfg(target_os = "linux")]

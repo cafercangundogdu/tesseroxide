@@ -29,9 +29,13 @@ pub(super) fn decode(bytes: &[u8]) -> Result<Image> {
                 .or(global.as_ref())
                 .map_or(256, |p| p.len() / 3);
             if w > 0 && h > 0 {
+                // giflib `DGifSlurp`: one byte per pixel whatever the depth, at most INT_MAX
+                if w > i32::MAX as usize / h {
+                    return err("gif", format!("image too large ({w}x{h})"));
+                }
                 super::check_pix_create("gif", w, h, depth_for(ncolors))?;
             }
-            let mut raster = vec![0u8; dec.buffer_size()];
+            let mut raster = super::try_zeroed("gif", dec.buffer_size())?;
             dec.read_into_buffer(&mut raster).map_err(ge)?;
             first = Some((w, h, raster, local));
         }
@@ -53,7 +57,7 @@ pub(super) fn decode(bytes: &[u8]) -> Result<Image> {
         return err("gif", "invalid palette");
     }
     let d = depth_for(ncolors) as u8;
-    let mut img = Image::new(w, h, d);
+    let mut img = Image::try_new("gif", w, h, d)?;
     img.format = ImageFormat::Gif;
     img.cmap = Some(
         pal.chunks_exact(3)

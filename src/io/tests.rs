@@ -338,9 +338,9 @@ fn png_matches_decode_png() {
 fn orientation_helpers() {
     for depth in [4u8, 8, 16, 32] {
         let mut img = Image::from_values(3, 2, depth, &[1, 2, 3, 4, 5, 6]);
-        let cw = img.rotate90(1);
+        let cw = img.rotate90("x", 1).unwrap();
         assert_eq!((cw.w, cw.h, cw.values()), (2, 3, vec![4, 1, 5, 2, 6, 3]));
-        let ccw = img.rotate90(-1);
+        let ccw = img.rotate90("x", -1).unwrap();
         assert_eq!(ccw.values(), vec![3, 6, 2, 5, 1, 4]);
         img.flip_tb();
         assert_eq!(img.values(), vec![4, 5, 6, 1, 2, 3]);
@@ -377,6 +377,11 @@ fn orientation_helpers() {
 /// PNG IHDR (+ truncated IDAT) — CRCs correct; the fuzz minimizations ref/qa/fuzz-crashes/min/png-{3,4}.bin
 /// (160 x 2424845 RGB and 159 x 4294377490 RGBA; the fuzz build does not check the CRC) have these headers.
 fn png_header(w: u32, h: u32, depth: u8, color: u8) -> Vec<u8> {
+    png_start(w, h, depth, color, &[])
+}
+
+/// [`png_header`] with `chunks` (type, data) between the IHDR and the IDAT.
+fn png_start(w: u32, h: u32, depth: u8, color: u8, chunks: &[(&[u8; 4], &[u8])]) -> Vec<u8> {
     fn crc32(d: &[u8]) -> u32 {
         let mut c = !0u32;
         for &b in d {
@@ -391,14 +396,16 @@ fn png_header(w: u32, h: u32, depth: u8, color: u8) -> Vec<u8> {
         }
         !c
     }
-    let mut v = vec![137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13];
-    let mut chunk = b"IHDR".to_vec();
-    chunk.extend(w.to_be_bytes());
-    chunk.extend(h.to_be_bytes());
-    chunk.extend([depth, color, 0, 0, 0]);
-    let crc = crc32(&chunk);
-    v.extend(&chunk);
-    v.extend(crc.to_be_bytes());
+    let mut v = vec![137, 80, 78, 71, 13, 10, 26, 10];
+    let mut ihdr = w.to_be_bytes().to_vec();
+    ihdr.extend(h.to_be_bytes());
+    ihdr.extend([depth, color, 0, 0, 0]);
+    for (name, data) in [(b"IHDR", &ihdr[..])].iter().chain(chunks) {
+        let chunk = [&name[..], data].concat();
+        v.extend((data.len() as u32).to_be_bytes());
+        v.extend(&chunk);
+        v.extend(crc32(&chunk).to_be_bytes());
+    }
     // truncated IDAT
     v.extend([0, 0, 0x0c, 0xcb, b'I', b'D', b'A', b'T', 0x78, 0x9c, 0xed]);
     v
@@ -428,6 +435,107 @@ fn png_size_limits_before_alloc() {
     // the same size at 1 bpp fits in Leptonica: the header passes, the failure is missing data
     let m = msg(&png_header(30000, 30000, 1, 0));
     assert!(!m.contains("2^31") && m != "ok", "{m}");
+}
+
+/// A palette or gray image with tRNS becomes 32 bpp: the limit applies to that size, not to the stored depth (a
+/// 40000 x 40000 1 bpp image of a few hundred kilobytes asked for 6.4 GB).
+#[test]
+fn png_trns_size_limit() {
+    let both = |b: &[u8]| {
+        [
+            decode(b).map(|_| ()).unwrap_err().to_string(),
+            crate::Pix::decode_png(b)
+                .map(|_| ())
+                .unwrap_err()
+                .to_string(),
+        ]
+    };
+    let (pal, alpha) = (&[0u8, 0, 0, 255, 255, 255][..], &[0u8, 128][..]);
+    for depth in [1, 2, 4, 8] {
+        let palette = [(b"PLTE", pal), (b"tRNS", alpha)];
+        for m in both(&png_start(40000, 40000, depth, 3, &palette)) {
+            assert!(
+                m.contains("requested bytes >= 2^31 (w = 40000, h = 40000, d = 32)"),
+                "{m}"
+            );
+        }
+        // without tRNS the packed image fits: the error is the missing data
+        for m in both(&png_start(40000, 40000, depth, 3, &palette[..1])) {
+            assert!(!m.contains("2^31"), "{m}");
+        }
+        for m in both(&png_start(40000, 40000, depth, 0, &[(b"tRNS", &[0, 0])])) {
+            assert!(m.contains("requested bytes >= 2^31"), "{m}");
+        }
+    }
+}
+
+/// The colormap removal of a 1 bpp image gives 8 or 32 bpp.
+#[test]
+fn remove_colormap_size_limit() {
+    for (blue, d) in [(40, 8), (90, 32)] {
+        let expand = |w| {
+            let mut img = Image::new(w, 1, 1);
+            img.cmap = Some(vec![[40, 40, blue, 255], [255; 4]]);
+            img.remove_colormap_based_on_src("x")
+                .map(|i| (i.w, i.depth as usize))
+        };
+        let w = (1 << 29) / d; // 2^24 words per row
+        let e = expand(w).unwrap_err().to_string();
+        assert!(e.contains("wpl >= 2^24"), "{e}");
+        assert_eq!(expand(w - 32).unwrap(), (w - 32, d));
+    }
+}
+
+#[test]
+fn gif_raster_limit() {
+    // 65535 x 65535 at 1 bpp fits in a Pix, the giflib raster (1 byte per pixel) does not
+    let mut g = b"GIF89a\xff\xff\xff\xff\x80\0\0\0\0\0\xff\xff\xff".to_vec();
+    g.extend(b",\0\0\0\0\xff\xff\xff\xff\0\x02\x02\x44\x01\0;");
+    let e = decode(&g).map(|_| ()).unwrap_err().to_string();
+    assert!(e.contains("image too large (65535x65535)"), "{e}");
+}
+
+/// `try_to_pix` / `try_into_pix`: 2^31 bytes is too large, whatever the size of the packed image.
+#[test]
+fn converted_size_limits() {
+    let sized = |w, h, depth, cmap: Option<Vec<[u8; 4]>>| {
+        // the limit is checked before the pixels are used
+        let mut i = Image::new(1, 1, depth).header_only();
+        (i.w, i.h, i.cmap) = (w, h, cmap);
+        i
+    };
+    let color: Vec<[u8; 4]> = vec![[1, 2, 3, 255]; 256];
+    for img in [
+        sized(65536, 32768, 1, None),
+        sized(65536, 32768, 1, Some(color[..2].to_vec())),
+        sized(65536, 32768, 2, None),
+        sized(65536, 32768, 4, Some(color[..16].to_vec())),
+        // 3 bytes per pixel
+        sized(26755, 26755, 8, Some(color.clone())),
+    ] {
+        let e = img.try_to_pix().map(|_| ()).unwrap_err().to_string();
+        assert!(e.contains("2^31 bytes or more"), "{e}");
+        let e = img.try_into_pix().map(|_| ()).unwrap_err().to_string();
+        assert!(e.contains("2^31 bytes or more"), "{e}");
+    }
+    assert!(check_converted(26754, 26754, 3).is_ok());
+    assert!(check_converted(usize::MAX, 2, 1).is_err());
+}
+
+/// Memory that is not available is an error, not an abort.
+#[test]
+fn allocation_failure() {
+    let all = isize::MAX as usize;
+    for m in [
+        try_zeroed::<u8>("x", all).unwrap_err().to_string(),
+        try_zeroed::<u32>("x", usize::MAX).unwrap_err().to_string(),
+        try_with_capacity::<u8>("x", all).unwrap_err().to_string(),
+    ] {
+        assert!(m.contains("cannot allocate"), "{m}");
+    }
+    assert_eq!(try_zeroed::<u32>("x", 3).unwrap(), [0; 3]);
+    assert!(try_zeroed::<u8>("x", 0).unwrap().is_empty());
+    assert!(try_with_capacity::<u8>("x", 3).unwrap().capacity() >= 3);
 }
 
 #[test]

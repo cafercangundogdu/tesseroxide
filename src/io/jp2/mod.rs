@@ -123,6 +123,11 @@ fn read_resolution(d: &[u8]) -> (i32, i32) {
     ((xres + 0.5) as i32, (yres + 0.5) as i32)
 }
 
+/// `n` zero samples, or an error if the memory is not available (see [`super::try_zeroed`]).
+fn zero_samples(n: usize) -> std::result::Result<Vec<i32>, String> {
+    super::try_zeroed("jp2", n).map_err(|_| format!("cannot allocate {n} samples"))
+}
+
 /// Components decoded with OpenJPEG (`opj_image_t`).
 pub(super) fn opj_decode(
     d: &[u8],

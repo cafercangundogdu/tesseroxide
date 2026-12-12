@@ -27,6 +27,7 @@
 //! identical to the gray operations and `lum(v,v,v) == v`, so the result is bit-identical (in colour nets the engine
 //! rebuilds r=g=b with `pixConvertTo32`).
 use crate::error::{Error, Result};
+use crate::io::{check_converted, try_with_capacity, try_zeroed};
 pub use crate::netinput::{Pix, Rgb};
 use crate::preprocess::Gray;
 
@@ -136,8 +137,8 @@ fn rgb_to_gray(c: &Rgb) -> Gray {
     Pix::Rgb(c.clone()).to_gray()
 }
 
-fn blend_rgba(w: usize, h: usize, rgba: &[u8]) -> Rgb {
-    let mut data = Vec::with_capacity(w * h * 3);
+fn blend_rgba(w: usize, h: usize, rgba: &[u8]) -> Result<Rgb> {
+    let mut data = try_with_capacity("rgba", w * h * 3)?;
     for p in rgba.chunks_exact(4) {
         data.extend_from_slice(&[
             blend_on_white(p[0], p[3]),
@@ -145,7 +146,7 @@ fn blend_rgba(w: usize, h: usize, rgba: &[u8]) -> Rgb {
             blend_on_white(p[2], p[3]),
         ]);
     }
-    Rgb { w, h, data }
+    Ok(Rgb { w, h, data })
 }
 
 /// Reduces to a gray Pix if r==g==b (result bit-identical; see the module note).
@@ -180,7 +181,7 @@ impl Gray {
     /// From an RGBA buffer: blend onto white + luminance (see the `from_rgb` note).
     pub fn from_rgba(w: usize, h: usize, rgba: &[u8]) -> Result<Gray> {
         check_len(w, h, 4, rgba.len())?;
-        Ok(rgb_to_gray(&blend_rgba(w, h, rgba)))
+        Ok(rgb_to_gray(&blend_rgba(w, h, rgba)?))
     }
     /// Loads a PNG file as gray (luminance at full resolution if colour). For colour PNGs use `Pix::open`
     /// for a bit-identical result with Tesseract.
@@ -206,7 +207,7 @@ impl Pix {
     /// From an RGBA buffer; alpha is blended onto a white background as in Tesseract's PNG path.
     pub fn from_rgba(w: usize, h: usize, rgba: &[u8]) -> Result<Pix> {
         check_len(w, h, 4, rgba.len())?;
-        Ok(Pix::Rgb(blend_rgba(w, h, rgba)))
+        Ok(Pix::Rgb(blend_rgba(w, h, rgba)?))
     }
     /// Decodes in-memory PNG data (Leptonica `pixReadMemPng` + Tesseract `SetImage` conversions).
     pub fn decode_png(bytes: &[u8]) -> Result<Pix> {
@@ -223,11 +224,17 @@ impl Pix {
         crate::io::png::check_header(rd.info())?;
         let palette = rd.info().palette.as_ref().map(|p| p.to_vec());
         let trns: Option<Vec<u8>> = rd.info().trns.as_ref().map(|t| t.to_vec());
-        let mut buf = vec![0; rd.output_buffer_size()];
+        let mut buf = try_zeroed("png", rd.output_buffer_size())?;
         let fi = rd.next_frame(&mut buf).map_err(pe)?;
         let (w, h) = (fi.width as usize, fi.height as usize);
         let depth = fi.bit_depth as u8 as usize;
         let ls = fi.line_size;
+        // the result can be up to 24 times as large as the image in the file (1 bpp with a colour palette)
+        let gray = || -> Result<Gray> {
+            check_converted(w, h, 1)?;
+            let data = try_zeroed("png", w * h)?;
+            Ok(Gray { w, h, data })
+        };
         // sub-byte pixel read (MSB first)
         let sub = |y: usize, x: usize| -> usize {
             let row = &buf[y * ls..];
@@ -242,11 +249,9 @@ impl Pix {
             png::ColorType::Grayscale => {
                 if trns.is_some() {
                     // Leptonica: 1-channel without palette but with tRNS = "fully transparent" RGBA -> pixRemoveAlpha -> white
-                    Pix::Gray(Gray {
-                        w,
-                        h,
-                        data: vec![255; w * h],
-                    })
+                    let mut g = gray()?;
+                    g.data.fill(255);
+                    Pix::Gray(g)
                 } else {
                     let k = match depth {
                         1 => 255, // 1 bpp: png 0 = black -> 8 bpp 0; 1 -> 255
@@ -254,7 +259,7 @@ impl Pix {
                         4 => 17,  // pixConvert4To8
                         _ => 1,
                     };
-                    let mut g = Gray::new(w, h);
+                    let mut g = gray()?;
                     for y in 0..h {
                         for x in 0..w {
                             g.data[y * w + x] = (sub(y, x) * k) as u8;
@@ -264,7 +269,7 @@ impl Pix {
                 }
             }
             png::ColorType::GrayscaleAlpha => {
-                let mut g = Gray::new(w, h);
+                let mut g = gray()?;
                 for y in 0..h {
                     let row = &buf[y * ls..];
                     for x in 0..w {
@@ -274,18 +279,18 @@ impl Pix {
                 Pix::Gray(g)
             }
             png::ColorType::Rgb => {
-                let mut data = Vec::with_capacity(w * h * 3);
+                let mut data = try_with_capacity("png", w * h * 3)?;
                 for y in 0..h {
                     data.extend_from_slice(&buf[y * ls..y * ls + w * 3]);
                 }
                 collapse(Rgb { w, h, data })
             }
             png::ColorType::Rgba => {
-                let mut rgba = Vec::with_capacity(w * h * 4);
+                let mut rgba = try_with_capacity("png", w * h * 4)?;
                 for y in 0..h {
                     rgba.extend_from_slice(&buf[y * ls..y * ls + w * 4]);
                 }
-                collapse(blend_rgba(w, h, &rgba))
+                collapse(blend_rgba(w, h, &rgba)?)
             }
             png::ColorType::Indexed => {
                 let pal =
@@ -304,7 +309,7 @@ impl Pix {
                 }); // pixcmapHasColor
                 if let Some(tr) = &trns {
                     // palette with tRNS -> RGBA (missing alpha entries opaque) -> blend onto white
-                    let mut rgba = Vec::with_capacity(w * h * 4);
+                    let mut rgba = try_with_capacity("png", w * h * 4)?;
                     for y in 0..h {
                         for x in 0..w {
                             let i = sub(y, x);
@@ -317,10 +322,11 @@ impl Pix {
                             ]);
                         }
                     }
-                    collapse(blend_rgba(w, h, &rgba))
+                    collapse(blend_rgba(w, h, &rgba)?)
                 } else if has_color && (depth == 8 || depth == 1) {
                     // 8 bpp: pixScale expands the palette to full colour; 1 bpp: REMOVE_CMAP_BASED_ON_SRC at read time
-                    let mut data = Vec::with_capacity(w * h * 3);
+                    check_converted(w, h, 3)?;
+                    let mut data = try_with_capacity("png", w * h * 3)?;
                     for y in 0..h {
                         for x in 0..w {
                             data.extend_from_slice(&color(sub(y, x)));
@@ -338,7 +344,7 @@ impl Pix {
                     for v in gm.iter_mut().skip(ncol) {
                         *v = 0; // graymap calloc: indices outside the palette are 0
                     }
-                    let mut g = Gray::new(w, h);
+                    let mut g = gray()?;
                     for y in 0..h {
                         for x in 0..w {
                             g.data[y * w + x] = gm[sub(y, x)];

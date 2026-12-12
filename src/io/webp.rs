@@ -19,10 +19,9 @@ pub(super) fn decode(bytes: &[u8]) -> Result<Image> {
     let (w, h) = (w as usize, h as usize);
     let alpha = dec.has_alpha();
     let n = if alpha { 4 } else { 3 };
-    super::check_pix_create("webp", w, h, 32)?;
-    let mut buf = vec![0u8; w * h * n];
+    let mut img = Image::try_new("webp", w, h, 32)?;
+    let mut buf = super::try_zeroed("webp", w * h * n)?;
     dec.read_image(&mut buf).map_err(we)?;
-    let mut img = Image::new(w, h, 32);
     img.format = ImageFormat::WebP;
     if alpha {
         img.spp = 4;

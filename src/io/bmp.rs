@@ -76,8 +76,7 @@ pub(super) fn decode(d: &[u8]) -> Result<Image> {
     }
     let (w, h) = (width as usize, height as usize);
     let pd = if depth == 24 { 32 } else { depth as u8 };
-    super::check_pix_create("bmp", w, h, pd as u32)?;
-    let mut img = Image::new(w, h, pd);
+    let mut img = Image::try_new("bmp", w, h, pd)?;
     img.xres = (xres as f32 as f64 / 39.37 + 0.5) as i32;
     img.yres = (yres as f32 as f64 / 39.37 + 0.5) as i32;
     img.format = ImageFormat::Bmp;
@@ -134,7 +133,7 @@ pub(super) fn decode(d: &[u8]) -> Result<Image> {
         img.flip_tb();
     }
     if depth == 1 && img.cmap.is_some() {
-        img = img.remove_colormap_based_on_src();
+        img = img.remove_colormap_based_on_src("bmp")?;
     }
     Ok(img)
 }

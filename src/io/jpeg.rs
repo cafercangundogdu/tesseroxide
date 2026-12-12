@@ -731,7 +731,7 @@ impl State {
             c.dw = (w * c.h).div_ceil(hmax);
             c.dh = (h * c.v).div_ceil(vmax);
             if lossless {
-                c.lsamp = vec![0; c.dw * c.dh];
+                c.lsamp = super::try_zeroed("jpeg", c.dw * c.dh)?;
             }
         }
         self.frame = Some(Frame {
@@ -862,9 +862,9 @@ impl State {
                     c.streamed = true;
                     c.coefs = vec![0; c.bw * c.v * 64];
                     c.pstride = c.wib * 8;
-                    c.plane = Vec::with_capacity(c.pstride * c.hib * 8);
+                    c.plane = super::try_with_capacity("jpeg", c.pstride * c.hib * 8)?;
                 } else {
-                    c.coefs = vec![0; c.bw * c.bh * 64];
+                    c.coefs = super::try_zeroed("jpeg", c.bw * c.bh * 64)?;
                 }
             }
         }
@@ -1940,15 +1940,13 @@ fn lossless_scan(
 ) -> Result<usize> {
     let nsc = s.sc.len();
     // per-component difference plane (MCU padded)
-    let mut diffs: Vec<(usize, Vec<i32>)> =
-        s.sc.iter()
-            .map(|&(ci, _, _)| {
-                let c = &f.comps[ci];
-                let bw = if nsc == 1 { c.wib } else { f.mcux * c.h };
-                let bh = if nsc == 1 { c.hib } else { f.mcuy * c.v };
-                (bw, vec![0i32; bw * bh])
-            })
-            .collect();
+    let mut diffs: Vec<(usize, Vec<i32>)> = Vec::with_capacity(nsc);
+    for &(ci, _, _) in s.sc {
+        let c = &f.comps[ci];
+        let bw = if nsc == 1 { c.wib } else { f.mcux * c.h };
+        let bh = if nsc == 1 { c.hib } else { f.mcuy * c.v };
+        diffs.push((bw, super::try_zeroed("jpeg", bw * bh)?));
+    }
     let mut restart_row = vec![false; s.mcus_y];
     let mut br = Bits::new(d, start);
     let mut restarts_to_go = s.restart;
@@ -2010,7 +2008,7 @@ fn lossless_scan(
         let (dw, dh) = (c.dw, c.dh);
         // iMCU row: 1 MCU row in a multi-scan (v sample rows), v MCU rows in a single scan
         let group = c.v;
-        let mut undiff = vec![0i32; dw * dh];
+        let mut undiff: Vec<i32> = super::try_zeroed("jpeg", dw * dh)?;
         let mut first_pending = true;
         for g in 0..dh.div_ceil(group) {
             let rows_mcu = if nsc == 1 {
@@ -2059,7 +2057,9 @@ fn lossless_scan(
                 }
             }
         }
-        c.lsamp = undiff.iter().map(|&v| (v << s.al) as u8).collect();
+        for (o, &v) in c.lsamp.iter_mut().zip(&undiff) {
+            *o = (v << s.al) as u8;
+        }
         c.quant = Some([1; 64]); // "scanned" flag
     }
     Ok(br.marker_pos())
@@ -2515,7 +2515,7 @@ struct Planar {
 
 /// Decodes a JPEG. `tables`: a abbreviated table stream to be preloaded, such as TIFF `JPEGTables`.
 pub fn decode_raw(bytes: &[u8], tables: Option<&[u8]>, mode: ColorMode) -> Result<Decoded> {
-    Ok(decode_planar(bytes, tables, mode)?.interleave())
+    decode_planar(bytes, tables, mode)?.interleave()
 }
 
 // Test hook: decode without single-scan streaming, to compare against the streaming path.
@@ -2605,7 +2605,7 @@ fn decode_planar_with(
             (std::mem::take(&mut c.plane), c.pstride)
         } else {
             let stride = c.bw * 8;
-            let mut plane = vec![0u8; stride * c.bh * 8];
+            let mut plane = super::try_zeroed("jpeg", stride * c.bh * 8)?;
             // converting only the real blocks (width_in_blocks x height_in_blocks) is enough
             idct_component(&c, &q, &mut plane, stride);
             (plane, stride)
@@ -2638,9 +2638,9 @@ fn decode_planar_with(
 impl Planar {
     /// libjpeg output buffer: line by line, components interleaved (including colour conversion)
     #[allow(clippy::needless_range_loop)] // per-pixel component gather
-    fn interleave(self) -> Decoded {
+    fn interleave(self) -> Result<Decoded> {
         let (w, h, nc, ycc) = (self.w, self.h, self.planes.len(), self.ycc);
-        let mut data = Vec::with_capacity(w * h * nc);
+        let mut data = super::try_with_capacity("jpeg", w * h * nc)?;
         let t = color::ycc_tables();
         let mut bufs = vec![Vec::new(); nc];
         let mut cs = Vec::new();
@@ -2669,7 +2669,7 @@ impl Planar {
                 }
             }
         }
-        Decoded {
+        Ok(Decoded {
             w,
             h,
             ncomp: nc,
@@ -2679,7 +2679,7 @@ impl Planar {
             y_density: self.yd,
             saw_adobe: self.adobe,
             ycc,
-        }
+        })
     }
 }
 
@@ -2699,14 +2699,14 @@ pub(crate) fn decode_leptonica(bytes: &[u8]) -> Result<Image> {
     // common paths: gray and 3-component YCbCr/RGB directly from the planes (no intermediate interleaved buffer)
     let mut img = if pl.planes.len() == 1 {
         let p = &pl.planes[0];
-        let mut data = Vec::with_capacity(w * h);
+        let mut data = super::try_with_capacity("jpeg", w * h)?;
         let (mut b, mut cs) = (Vec::new(), Vec::new());
         for y in 0..h {
             data.extend_from_slice(&p.row(y, &mut b, &mut cs)[..w]);
         }
         Image::from_raster(w, h, 8, data)
     } else if pl.planes.len() == 3 {
-        let mut data: Vec<u32> = Vec::with_capacity(w * h);
+        let mut data: Vec<u32> = super::try_with_capacity("jpeg", w * h)?;
         let planes = &pl.planes;
         let ycc = pl.ycc;
         let t = color::ycc_tables();
@@ -2751,8 +2751,8 @@ pub(crate) fn decode_leptonica(bytes: &[u8]) -> Result<Image> {
         unsafe { data.set_len(w * h) };
         Image::from_words(w, h, data)
     } else {
-        let d = pl.interleave();
-        let mut img = Image::new(w, h, 32);
+        let d = pl.interleave()?;
+        let mut img = Image::try_new("jpeg", w, h, 32)?;
         for (o, p) in img.words_mut().iter_mut().zip(d.data.chunks_exact(d.ncomp)) {
             let (r, g, b) = if d.ncomp == 3 {
                 (p[0] as i32, p[1] as i32, p[2] as i32)
@@ -2848,7 +2848,7 @@ mod simd_tests {
                     "eoi={} eof={} ms={}",
                     p.eoi, p.scan_ran_to_eof, p.multi_scan
                 );
-                let d = p.interleave();
+                let d = p.interleave().unwrap();
                 let mut h: u64 = 0xcbf2_9ce4_8422_2325;
                 for &b in &d.data {
                     h = (h ^ b as u64).wrapping_mul(0x100_0000_01b3);

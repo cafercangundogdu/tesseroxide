@@ -272,8 +272,7 @@ pub(super) fn decode(data: &[u8]) -> Result<Image> {
     let mut c = Cur { d: data, i: 0 };
     let hd = header(&mut c)?;
     let (w, h) = (hd.w, hd.h);
-    super::check_pix_create("pnm", w, h, hd.d as u32)?;
-    let mut img = Image::new(w, h, hd.d);
+    let mut img = Image::try_new("pnm", w, h, hd.d)?;
     img.format = ImageFormat::Pnm;
     let mask = if hd.d == 32 {
         u32::MAX
