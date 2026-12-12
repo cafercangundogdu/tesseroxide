@@ -37,7 +37,8 @@ Run from the repository root. `ref/` is the local, uncommitted reference tree (s
 
 1. **Advisories** — `cargo audit` and `cargo audit -f fuzz/Cargo.lock`: no vulnerabilities. Before bumping a
    decoder dependency, rerun the image corpus (step 3): the readers must stay pixel-identical to Leptonica.
-2. **Tests** — `cargo test --release --workspace`: all green.
+2. **Tests** — `cargo test --release --workspace`: all green. CI tests the root package on every platform, and
+   the C library and the Python module in the `reference (linux-x86_64-gcc13)` job.
 3. **Reference tests** (need `ref/`):
    - `TESSEROXIDE_REF=<ref> cargo test --release` (forward, preprocessing, beam, end to end, PSM 13 corpus);
    - `TESSEROXIDE_IO_REF=<ref>/io cargo test --release --lib io::` (image readers vs Leptonica dumps: every
@@ -48,16 +49,20 @@ Run from the repository root. `ref/` is the local, uncommitted reference tree (s
    Windows x86-64 green on the release commit. The release notes must not claim CI coverage that the
    release commit does not have. The Docker reference suite (`docker/run.sh`, `docker/ref_suite.sh`)
    reproduces the Linux arm64/x86_64 reference jobs locally; it does not cover Windows.
-5. **C ABI** — `capi/examples/build.sh && capi/examples/compare.sh eng 7 <line images>` and
-   `capi/examples/compare.sh eng 3 <page images>`: Pix and raw buffer modes identical to the same program
-   linked against libtesseract. Header current:
+5. **C ABI** — `capi/examples/build.sh && capi/examples/compare.sh eng 7 <line images>`,
+   `capi/examples/compare.sh eng 3 <page images>` and `capi/examples/compare.sh osd 0 <page images>`: exit
+   status 0, that is, text, words, boxes and confidences in Pix and raw buffer modes, and OSD, are identical to
+   the same program linked against libtesseract. CI does this in the `reference (linux-x86_64-gcc13)` job.
+   Header current:
    `(cd capi && cbindgen --config cbindgen.toml --crate tesseroxide-capi --output include/tesseract/capi.h) && scripts/fmt.sh && git diff --exit-code capi/include`
    (the header is kept in clang-format style, so format it after generating).
-6. **Python** — `pip install maturin && maturin build --release -m python/Cargo.toml`, install the wheel,
-   `pytest python/tests` (corpus and pytesseract-CLI comparisons run with `TESSEROXIDE_CORPUS` and
-   `TESSEROXIDE_CLI` set). The wheel must contain `*.dist-info/licenses/LICENSE`, `NOTICE`,
-   `THIRD-PARTY-LICENSES` and `licenses/README.ijg` (`unzip -l target/wheels/*.whl`). The files in `python/` are
-   copies of the root files (maturin does not accept license files outside `python/`):
+6. **Python** — `pip install maturin && maturin build --release -m python/Cargo.toml`, install the wheel and
+   `python/tests/requirements.txt`, `pytest python/tests` (corpus and pytesseract-CLI comparisons run with
+   `TESSEROXIDE_CORPUS` and `TESSEROXIDE_CLI` set). CI does this in the `reference (linux-x86_64-gcc13)` job,
+   in a clean environment with Tesseract 5.5.4 on `PATH`; a skipped test fails it. The wheel must contain
+   `*.dist-info/licenses/LICENSE`, `NOTICE`, `THIRD-PARTY-LICENSES` and `licenses/README.ijg`
+   (`unzip -l target/wheels/*.whl`). The files in `python/` are copies of the root files (maturin does not
+   accept license files outside `python/`):
    `cmp LICENSE python/LICENSE && cmp NOTICE python/NOTICE && cmp THIRD-PARTY-LICENSES python/THIRD-PARTY-LICENSES && cmp licenses/README.ijg python/licenses/README.ijg`.
 7. **pytesseract** — pytesseract's own test suite with `tesseroxide` as `tesseract` on `PATH` (e.g. a
    directory with a `tesseract` symlink to `target/release/tesseroxide`, prepended to `PATH`) and pandas
