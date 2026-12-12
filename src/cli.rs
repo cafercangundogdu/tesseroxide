@@ -43,9 +43,10 @@ const OEM_HELP: &str = "OCR Engine modes (OEM):
   3|default                 Default, based on what is available.
 ";
 
+/// As in Tesseract's default build. Its note that the OSD modes are disabled is printed only by builds without
+/// the legacy engine, where PSM 0/1/12 do not work; here they do.
 fn print_help_for_psm() {
     print!("{PSM_HELP}");
-    println!("\nNOTE: The OSD modes are currently disabled.");
 }
 
 fn print_help_for_oem() {
@@ -87,7 +88,8 @@ OCR options:
   --user-patterns PATH  Specify the location of user patterns file.
   --dpi VALUE           Specify DPI for input image.
   --loglevel LEVEL      Specify logging level. LEVEL can be
-                        ALL, TRACE, DEBUG, INFO, WARN, ERROR, FATAL or OFF.
+                        ALL, TRACE, DEBUG, INFO, WARN, ERROR, FATAL or OFF
+                        (tesseroxide: accepted, no effect).
   -l LANG[+LANG]        Specify language(s) used for OCR.
   -c VAR=VALUE          Set value for config variables.
                         Multiple -c arguments are allowed.
