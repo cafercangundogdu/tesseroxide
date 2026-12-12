@@ -234,21 +234,19 @@ for step in $STEPS; do
           "$X/tessinput" "$f" "$IO/$3/$b" >"$IO/$3/$b.pages" 2>/dev/null || echo 0 >"$IO/$3/$b.pages"
         done
       done
-      # OpenJPEG component dumps: on aarch64 the library path is named `cdumps_brew` (fused), on x86 `cdumps_nofma`
-      # (SSE, separate); the other is symlinked to the macOS reference (the FMA-less source build is platform-independent).
+      # OpenJPEG component dumps: `cdumps_brew` from a library with fused multiply-add (aarch64, x86-64-v3),
+      # `cdumps_nofma` from one without (x86-64 SSE). With a fused library the other is symlinked to the macOS
+      # reference, if there is one (the FMA-less source build is platform-independent).
       if [ -x "$X/opjdump" ]; then
-        if [ "$arch" = arm64 ]; then
+        own=cdumps_nofma
+        if [ "$arch" = arm64 ] || ${CC:-gcc} -dM -E -x c /dev/null | grep -q __FMA__; then
           own=cdumps_brew
-          other=cdumps_nofma
-        else
-          own=cdumps_nofma
-          other=cdumps_brew
+          [ -d "$REF/io/jp2/cdumps_nofma" ] && ln -sfn "$REF/io/jp2/cdumps_nofma" "$IO/jp2/cdumps_nofma"
         fi
         mkdir -p "$IO/jp2/$own"
         for f in "$IO/jp2/files"/*; do
           "$X/opjdump" "$f" "$IO/jp2/$own/$(basename "$f")" 2>/dev/null || echo 0 >"$IO/jp2/$own/$(basename "$f")"
         done
-        [ "$arch" = arm64 ] && ln -sfn "$REF/io/jp2/$other" "$IO/jp2/$other"
       fi
     fi
     # OSD (ref/osd/expected.sh flow): the same list, this platform's CLI
