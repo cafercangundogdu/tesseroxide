@@ -48,7 +48,7 @@ PSM 0/1/3/4/6/11/12, eng/heb/ara/hin/... and language combinations), comparing
 | `ccstruct/image.h`, `ccstruct/points.h`, `ccstruct/quspline.{cpp,h}`, `ccstruct/ratngs.h` (move ctors), `ccstruct/matrix.h` (move ctor), `ccutil/clst.h`, `ccutil/elst.h`, `ccutil/kdpair.h`, `ccstruct/pageres.h`, `classify/{cluster,featdefs,ocrfeatures}.h` | constexpr / initialization / pragmas |
 | `ccstruct/matrix.h` `ResizeNoInit` / `DeSerializeSize`, `ccutil/genericvector.h` `read` | 64-bit size arithmetic, size and remaining-bytes checks (corrupt models; covered by the model-load row above) |
 | `ccstruct/pageres.cpp` `internal_forward` | dropped a dead `new_block = false` assignment |
-| `ccstruct/pageres.cpp` `ReplaceCurrentWord` | multi-language: a language that returns no words passes back its retry copy, which shared the input `WERD` (deleted → use-after-free); now it gets its own `WERD` with a fake blob per input blob. tesseroxide models that word as a fake word with the input word's box (`src/multilang.rs` `fake_word`) and has no shared ownership. Not reached by any test input (see "Not verified") |
+| `ccstruct/pageres.cpp` `ReplaceCurrentWord` | multi-language: a language that returns no words passes back its retry copy, which shared the input `WERD` (deleted → use-after-free); now it gets its own `WERD` with a fake blob per input blob. tesseroxide models that word as a fake word with the input word's box (`src/multilang.rs` `fake_word`) and has no shared ownership. Compared on 2026-12-12: such a word is the result in 462 of 8,528 runs with two languages, with text and TSV as in 5.5.4 |
 | `ccstruct/ratngs.{cpp,h}`, `ccstruct/pageres.cpp` `FakeWordFromRatings` | worst certainty `-FLT_MAX` → `kBadCertainty` (-100000): `make_bad()` (zero-blob `SetupFake`, dictionary/legacy paths) and blobs without choices; LSTM words always carry a choice per blob. Word confidences are clipped to 0 either way |
 | `ccutil/indexmapbidi.{cpp,h}` | bounds checks and validation of `IndexMapBiDi` files — shape-table / training only, not used by tesseroxide (OSD models without a shape table) |
 | `ccutil/unichar.cpp` `UTF8ToUTF32` | truncated trailing sequence rejected instead of reading past the end (#4495); identical for valid UTF-8 |
@@ -79,9 +79,8 @@ PSM 0/1/3/4/6/11/12, eng/heb/ara/hin/... and language combinations), comparing
   legacy engine, which tesseroxide does not have (it reports `Failed loading language '<lang>' (<reason>)`).
   Without a legacy unicharset the 5.5.4 lines are reproduced. OEM 0/2 on an LSTM-only model: 5.5.4
   fails (legacy components missing), tesseroxide uses LSTM (with a warning on the file-based path).
-- `ReplaceCurrentWord` multi-language fake-word case, `normmatch.cpp` overlong lines, `tospace.cpp`
-  `space_size == 0` and `cjkpitch.cpp` out-of-range values: ported or analysed from the code, no test input
-  reaches them.
+- `normmatch.cpp` overlong lines, `tospace.cpp` `space_size == 0` and `cjkpitch.cpp` out-of-range values: ported
+  or analysed from the code, no test input reaches them.
 - `-c tessedit_pageseg_mode=2` (PSM 2 from a variable, not `--psm 2`) with the tsv, hOCR or PDF renderer:
   5.5.4 segfaults after the document header (the renderer reads a page that `AnalyseLayout` left
   unrecognized); tesseroxide recognizes the page as `Recognize` does for txt and writes the full output.
