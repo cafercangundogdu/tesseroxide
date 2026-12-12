@@ -47,6 +47,8 @@ pub(super) fn decode(bytes: &[u8]) -> Result<Image> {
         },
     );
     dec.set_transformations(png::Transformations::STRIP_16);
+    // not used, and it would be decompressed up to the byte limit
+    dec.set_ignore_iccp_chunk(true);
     let mut rd = dec.read_info().map_err(pe)?;
     check_header(rd.info())?;
     let info = rd.info();

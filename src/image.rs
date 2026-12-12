@@ -219,6 +219,8 @@ impl Pix {
             },
         );
         dec.set_transformations(png::Transformations::STRIP_16);
+        // not used, and it would be decompressed up to the byte limit
+        dec.set_ignore_iccp_chunk(true);
         let mut rd = dec.read_info().map_err(pe)?;
         // libpng + Leptonica size limits, before the output buffer is allocated
         crate::io::png::check_header(rd.info())?;

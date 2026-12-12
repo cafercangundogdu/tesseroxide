@@ -127,6 +127,41 @@ fn bench() {
     }
 }
 
+/// Main header of a codestream with `tiles` tiles of 1 x 1 pixel and `comps` components, up to the first SOT marker.
+fn main_header(tiles: u32, comps: u16) -> Vec<u8> {
+    let mut siz = vec![0, 0];
+    for v in [tiles, 1, 0, 0, 1, 1, 0, 0] {
+        siz.extend(v.to_be_bytes());
+    }
+    siz.extend(comps.to_be_bytes());
+    siz.extend([7, 1, 1].repeat(comps as usize));
+    let mut d = vec![0xff, 0x4f];
+    for (marker, body) in [
+        (0x51, &siz[..]),
+        (0x52, &[0, 0, 0, 1, 0, 0, 4, 4, 0, 1]),
+        (0x5c, &[0x40, 0x40]),
+        (0x90, &[0, 0, 0, 0, 0, 0, 0, 1]),
+    ] {
+        d.extend([0xff, marker]);
+        d.extend((body.len() as u16 + 2).to_be_bytes());
+        d.extend(body);
+    }
+    d
+}
+
+/// Every tile has its own parameters for every component: a 49 KB header could ask for more than a terabyte.
+#[test]
+fn tile_component_limit() {
+    for (tiles, comps) in [(65535, 16384), (2000, 16384), (17, 16384), (65535, 5)] {
+        let e = super::opj_decode(&main_header(tiles, comps), true).unwrap_err();
+        assert_eq!(e, "too many tiles and components", "{tiles} x {comps}");
+    }
+    for (tiles, comps) in [(16, 16384), (65535, 4), (1, 1)] {
+        let e = super::opj_decode(&main_header(tiles, comps), true).unwrap_err();
+        assert_ne!(e, "too many tiles and components", "{tiles} x {comps}");
+    }
+}
+
 /// OpenJPEG component dumps (`ref/io/jp2/cdumps_*`, opjdump.c): Homebrew arm64 (fmadd; an x86-64-v3 GCC build
 /// gives the same dumps, checked with `TESSEROXIDE_X86_MARCH=x86-64-v3`) and a source build without FMA (the
 /// counterpart of the x86-64 SSE path; `FORCE_UNFUSED`). Independently of the

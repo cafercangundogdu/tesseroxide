@@ -693,7 +693,9 @@ fn lzma(src: &[u8], need: usize) -> Result<Vec<u8>> {
         }
     }
     let mut sink = Sink(Vec::with_capacity(need.min(1 << 20)), need);
-    let _ = lzma_rs::lzma2_decompress(&mut &hdr[hsize..], &mut sink);
+    let data = &hdr[hsize..];
+    let data = &data[..lzma2_prefix(data, need)];
+    let _ = lzma_rs::lzma2_decompress(&mut std::io::Read::chain(data, &[0u8][..]), &mut sink);
     let mut out = sink.0;
     if out.len() < need {
         return err("tiff lzma", "insufficient data");
@@ -705,6 +707,31 @@ fn lzma(src: &[u8], need: usize) -> Result<Vec<u8>> {
         }
     }
     Ok(out)
+}
+
+/// Length of the LZMA2 chunks at the start of `src` that produce the first `need` bytes. lzma-rs keeps its whole
+/// output in memory until the next dictionary reset, so it must not be given more chunks than the strip needs
+/// (a few hundred kilobytes can expand to gigabytes).
+fn lzma2_prefix(src: &[u8], need: usize) -> usize {
+    let (mut pos, mut out) = (0, 0);
+    while out < need {
+        let be16 = |hi: u8, lo: u8| u16::from_be_bytes([hi, lo]) as usize;
+        match *src.get(pos..).unwrap_or(&[]) {
+            // uncompressed chunk: size - 1, data
+            [1 | 2, a, b, ..] => {
+                out += be16(a, b) + 1;
+                pos += 3 + be16(a, b) + 1;
+            }
+            // LZMA chunk: unpacked size - 1 (21 bits), packed size - 1, properties (if reset), data
+            [c, a, b, d, e, ..] if c >= 0x80 => {
+                out += ((c as usize & 0x1f) << 16 | be16(a, b)) + 1;
+                pos += 5 + (c >> 6 & 1) as usize + be16(d, e) + 1;
+            }
+            // end marker, invalid or cut: left to the decoder
+            _ => return src.len(),
+        }
+    }
+    pos.min(src.len())
 }
 
 /// Predictor 2 undo (libtiff `PredictorDecodeTile` + `horAcc8/16`): the decoded data is split into
@@ -1945,5 +1972,42 @@ mod zstd_tests {
         let out = super::zstd(&src, 65_540).unwrap();
         assert_eq!(out.len(), 65_540);
         assert!(out.iter().all(|&b| b == b'A'));
+    }
+}
+
+/// lzma-rs returns nothing before the end of the data or a dictionary reset: it only gets the chunks a strip needs.
+#[cfg(test)]
+mod lzma_tests {
+    /// Uncompressed LZMA2 chunk: `n` bytes `b`.
+    fn chunk(control: u8, b: u8, n: usize) -> Vec<u8> {
+        let mut v = vec![control];
+        v.extend(((n - 1) as u16).to_be_bytes());
+        v.resize(3 + n, b);
+        v
+    }
+
+    #[test]
+    fn decodes_only_the_chunks_of_the_strip() {
+        let (a, b) = (chunk(1, b'a', 1000), chunk(2, b'b', 1000));
+        // stream header, block header (LZMA2 filter), two chunks, an invalid control byte
+        let mut src = vec![0xFD, b'7', b'z', b'X', b'Z', 0, 0, 0, 0, 0, 0, 0];
+        src.extend([2, 0, 0x21, 1, 8, 0, 0, 0, 0, 0, 0, 0]);
+        src.extend([&a[..], &b, &[0x7f]].concat());
+        let out = super::lzma(&src, 1500).unwrap();
+        assert_eq!(out, [vec![b'a'; 1000], vec![b'b'; 500]].concat());
+        assert!(super::lzma(&src, 2001).is_err());
+
+        let data = &src[24..];
+        assert_eq!(super::lzma2_prefix(data, 1), a.len());
+        assert_eq!(super::lzma2_prefix(data, 1000), a.len());
+        assert_eq!(super::lzma2_prefix(data, 1001), a.len() + b.len());
+        assert_eq!(super::lzma2_prefix(data, 2001), data.len());
+        // LZMA chunks: 2 MiB from 10 bytes, with and without a properties byte
+        let full = [0xff, 0xff, 0xff, 0, 9, 0x5d, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+        let more = [0x9f, 0xff, 0xff, 0, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+        let data = [&full[..], &more, &more].concat();
+        assert_eq!(super::lzma2_prefix(&data, 1 << 21), 16);
+        assert_eq!(super::lzma2_prefix(&data, (1 << 21) + 1), 31);
+        assert_eq!(super::lzma2_prefix(&data[..20], (1 << 21) + 1), 20);
     }
 }

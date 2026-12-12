@@ -52,6 +52,9 @@ const MS_SOP: u32 = 0xff91;
 
 /// Upper bound on the total number of samples in the output image (against corrupt/oversized files; 2^28 = 1 GiB i32)
 pub(super) const MAX_IMAGE_SAMPLES: u64 = 1 << 28;
+/// Upper bound on tiles x components: every tile gets its own parameters for every component (about 1 KB each).
+/// Enough for the 65535 tiles the format allows with 4 components.
+const MAX_TILE_COMPS: usize = 1 << 18;
 
 const ST_MHSIZ: u32 = 0x0002;
 const ST_MH: u32 = 0x0004;
@@ -356,6 +359,9 @@ impl J2k {
             return Err("invalid tile count".into());
         }
         let nt = (cp.tw * cp.th) as usize;
+        if nt * nb_comp > MAX_TILE_COMPS {
+            return Err("too many tiles and components".into());
+        }
         cp.tcps = vec![Tcp::default(); nt];
         self.default_tcp.tccps = vec![Tccp::default(); nb_comp];
         for (i, c) in im.comps.iter().enumerate() {

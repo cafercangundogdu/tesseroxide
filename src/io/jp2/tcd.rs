@@ -738,6 +738,7 @@ fn packet_lists(cp: &Cp, image: &ImageHdr, tileno: u32) -> Result<Vec<Vec<Packet
     };
 
     let mut lists = Vec::new();
+    let mut total = 0;
     for pino in 0..=tcp.numpocs {
         let (prg, resno0, compno0, resno1, compno1, layno1) = if tcp.poc {
             let pc = tcp.pocs[pino as usize];
@@ -775,7 +776,8 @@ fn packet_lists(cp: &Cp, image: &ImageHdr, tileno: u32) -> Result<Vec<Vec<Packet
             continue;
         }
         ctx.run(prg, &mut include, &mut out);
-        if out.len() >= MAX_PACKETS {
+        total += out.len();
+        if total >= MAX_PACKETS {
             return Err("too many packets".into());
         }
         lists.push(Some(out));
