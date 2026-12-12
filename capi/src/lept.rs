@@ -16,7 +16,9 @@
 //! Tesseract `TessBaseAPI::SetImage(Pix*)` conversions: color palette -> `pixRemoveColormap`
 //! (REMOVE_CMAP_BASED_ON_SRC), 2/4/16 bpp -> `pixConvertTo8`, 32 bpp + spp 4 + PNG source -> alpha
 //! blended onto white (`pixRemoveAlpha`), otherwise alpha is ignored; at 1 bpp bit 1 = black.
-use std::ffi::{c_char, c_int, c_void};
+#[cfg(unix)]
+use std::ffi::c_char;
+use std::ffi::{c_int, c_void};
 use tesseroxide::Pix as TPix;
 
 /// Leptonica `struct Pix` (opaque).
@@ -292,13 +294,12 @@ unsafe fn convert(l: &Lept, cur: *const Pix, orig: *const Pix) -> Result<(TPix, 
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
 
     /// Leptonica loaded with `RTLD_LOCAL` (as .NET or ctypes load it on Linux) is invisible to
     /// `dlsym(RTLD_DEFAULT)` but is still found. Skipped when no Leptonica shared library is installed.
-    #[cfg(unix)]
     #[test]
     fn finds_leptonica_loaded_locally() {
         unsafe extern "C" {
