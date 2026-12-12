@@ -9,6 +9,8 @@
 //! - Type-aware registration: all `*_VAR` / `*_MEMBER` parameters of Tesseract 5.5.4 (name, type, default,
 //!   description) are in `params_table.rs`; the table is generated from source with `ref/lang/gen_params.py` and its order
 //!   is the registration order of `tesseract --print-parameters`.
+//! - Every parameter is accepted, stored and listed, but not every one has an effect in tesseroxide:
+//!   [`ParamDef::support`], docs/parameters.md in the repository.
 //! - `ParamUtils::SetParam` semantics are bit-exact: a string parameter may take an empty value; integer/decimal
 //!   are parsed with the rules of `std::stringstream >>` (libc++) (an invalid value becomes 0!), a boolean value
 //!   looks only at the first character (`TtYy1` / `FfNn0`).
@@ -78,17 +80,23 @@ impl ParamDef {
     }
 }
 
-/// The parameter's status in tesseroxide.
+/// The parameter's status in tesseroxide; docs/parameters.md in the repository lists every parameter by status.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Support {
-    /// applied in tesseroxide with the same effect as Tesseract
+    /// applied by line recognition, the dictionaries and the language choice
     Supported,
-    /// the value is stored and read through [`Params`]; the named module applies its effect
-    /// ("layout" page layout/binarization, "render" output renderers, "cli" command line/input-output)
+    /// applied by the named part: "layout" (page layout, binarization, OSD), "render" (output files) or "cli"
+    /// (input pages, messages)
     Delegated(&'static str),
-    /// accepted, no effect: used only in the legacy engine (OEM 0)
+    /// accepted and stored, but not implemented in tesseroxide: changing it has no effect, although Tesseract
+    /// uses it outside the legacy engine
+    NotImplemented,
+    /// accepted and stored; the command line stops with an error when it is set (training modes, UNLV output)
+    Refused,
+    /// accepted, no effect: Tesseract uses it only in the legacy engine, for training or UNLV output, or not at
+    /// all; what its LSTM engine recognizes does not depend on it there either
     Legacy,
-    /// accepted, no effect: debugging/display
+    /// accepted, no effect: debugging aid (messages, windows, debug files)
     Debug,
 }
 
@@ -149,8 +157,11 @@ pub fn find(name: &str) -> Option<&'static ParamDef> {
 }
 
 // ---------------------------------------------------------------- support classification
-/// the ones tesseroxide implements directly (params/dict/beam/multilang; `preserve_interword_spaces` and
-/// `lstm_rating_coefficient` are fed to the output side through helper functions).
+// The lists name exactly the parameters whose value reaches the recognition, the layout or the output; the unit
+// test `applied_parameters_are_read` compares them with the places that read a parameter. What changing the
+// others does in Tesseract was measured, see docs/parameters.md.
+
+/// line recognition, dictionaries, language choice
 const SUPPORTED: &[&str] = &[
     "tessedit_char_whitelist",
     "tessedit_char_blacklist",
@@ -167,7 +178,6 @@ const SUPPORTED: &[&str] = &[
     "invert_threshold",
     "tessedit_do_invert",
     "tessedit_load_sublangs",
-    "tessedit_ocr_engine_mode",
     "classify_max_rating_ratio",
     "classify_max_certainty_margin",
     "stopper_nondict_certainty_base",
@@ -176,6 +186,7 @@ const SUPPORTED: &[&str] = &[
     "stopper_no_acceptable_choices",
     "tessedit_write_params_to_file",
 ];
+/// output files
 const RENDER: &[&str] = &[
     "tessedit_create_txt",
     "tessedit_create_hocr",
@@ -186,7 +197,6 @@ const RENDER: &[&str] = &[
     "tessedit_create_wordstrbox",
     "tessedit_create_pdf",
     "tessedit_create_boxfile",
-    "tessedit_write_unlv",
     "textonly_pdf",
     "hocr_font_info",
     "hocr_char_boxes",
@@ -194,60 +204,127 @@ const RENDER: &[&str] = &[
     "page_xml_polygon",
     "page_xml_level",
     "document_title",
-    "include_page_breaks",
     "jpg_quality",
-    "tessedit_write_block_separators",
-    "tessedit_write_rep_codes",
 ];
-const CLI: &[&str] = &[
-    "stream_filelist",
-    "curl_timeout",
-    "curl_cookiefile",
-    "tessedit_page_number",
-    "tessedit_write_images",
-    "debug_file",
-    "log_level",
-    "dotproduct",
-    "tessedit_parallelize",
-    "tessedit_init_config_only",
-];
+/// input pages, messages
+const CLI: &[&str] = &["tessedit_page_number", "debug_file"];
+/// page layout, binarization, orientation and script detection
 const LAYOUT: &[&str] = &[
     "tessedit_pageseg_mode",
     "user_defined_dpi",
     "min_characters_to_try",
     "min_orientation_margin",
-    "paragraph_text_based",
-    "tessedit_dump_pageseg_images",
-    "tessedit_image_border",
-    "min_sane_x_ht_pixels",
+    "thresholding_method",
+    "thresholding_window_size",
+    "thresholding_kfactor",
+    "thresholding_tile_size",
+    "thresholding_smooth_kernel_size",
+    "thresholding_score_fraction",
     "pageseg_devanagari_split_strategy",
     "ocr_devanagari_split_strategy",
-    "poly_allow_detailed_fx",
-    "poly_wide_objects_better",
+    "edges_max_children_per_outline",
+    "edges_max_children_layers",
+    "edges_children_count_limit",
+    "edges_use_new_outline_complexity",
+    "edges_children_fix",
+    "textord_force_make_prop_words",
+    "textord_max_noise_size",
+    "textord_no_rejects",
+    "textord_noise_normratio",
+    "textord_noise_rejwords",
+    "textord_noise_sizelimit",
+    "textord_noise_syfract",
+    "textord_single_height_mode",
+    "textord_tabfind_aligned_gap_fraction",
+    "textord_tabfind_vertical_text_ratio",
+    "textord_tabvector_vertical_box_ratio",
+    "textord_tabvector_vertical_gap_fraction",
+    "textord_use_cjk_fp_model",
+    "tosp_force_wordbreak_on_punct",
+    "tosp_old_sp_kn_th_factor",
+    "tosp_old_to_constrain_sp_kn",
+    "tosp_old_to_method",
+    "tosp_only_small_gaps_for_kern",
+    "tosp_use_pre_chopping",
+];
+/// the command line stops with an error: training modes, UNLV output
+const REFUSED: &[&str] = &[
+    "tessedit_ambigs_training",
+    "tessedit_make_boxes_from_boxes",
+    "tessedit_resegment_from_boxes",
     "tessedit_train_line_recognizer",
+    "tessedit_write_unlv",
+];
+/// debugging aids whose name says neither "debug" nor "display"
+const DEBUG: &[&str] = &[
+    "equationdetect_save_bi_image",
+    "equationdetect_save_merged_image",
+    "equationdetect_save_seed_image",
+    "equationdetect_save_spt_image",
+    "log_level",
+    "tessedit_dump_choices",
+    "tessedit_dump_pageseg_images",
+    "textord_tabfind_only_strokewidths",
+    "textord_test_landscape",
+    "textord_test_x",
+    "textord_test_y",
+    "textord_testregion_bottom",
+    "textord_testregion_left",
+    "textord_testregion_right",
+    "textord_testregion_top",
+    "wordrec_blob_pause",
+];
+/// declared in Tesseract's layout code (`textord/`), but used nowhere or only in functions that nothing calls
+const UNUSED_LAYOUT: &[&str] = &[
+    "pitsync_offset_freecut_fraction",
+    "textord_noise_rowratio",
+    "textord_words_definite_spread",
+    "textord_words_initial_lower",
+    "textord_words_initial_upper",
+    "textord_words_minlarge",
+];
+/// used by Tesseract outside `textord/` and the legacy engine, not implemented here
+const NOT_IMPLEMENTED: &[&str] = &[
+    "curl_cookiefile",
+    "curl_timeout",
+    "dotproduct",
+    "enable_noise_removal",
+    "pageseg_apply_music_mask",
+    "paragraph_text_based",
+    "stream_filelist",
+    "tessedit_init_config_only",
+    "tessedit_ocr_engine_mode",
+    "tessedit_resegment_from_line_boxes",
+    "tessedit_train_from_boxes",
+    "tessedit_write_images",
+    "textord_equation_detect",
+    "textord_tabfind_force_vertical_text",
+    "textord_tabfind_vertical_text",
 ];
 
 fn support_of(d: &ParamDef) -> Support {
     let n = d.name;
     if SUPPORTED.contains(&n) {
         Support::Supported
+    } else if RENDER.contains(&n) {
+        Support::Delegated("render")
+    } else if CLI.contains(&n) {
+        Support::Delegated("cli")
+    } else if LAYOUT.contains(&n) {
+        Support::Delegated("layout")
+    } else if REFUSED.contains(&n) {
+        Support::Refused
     } else if d.is_debug()
+        || DEBUG.contains(&n)
         || n.starts_with("editor_")
         || n.contains("_show_")
         || n.starts_with("test_pt")
     {
         Support::Debug
-    } else if RENDER.contains(&n) {
-        Support::Delegated("render")
-    } else if CLI.contains(&n) {
-        Support::Delegated("cli")
-    } else if LAYOUT.contains(&n)
-        || d.file.starts_with("textord/")
-        || n.starts_with("textord_")
-        || n.starts_with("thresholding_")
-        || n.starts_with("pageseg_")
+    } else if NOT_IMPLEMENTED.contains(&n)
+        || d.file.starts_with("textord/") && !UNUSED_LAYOUT.contains(&n)
     {
-        Support::Delegated("layout")
+        Support::NotImplemented
     } else {
         Support::Legacy
     }
@@ -805,6 +882,7 @@ pub fn line_text(preserve: bool, units: &[(u8, bool, &[Word])]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::HashSet;
 
     #[test]
     fn table_and_defaults() {
@@ -824,10 +902,6 @@ mod tests {
             Support::Supported
         );
         assert_eq!(
-            find("textord_min_linesize").unwrap().support(),
-            Support::Delegated("layout")
-        );
-        assert_eq!(
             find("classify_debug_level").unwrap().support(),
             Support::Debug
         );
@@ -835,6 +909,129 @@ mod tests {
             find("tessedit_zero_rejection").unwrap().support(),
             Support::Legacy
         );
+    }
+
+    /// The crate's source code without comments, tests, tools and white space, to look up which parameters it
+    /// reads. None if the source is not at hand (it is part of the published crate).
+    fn source_code() -> Option<String> {
+        fn add(dir: &Path, code: &mut String) -> std::io::Result<()> {
+            for e in std::fs::read_dir(dir)? {
+                let path = e?.path();
+                if path.is_dir() {
+                    if !path.ends_with("src/bin") {
+                        add(&path, code)?;
+                    }
+                    continue;
+                }
+                if path.extension() != Some("rs".as_ref()) || path.ends_with("tests.rs") {
+                    continue;
+                }
+                let text = std::fs::read_to_string(&path)?;
+                let mut lines = text.lines();
+                while let Some(l) = lines.next() {
+                    if l == "#[cfg(test)]" {
+                        // the item up to its closing brace in the first column (or its `;`)
+                        lines.find(|l| *l == "}" || l.ends_with(';') && !l.starts_with(' '));
+                        continue;
+                    }
+                    let l = l.split("//").next().unwrap_or("");
+                    code.extend(l.split_whitespace());
+                }
+            }
+            Ok(())
+        }
+        let mut code = String::new();
+        add(
+            &Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+            &mut code,
+        )
+        .ok()
+        .map(|()| code)
+    }
+
+    /// A parameter counts as applied exactly when the code reads its value: with the accessor of its type, or as
+    /// an output format. The exceptions are read for another purpose.
+    #[test]
+    fn applied_parameters_are_read() {
+        const READ_ONLY: &[&str] = &[
+            "dotproduct",               // value check and message (cli)
+            "tessedit_ocr_engine_mode", // wording of the messages for a model that cannot be used
+            "tessedit_write_unlv",      // Support::Refused
+            "load_number_dawg",         // Params::dawg_selection, offered to callers
+            "load_punc_dawg",
+            "load_system_dawg",
+        ];
+        let Some(code) = source_code() else {
+            return;
+        };
+        let reads = |accessor: &str| -> HashSet<&str> {
+            code.split(&format!(".{accessor}(\""))
+                .skip(1)
+                .filter_map(|rest| rest.split('"').next())
+                .collect()
+        };
+        let (int, bool, double, str) = (reads("int"), reads("bool"), reads("double"), reads("str"));
+        let formats = crate::compat::adapter::OutputFormat::ALL.map(|(_, name)| name);
+        let mut wrong = vec![];
+        for d in defs() {
+            let read = match d.ty {
+                ParamType::Int => &int,
+                ParamType::Bool => &bool,
+                ParamType::Double => &double,
+                ParamType::Str => &str,
+            }
+            .contains(d.name)
+                || formats.contains(&d.name);
+            let applied = matches!(d.support(), Support::Supported | Support::Delegated(_));
+            if READ_ONLY.contains(&d.name) {
+                assert!(read && !applied, "{}", d.name);
+            } else if read != applied {
+                wrong.push((d.name, read, d.support()));
+            }
+        }
+        assert!(wrong.is_empty(), "(name, read, status): {wrong:?}");
+    }
+
+    /// docs/parameters.md lists every parameter once, under the heading of its status, and has the right totals.
+    #[test]
+    fn parameter_list_is_current() {
+        let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/parameters.md");
+        let Ok(doc) = std::fs::read_to_string(file) else {
+            return; // not part of the published crate
+        };
+        // the lists are the lines that hold nothing but names: `a`, `b`,
+        let mut listed = HashMap::new();
+        let mut heading = "";
+        for line in doc.lines() {
+            heading = line.strip_prefix("## ").unwrap_or(heading);
+            let names: Option<Vec<&str>> = line
+                .trim_end_matches(',')
+                .split(", ")
+                .map(|n| n.strip_prefix('`')?.strip_suffix('`'))
+                .map(|n| n.filter(|n| !n.contains('`'))) // a code fence
+                .collect();
+            for n in names.unwrap_or_default() {
+                assert!(listed.insert(n, heading).is_none(), "{n} is listed twice");
+            }
+        }
+        let mut totals = HashMap::new();
+        for d in defs() {
+            let status = match d.support() {
+                Support::Supported | Support::Delegated(_) => "Applied",
+                Support::NotImplemented => "Not implemented",
+                Support::Refused => "Refused",
+                Support::Legacy => "Legacy engine",
+                Support::Debug => "Debugging",
+            };
+            assert_eq!(listed.remove(d.name), Some(status), "{}", d.name);
+            *totals.entry(status).or_insert(0) += 1;
+        }
+        assert!(listed.is_empty(), "not parameters: {listed:?}");
+        for (status, n) in totals {
+            let anchor = status.to_lowercase().replace(' ', "-");
+            let row = format!("| [{status}](#{anchor}) | {n} |");
+            assert!(doc.contains(&row), "missing in the table: {row}");
+        }
     }
 
     #[test]
