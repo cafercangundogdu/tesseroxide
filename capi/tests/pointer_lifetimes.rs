@@ -10,22 +10,48 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::ffi::{CStr, CString, c_char, c_int};
 use std::ptr::{null, null_mut};
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
 use tesseroxide_c::*;
 
 struct ClearFreed;
 
 #[global_allocator]
 static ALLOCATOR: ClearFreed = ClearFreed;
+/// Blocks freed with another size than they were allocated with.
+static WRONG_SIZE: AtomicUsize = AtomicUsize::new(0);
+
+/// Every block is preceded by a header that ends with its size.
+fn with_header(l: Layout) -> (usize, Option<Layout>) {
+    let head = l.align().max(16);
+    (head, Layout::from_size_align(head + l.size(), head).ok())
+}
 
 unsafe impl GlobalAlloc for ClearFreed {
     unsafe fn alloc(&self, l: Layout) -> *mut u8 {
-        unsafe { System.alloc(l) }
+        let (head, Some(full)) = with_header(l) else {
+            return null_mut();
+        };
+        unsafe {
+            let p = System.alloc(full);
+            if p.is_null() {
+                return p;
+            }
+            let p = p.add(head);
+            p.cast::<usize>().sub(1).write(l.size());
+            p
+        }
     }
     unsafe fn dealloc(&self, p: *mut u8, l: Layout) {
         unsafe {
-            p.write_bytes(0, l.size());
-            if l.size() > 256 {
-                System.dealloc(p, l);
+            let size = p.cast::<usize>().sub(1).read();
+            if size != l.size() {
+                WRONG_SIZE.fetch_add(1, SeqCst);
+            }
+            p.write_bytes(0, size);
+            if size > 256
+                && let (head, Some(full)) = with_header(l)
+            {
+                System.dealloc(p.sub(head), full);
             }
         }
     }
@@ -325,6 +351,35 @@ fn renderer_texts() {
         TessDeleteResultRenderer(r);
         assert_eq!(texts(&p), ["txt", "tsv"]);
     }
+}
+
+/// The caller owns these results and may change them before `TessDelete*` gets them back.
+#[test]
+fn changed_results_can_be_deleted() {
+    let a = Api::new(c"first");
+    a.recognize();
+    unsafe {
+        let t = TessBaseAPIGetUTF8Text(a.0);
+        assert_eq!(text(t), "LT))O\n");
+        *t.add(2) = 0;
+        assert_eq!(text(t), "LT");
+        TessDeleteText(t);
+
+        let conf = TessBaseAPIAllWordConfidences(a.0);
+        assert!(*conf >= 0 && *conf.add(1) == -1);
+        *conf = -1;
+        TessDeleteIntArray(conf);
+
+        let langs = TessBaseAPIGetLoadedLanguagesAsVector(a.0);
+        assert_eq!(text(*langs), "first");
+        **langs = 0;
+        TessDeleteTextArray(langs);
+
+        TessDeleteText(null());
+        TessDeleteTextArray(null_mut());
+        TessDeleteIntArray(null());
+    }
+    assert_eq!(WRONG_SIZE.load(SeqCst), 0);
 }
 
 /// Pages in three orientations, the script names read after the last one. Skipped without

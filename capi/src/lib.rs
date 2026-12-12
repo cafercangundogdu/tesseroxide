@@ -225,23 +225,45 @@ unsafe fn cstr<'a>(p: *const c_char) -> Option<&'a str> {
     }
 }
 
-fn to_c(s: String) -> *mut c_char {
-    match CString::new(s) {
-        Ok(c) => c.into_raw(),
-        Err(e) => {
-            // embedded NUL: truncate
-            let mut v = e.into_vec();
-            let n = v.iter().position(|&b| b == 0).unwrap_or(v.len());
-            v.truncate(n);
-            CString::new(v).map_or(std::ptr::null_mut(), |c| c.into_raw())
-        }
+/// Copies `v` to a `malloc` block for the caller. The `TessDelete*` functions get only the pointer back, and
+/// the caller may have changed the contents (cut the text short, overwritten the terminator), so the size
+/// that Rust's deallocation needs could not be found.
+fn c_alloc<T: Copy>(v: &[T]) -> *mut T {
+    unsafe extern "C" {
+        fn malloc(size: usize) -> *mut c_void;
     }
+    // SAFETY: the block has the size of `v` and is aligned for every basic C type.
+    unsafe {
+        let p = malloc(std::mem::size_of_val(v)) as *mut T;
+        if !p.is_null() {
+            std::ptr::copy_nonoverlapping(v.as_ptr(), p, v.len());
+        }
+        p
+    }
+}
+
+/// Frees a [`c_alloc`] block (NULL: nothing).
+unsafe fn c_free<T>(p: *const T) {
+    unsafe extern "C" {
+        fn free(p: *mut c_void);
+    }
+    unsafe { free(p as *mut c_void) };
+}
+
+fn to_c(s: String) -> *mut c_char {
+    let mut v = s.into_bytes();
+    // embedded NUL: truncate
+    if let Some(n) = v.iter().position(|&b| b == 0) {
+        v.truncate(n);
+    }
+    v.push(0);
+    c_alloc(&v) as *mut c_char
 }
 
 fn to_c_array(v: Vec<String>) -> *mut *mut c_char {
     let mut ptrs: Vec<*mut c_char> = v.into_iter().map(to_c).collect();
     ptrs.push(std::ptr::null_mut());
-    Box::into_raw(ptrs.into_boxed_slice()) as *mut *mut c_char
+    c_alloc(&ptrs)
 }
 
 fn c_string(s: &str) -> CString {
@@ -328,9 +350,7 @@ pub extern "C" fn TessVersion() -> *const c_char {
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn TessDeleteText(text: *const c_char) {
-    if !text.is_null() {
-        drop(unsafe { CString::from_raw(text as *mut c_char) });
-    }
+    unsafe { c_free(text) };
 }
 
 #[unsafe(no_mangle)]
@@ -339,33 +359,18 @@ pub unsafe extern "C" fn TessDeleteTextArray(arr: *mut *mut c_char) {
         return;
     }
     unsafe {
-        let mut n = 0;
-        while !(*arr.add(n)).is_null() {
-            drop(CString::from_raw(*arr.add(n)));
-            n += 1;
+        let mut p = arr;
+        while !(*p).is_null() {
+            c_free(*p);
+            p = p.add(1);
         }
-        drop(Box::from_raw(std::ptr::slice_from_raw_parts_mut(
-            arr,
-            n + 1,
-        )));
+        c_free(arr);
     }
 }
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn TessDeleteIntArray(arr: *const c_int) {
-    if arr.is_null() {
-        return;
-    }
-    unsafe {
-        let mut n = 0;
-        while *arr.add(n) != -1 {
-            n += 1;
-        }
-        drop(Box::from_raw(std::ptr::slice_from_raw_parts_mut(
-            arr as *mut c_int,
-            n + 1,
-        )));
-    }
+    unsafe { c_free(arr) };
 }
 
 // ============================================================ renderer'lar
@@ -1736,7 +1741,7 @@ pub unsafe extern "C" fn TessBaseAPIAllWordConfidences(handle: *mut TessBaseAPI)
         match a.api.all_word_confidences() {
             Ok(mut v) => {
                 v.push(-1);
-                Box::into_raw(v.into_boxed_slice()) as *mut c_int
+                c_alloc(&v)
             }
             Err(_) => std::ptr::null_mut(),
         }
