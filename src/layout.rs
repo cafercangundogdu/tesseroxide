@@ -11,6 +11,7 @@
 //! Bit-exact ports in this file: `OtsuThreshold` / `OtsuStats` / `ThresholdRectToPix` (per-channel Otsu,
 //! `hi_value` polarity; in a color image if any channel says "black" it is black) and `GetRectImage`
 //! (the box is expanded by `kImagePadding` = 4 px and clipped to the image).
+use crate::page::recog::UnitWerd;
 use crate::preprocess::Gray;
 
 /// `kImagePadding`
@@ -157,15 +158,33 @@ pub fn single_word_box_lp(
     psm: i32,
     lp: &crate::page::lparams::LayoutParams,
 ) -> Rect {
+    single_word_unit(planes, psm, lp).0
+}
+
+/// [`single_word_box_lp`] and the word itself.
+pub(crate) fn single_word_unit(
+    planes: &[&Gray],
+    psm: i32,
+    lp: &crate::page::lparams::LayoutParams,
+) -> (Rect, UnitWerd) {
     let (w, h) = planes.first().map_or((0, 0), |p| (p.w, p.h));
+    let no_word = |r: Rect| (r, UnitWerd::from_crop(r));
     if w == 0 || h == 0 {
-        return (0, 0, w, h);
+        return no_word((0, 0, w, h));
     }
     let bin = crate::page::outline::Bitmap::from_bools(&binarize(planes), w, h);
-    let wb = crate::page::textord::single_word_box_lp(&bin, psm, lp);
+    let Some(word) = crate::page::textord::single_word(&bin, psm, lp) else {
+        return no_word((0, 0, 0, 0));
+    };
+    let wb = word.line_box;
     if wb.null_box() {
-        return (0, 0, 0, 0);
+        return no_word((0, 0, 0, 0));
     }
+    let werd = UnitWerd {
+        blobs: word.blobs,
+        left: word.werd_box.l,
+        right: word.werd_box.r,
+    };
     let (wi, hi, pad) = (w as i32, h as i32, IMAGE_PADDING as i32);
     // GetRectImage: pad + intersection with the image box (TBOX &=)
     let (l, b, r, t) = (
@@ -174,7 +193,7 @@ pub fn single_word_box_lp(
         (wb.r + pad).min(wi),
         (wb.t + pad).min(hi),
     );
-    if l < r && b < t {
+    let crop = if l < r && b < t {
         (
             l as usize,
             (hi - t) as usize,
@@ -183,7 +202,8 @@ pub fn single_word_box_lp(
         )
     } else {
         (0, 0, 0, 0)
-    }
+    };
+    (crop, werd)
 }
 
 #[cfg(test)]

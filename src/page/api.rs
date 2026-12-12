@@ -11,7 +11,7 @@
 //! (single block or AutoPageSeg depending on PSM) -> `TextordPage` -> `recog_all_words` (LSTM) ->
 //! `DetectParagraphs` -> `result::Page`.
 use super::outline::Bitmap;
-use super::recog::{self, Rect, UnitRecognizer, UnitWord};
+use super::recog::{self, Rect, UnitRecognizer, UnitWerd, UnitWord};
 use super::textord::psm;
 use super::thresh::{self, ThresholdParams};
 use crate::engine::{Engine, Options, Session};
@@ -109,6 +109,7 @@ impl UnitRecognizer for SessionUnits<'_, '_> {
         img: ImageRef<'_>,
         crop: Rect,
         whole_image: bool,
+        _werd: UnitWerd,
     ) -> Result<Vec<UnitWord>> {
         let (w, h) = (img.width(), img.height());
         let crop = if whole_image { (0, 0, w, h) } else { crop };
@@ -126,7 +127,7 @@ impl UnitRecognizer for SessionUnits<'_, '_> {
     }
     fn recognize_units(
         &mut self,
-        items: &[(ImageRef<'_>, Rect, bool)],
+        items: &[(ImageRef<'_>, Rect, bool, UnitWerd)],
     ) -> Vec<Result<Vec<UnitWord>>> {
         let opt = Options {
             tight_crop: false,
@@ -134,7 +135,7 @@ impl UnitRecognizer for SessionUnits<'_, '_> {
         };
         let crops: Vec<Rect> = items
             .iter()
-            .map(|&(img, c, whole)| {
+            .map(|&(img, c, whole, _)| {
                 if whole {
                     (0, 0, img.width(), img.height())
                 } else {
@@ -145,20 +146,20 @@ impl UnitRecognizer for SessionUnits<'_, '_> {
         let owned: Vec<Option<crate::netinput::Pix>> = items
             .iter()
             .zip(&crops)
-            .map(|(&(img, _, _), &c)| {
+            .map(|(&(img, ..), &c)| {
                 (c != (0, 0, img.width(), img.height())).then(|| img.crop_pix(c.0, c.1, c.2, c.3))
             })
             .collect();
         let refs: Vec<ImageRef<'_>> = items
             .iter()
             .zip(&owned)
-            .map(|(&(img, _, _), o)| o.as_ref().map_or(img, ImageRef::from))
+            .map(|(&(img, ..), o)| o.as_ref().map_or(img, ImageRef::from))
             .collect();
         let rs = self.s.recognize_batch_raw(&refs, &opt);
         rs.into_iter()
             .zip(crops)
             .zip(items)
-            .map(|((r, c), &(img, _, _))| self.unit_words(r, c, img.height()))
+            .map(|((r, c), &(img, ..))| self.unit_words(r, c, img.height()))
             .collect()
     }
     fn max_batch(&self) -> usize {
@@ -258,19 +259,21 @@ impl UnitRecognizer for MultiUnits<'_, '_> {
         img: ImageRef<'_>,
         crop: Rect,
         _whole_image: bool,
+        werd: UnitWerd,
     ) -> Result<Vec<UnitWord>> {
-        let u = self.s.recognize_unit(img, crop)?;
+        let u = self.s.recognize_unit(img, crop, werd)?;
         Ok(self.unit_words(img, crop, u))
     }
     fn recognize_units(
         &mut self,
-        items: &[(ImageRef<'_>, Rect, bool)],
+        items: &[(ImageRef<'_>, Rect, bool, UnitWerd)],
     ) -> Vec<Result<Vec<UnitWord>>> {
-        let its: Vec<(ImageRef<'_>, Rect)> = items.iter().map(|&(i, c, _)| (i, c)).collect();
+        let its: Vec<(ImageRef<'_>, Rect, UnitWerd)> =
+            items.iter().map(|&(i, c, _, werd)| (i, c, werd)).collect();
         let rs = self.s.recognize_units(&its);
         rs.into_iter()
             .zip(items)
-            .map(|(r, &(img, crop, _))| r.map(|u| self.unit_words(img, crop, u)))
+            .map(|(r, &(img, crop, ..))| r.map(|u| self.unit_words(img, crop, u)))
             .collect()
     }
     fn independent_units(&self) -> bool {

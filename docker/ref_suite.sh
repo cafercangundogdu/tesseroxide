@@ -384,10 +384,13 @@ for step in $STEPS; do
     C=$REF/corpus
     [ -d "$C" ] || C=$REF/data/corpus
     for p in ${PAGE_PSMS:-3 4 6 11}; do
-      for L in eng tur; do
-        if [ $L = eng ]; then
-          imgs=$(ls "$LY"/img/*.png "$LY"/lf_imgs/*.png "$LY"/tf_imgs/*.png "$LY"/para_imgs/*.png "$LY"/hard/eng*.png "$C"/eng*.png 2>/dev/null)
-        else imgs=$(ls "$LY"/hard/tur*.png "$C"/tur*.png 2>/dev/null); fi
+      for L in eng tur eng+tur; do
+        case $L in
+        eng) imgs=$(ls "$LY"/img/*.png "$LY"/lf_imgs/*.png "$LY"/tf_imgs/*.png "$LY"/para_imgs/*.png "$LY"/hard/eng*.png "$C"/eng*.png 2>/dev/null) ;;
+        tur) imgs=$(ls "$LY"/hard/tur*.png "$C"/tur*.png 2>/dev/null) ;;
+        # language choice per word, also where one of the languages recognizes nothing (lf_imgs: tables, frames, photos)
+        *) imgs=$(ls "$LY"/img/*.png "$LY"/lf_imgs/*.png "$LY"/hard/*.png 2>/dev/null) ;;
+        esac
         [ -n "$imgs" ] || continue
         # shellcheck disable=SC2086
         res=$(TESS=$(command -v tesseract) PAGEDUMP=$R/examples/pagedump TD=$CTD OUT=$OUT JOBS=${JOBS:-4} \

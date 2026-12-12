@@ -995,7 +995,7 @@ impl<'e> Session<'e> {
 
 /// Crop box (x, y, w, h)
 type Rect = (usize, usize, usize, usize);
-use crate::page::recog::LineUnit;
+use crate::page::recog::{LineUnit, UnitWerd};
 
 /// The line's recognition units (PSM 7 crop or the whole image) and the input limits. Empty list:
 /// Tesseract considered the line noise and deleted it.
@@ -1024,6 +1024,7 @@ fn line_units(
             crop: (0, 0, w, h),
             blanks: 0,
             bol: true,
+            werd: UnitWerd::from_crop((0, 0, w, h)),
         }]);
     }
     if w > i16::MAX as usize || h > i16::MAX as usize {

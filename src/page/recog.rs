@@ -40,6 +40,29 @@ const IMAGE_PADDING: i32 = 4;
 /// (x, y, w, h), top-down coordinates
 pub type Rect = (usize, usize, usize, usize);
 
+/// What the layout analysis knows about the word (WERD) behind a recognition unit. It matters when a language
+/// recognizes nothing: the unit then becomes a fake word made of its blobs (`WERD_RES::SetupFake`), and that word
+/// competes with the ones the other languages recognized.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct UnitWerd {
+    /// number of blobs (`WERD::cblob_list`, without the rejected ones)
+    pub blobs: usize,
+    /// left and right edge of the box (`WERD::bounding_box`), in the coordinates of the image given for the unit
+    pub left: i32,
+    pub right: i32,
+}
+
+impl UnitWerd {
+    /// For a crop that does not come from the layout analysis: a single blob that fills it.
+    pub fn from_crop(crop: Rect) -> UnitWerd {
+        UnitWerd {
+            blobs: 1,
+            left: crop.0 as i32,
+            right: (crop.0 + crop.2) as i32,
+        }
+    }
+}
+
 /// A word produced from a recognition unit (the WERD_RES the LSTM produces in Tesseract).
 #[derive(Clone, Debug)]
 pub struct UnitWord {
@@ -63,21 +86,23 @@ pub trait UnitRecognizer {
     fn begin_page(&mut self) {}
     /// `classify_word_and_language` (pass 1). `crop`: GetRectImage box (x, y, w, h top-down);
     /// `whole_image`: the primary language's PSM is 8/13 (LSTMRecognizeWord recognizes the whole image).
+    /// `werd`: the unit's word in the layout analysis.
     fn recognize_unit(
         &mut self,
         img: ImageRef<'_>,
         crop: Rect,
         whole_image: bool,
+        werd: UnitWerd,
     ) -> Result<Vec<UnitWord>>;
     /// Recognizes several units together (each identical to `recognize_unit`; default: sequentially).
     /// Single-language recognizers implement this with a batched forward pass ([`crate::Session::recognize_batch`]).
     fn recognize_units(
         &mut self,
-        items: &[(ImageRef<'_>, Rect, bool)],
+        items: &[(ImageRef<'_>, Rect, bool, UnitWerd)],
     ) -> Vec<Result<Vec<UnitWord>>> {
         items
             .iter()
-            .map(|&(img, crop, whole)| self.recognize_unit(img, crop, whole))
+            .map(|&(img, crop, whole, werd)| self.recognize_unit(img, crop, whole, werd))
             .collect()
     }
     /// Maximum size of a `recognize_units` group ([`crate::Engine::max_batch`])
@@ -123,6 +148,23 @@ struct Unit {
     internal_box: TBox,
     /// non-text block (image/line): `SetupForRecognition` -> `SetupFake`, not recognized
     nontext: bool,
+}
+
+impl Unit {
+    /// The unit's word for the recognizer, in the coordinates of the image it is recognized from (a rotated crop has
+    /// its own).
+    fn werd(&self) -> UnitWerd {
+        let x0 = if self.rot == 0 {
+            0
+        } else {
+            self.internal_box.l
+        };
+        UnitWerd {
+            blobs: self.blobs.len(),
+            left: self.werd_box.l - x0,
+            right: self.werd_box.r - x0,
+        }
+    }
 }
 
 /// Word after ReplaceCurrentWord
@@ -556,6 +598,7 @@ pub fn recognize_blocks<R: UnitRecognizer + Send>(
                     ),
                     rot: u.rot,
                     internal: u.internal_box,
+                    werd: u.werd(),
                 })
             }
         })
@@ -593,12 +636,13 @@ pub fn recognize_blocks<R: UnitRecognizer + Send>(
     ))
 }
 
-/// Recognition unit crop: image rectangle, rotation count, inner coordinate box
+/// Recognition unit crop: image rectangle, rotation count, inner coordinate box, word
 #[derive(Clone, Copy, Debug)]
 struct Crop {
     rect: Rect,
     rot: i32,
     internal: TBox,
+    werd: UnitWerd,
 }
 
 /// `pixRotateOrth(pix, quads)`: `quads` x 90 degrees clockwise
@@ -638,11 +682,11 @@ fn recognize_crop<R: UnitRecognizer>(
     whole: bool,
 ) -> Result<Vec<UnitWord>> {
     if c.rot == 0 {
-        return r.recognize_unit(img, c.rect, whole);
+        return r.recognize_unit(img, c.rect, whole, c.werd);
     }
     let p = rotate_orth(&img.crop_pix(c.rect.0, c.rect.1, c.rect.2, c.rect.3), c.rot);
     let (pw, ph) = (p.w(), p.h());
-    let mut ws = r.recognize_unit((&p).into(), (0, 0, pw, ph), false)?;
+    let mut ws = r.recognize_unit((&p).into(), (0, 0, pw, ph), false, c.werd)?;
     for w in &mut ws {
         for b in &mut w.blobs {
             b.0 += c.internal.l;
@@ -673,8 +717,10 @@ fn recognize_group<R: UnitRecognizer>(
     let mut items = Vec::with_capacity(crops.len());
     for (c, p) in crops.iter().zip(&rotated) {
         match (c, p) {
-            (Some(_), Some(p)) => items.push((ImageRef::from(p), (0, 0, p.w(), p.h()), false)),
-            (Some(c), None) => items.push((img, c.rect, whole)),
+            (Some(c), Some(p)) => {
+                items.push((ImageRef::from(p), (0, 0, p.w(), p.h()), false, c.werd));
+            }
+            (Some(c), None) => items.push((img, c.rect, whole, c.werd)),
             (None, _) => {}
         }
     }
@@ -1253,6 +1299,8 @@ pub struct LineUnit {
     pub blanks: u8,
     /// beginning of line (`W_BOL`)
     pub bol: bool,
+    /// the unit's word in the layout analysis
+    pub werd: UnitWerd,
 }
 
 /// Recognition units of a single-line image with the Tesseract layout (`SegmentPage` + `TextordPage`, Otsu thresholding):
@@ -1289,6 +1337,7 @@ pub fn line_units(
                 ),
                 blanks: u.blanks,
                 bol: u.bol,
+                werd: u.werd(),
             }
         })
         .collect()

@@ -26,6 +26,7 @@ use crate::dict::{StopperParams, TOP_CHOICE_PERM, acceptable_result, valid_word_
 use crate::engine::{Engine, LinePart, Options, Session};
 use crate::error::{Error, Result};
 use crate::image::ImageRef;
+use crate::page::recog::{LineUnit, UnitWerd};
 use crate::params::{self, Params};
 use crate::unichar::UnicharsetExt;
 use std::path::Path;
@@ -545,17 +546,19 @@ impl<'e> MultiSession<'e> {
             // Single word (make_single_word): all blobs; only languages whose PSM is NOT 8/13 use its box.
             let planes = img.planes();
             let refs: Vec<&crate::preprocess::Gray> = planes.iter().map(|p| p.as_ref()).collect();
-            vec![crate::page::recog::LineUnit {
-                crop: crate::layout::single_word_box_lp(&refs, psm, &lp),
+            let (crop, werd) = crate::layout::single_word_unit(&refs, psm, &lp);
+            vec![LineUnit {
+                crop,
                 blanks: 0,
                 bol: true,
+                werd,
             }]
         } else {
             crate::page::recog::line_units(img, 7, &lp)
         };
         let mut out = Vec::with_capacity(units.len());
         for u in &units {
-            let mut o = self.recognize_unit(img, u.crop)?;
+            let mut o = self.recognize_unit(img, u.crop, u.werd)?;
             o.blanks = u.blanks;
             o.bol = u.bol;
             out.push(o);
@@ -566,16 +569,19 @@ impl<'e> MultiSession<'e> {
     /// Tesseract::classify_word_and_language (LSTM, pass 1): recognizes a WERD and makes the language selection. `crop`:
     /// the word's box after GetRectImage (baseline expansion + `kImagePadding`, cropped to the image;
     /// in the source image). If a language's own `tessedit_pageseg_mode` is 8 or 13, that language recognizes the whole image
-    /// (LSTMRecognizeWord). The page code passes the units to this in reading order.
+    /// (LSTMRecognizeWord). `werd`: the WERD itself, for the languages that recognize nothing in it
+    /// ([`UnitWerd::from_crop`] if only the box is known). The page code passes the units to this in reading order.
     pub fn recognize_unit(
         &mut self,
         img: ImageRef<'_>,
         crop: (usize, usize, usize, usize),
+        werd: UnitWerd,
     ) -> Result<UnitOutput> {
         let n = self.langs.len();
         let mut imgs = UnitImages {
             img,
             crop,
+            werd,
             tight: None,
         };
         let mut parts: Vec<Option<LinePart>> = vec![None; n];
@@ -619,12 +625,12 @@ impl<'e> MultiSession<'e> {
     /// they go in order because `most_recently_used_` is carried from unit to unit.
     pub fn recognize_units(
         &mut self,
-        items: &[(ImageRef<'_>, (usize, usize, usize, usize))],
+        items: &[(ImageRef<'_>, (usize, usize, usize, usize), UnitWerd)],
     ) -> Vec<Result<UnitOutput>> {
         if self.langs.len() != 1 {
             return items
                 .iter()
-                .map(|&(img, c)| self.recognize_unit(img, c))
+                .map(|&(img, c, werd)| self.recognize_unit(img, c, werd))
                 .collect();
         }
         let opt = self.lang_opt(0);
@@ -635,11 +641,11 @@ impl<'e> MultiSession<'e> {
         };
         let owned: Vec<Option<crate::netinput::Pix>> = items
             .iter()
-            .map(|&(img, c)| (!whole(&img, c)).then(|| img.crop_pix(c.0, c.1, c.2, c.3)))
+            .map(|&(img, c, _)| (!whole(&img, c)).then(|| img.crop_pix(c.0, c.1, c.2, c.3)))
             .collect();
         let mut crops = Vec::with_capacity(items.len());
         let mut refs = Vec::with_capacity(items.len());
-        for (&(img, c), o) in items.iter().zip(&owned) {
+        for (&(img, c, _), o) in items.iter().zip(&owned) {
             match o {
                 Some(p) => {
                     crops.push(c);
@@ -653,21 +659,24 @@ impl<'e> MultiSession<'e> {
         }
         let rs = self.sessions[0].recognize_batch_raw(&refs, &opt);
         let mut out = Vec::with_capacity(items.len());
-        for ((r, crop), &(_, item_crop)) in rs.into_iter().zip(crops).zip(items) {
+        for ((r, crop), &(_, item_crop, werd)) in rs.into_iter().zip(crops).zip(items) {
             let mut parts: Vec<Option<LinePart>> = vec![None; 1];
-            out.push(self.lang_words_from(0, crop, r, &mut parts).map(|nw| {
-                // single language: the selection in recognize_unit is with the main language only (mru = 0)
-                let mut best = vec![];
-                self.retry_with_language(0, nw, &mut best);
-                UnitOutput {
-                    crop: item_crop,
-                    words: best,
-                    parts,
-                    next_lang: 0,
-                    blanks: 1,
-                    bol: false,
-                }
-            }));
+            out.push(
+                self.lang_words_from(0, crop, werd, r, &mut parts)
+                    .map(|nw| {
+                        // single language: the selection in recognize_unit is with the main language only (mru = 0)
+                        let mut best = vec![];
+                        self.retry_with_language(0, nw, &mut best);
+                        UnitOutput {
+                            crop: item_crop,
+                            words: best,
+                            parts,
+                            next_lang: 0,
+                            blanks: 1,
+                            bol: false,
+                        }
+                    }),
+            );
         }
         self.most_recent = 0;
         out
@@ -710,7 +719,7 @@ impl<'e> MultiSession<'e> {
             (c, ImageRef::from(&*p))
         };
         let r = self.sessions[lang].recognize_line_raw(unit_img, &opt);
-        self.lang_words_from(lang, crop, r, parts)
+        self.lang_words_from(lang, crop, imgs.werd, r, parts)
     }
 
     /// The post-recognition part of [`Self::lang_words`]: a WERD_RES list from the line result.
@@ -718,23 +727,24 @@ impl<'e> MultiSession<'e> {
         &self,
         lang: usize,
         crop: (usize, usize, usize, usize),
+        werd: UnitWerd,
         r: Result<crate::engine::LineOutput>,
         parts: &mut [Option<LinePart>],
     ) -> Result<Vec<LangWord>> {
         let r = match r {
             Ok(r) => r,
-            Err(Error::ImageTooSmall { .. }) => return Ok(vec![fake_word(lang, crop)]),
+            Err(Error::ImageTooSmall { .. }) => return Ok(vec![fake_word(lang, werd)]),
             Err(e) => return Err(e),
         };
         let Some(mut part) = r.parts.into_iter().next() else {
-            return Ok(vec![fake_word(lang, crop)]);
+            return Ok(vec![fake_word(lang, werd)]);
         };
         part.crop = crop;
         let words = self.to_lang_words(lang, &part);
         parts[lang] = Some(part);
         if words.is_empty() {
             // ExtractBestPathAsWords produced no word: classify_word_pass1 -> SetupFake
-            return Ok(vec![fake_word(lang, crop)]);
+            return Ok(vec![fake_word(lang, werd)]);
         }
         Ok(words)
     }
@@ -804,10 +814,11 @@ impl<'e> MultiSession<'e> {
     }
 }
 
-/// The unit's images: source + word box (+ lazy cropped copy)
+/// The unit's images: source + word box (+ lazy cropped copy), and its WERD
 struct UnitImages<'a> {
     img: ImageRef<'a>,
     crop: (usize, usize, usize, usize),
+    werd: UnitWerd,
     tight: Option<crate::netinput::Pix>,
 }
 
@@ -824,9 +835,14 @@ pub fn single_word_box(img: ImageRef<'_>, psm: i32) -> (usize, usize, usize, usi
     crate::layout::single_word_box(&refs, psm)
 }
 
-/// WERD_RES::SetupFake (+ FakeClassifyWord): empty classification, tess_failed. The blob count depends on the layout
-/// analysis; here 1 blob is assumed (rating 10, certainty -1: BLOB_CHOICE defaults).
-fn fake_word(lang: usize, crop: (usize, usize, usize, usize)) -> LangWord {
+/// WERD_RES::SetupFake (+ FakeClassifyWord): empty classification, tess_failed. Every blob of the WERD counts with the
+/// rating 10 and the certainty -1 (BLOB_CHOICE defaults); without any blob the word is bad (WERD_CHOICE::make_bad).
+fn fake_word(lang: usize, werd: UnitWerd) -> LangWord {
+    let (rating, certainty) = if werd.blobs > 0 {
+        (werd.blobs as f32 * 10.0, -1.0)
+    } else {
+        (100_000.0, -100_000.0)
+    };
     let word = Word {
         text: String::new(),
         unichar_ids: vec![],
@@ -844,11 +860,11 @@ fn fake_word(lang: usize, crop: (usize, usize, usize, usize)) -> LangWord {
     LangWord {
         lang,
         word,
-        left: crop.0 as i32,
-        right: (crop.0 + crop.2) as i32,
+        left: werd.left,
+        right: werd.right,
         blobs: vec![],
-        rating: 10.0,
-        certainty: -1.0,
+        rating,
+        certainty,
         accepted: false,
         failed: true,
     }
@@ -945,7 +961,7 @@ mod tests {
     use super::*;
 
     fn lw(left: i32, right: i32, rating: f32, cert: f32, perm: u8) -> LangWord {
-        let mut w = fake_word(0, (0, 0, 0, 0));
+        let mut w = fake_word(0, UnitWerd::from_crop((0, 0, 0, 0)));
         w.word.permuter = perm;
         LangWord {
             left,
@@ -1040,5 +1056,33 @@ mod tests {
         let mut best = vec![lw(0, 10, 1.0, -1.0, 2), lw(10, 20, 1.0, -1.0, 2)];
         let r = select_best_words(1.5, 5.5, vec![lw(0, 20, 1.5, -0.5, 2)], &mut best);
         assert_eq!((r, best.len()), (1, 1));
+    }
+
+    /// SetupFake: a language that recognizes nothing competes with the rating 10 per blob.
+    #[test]
+    fn fake_word_counts_blobs() {
+        let fake = |blobs| {
+            let werd = UnitWerd {
+                blobs,
+                left: 0,
+                right: 70,
+            };
+            vec![fake_word(1, werd)]
+        };
+        let word = || vec![lw(4, 66, 13.6, -24.8, 8)];
+        // one blob: the rating (10) and the certainty (-1) are better
+        let mut best = word();
+        assert_eq!(select_best_words(1.5, 5.5, fake(1), &mut best), 1);
+        assert!(best[0].failed);
+        // two blobs: the rating (20) is worse, the recognized word stays
+        let mut best = word();
+        assert_eq!(select_best_words(1.5, 5.5, fake(2), &mut best), -1);
+        assert_eq!((best.len(), best[0].rating), (1, 13.6));
+        // no blob (WERD_CHOICE::make_bad): never better, always replaced
+        let mut best = word();
+        assert_eq!(select_best_words(1.5, 5.5, fake(0), &mut best), -1);
+        let mut best = fake(0);
+        assert_eq!(select_best_words(1.5, 5.5, word(), &mut best), 1);
+        assert!(!best[0].failed);
     }
 }

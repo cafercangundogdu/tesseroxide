@@ -7,6 +7,7 @@ use std::path::Path;
 use std::process::ExitCode;
 use tesseroxide::Pix;
 use tesseroxide::multilang::MultiEngine;
+use tesseroxide::page::recog::UnitWerd;
 
 fn main() -> ExitCode {
     let a: Vec<String> = std::env::args().collect();
@@ -83,7 +84,7 @@ fn main() -> ExitCode {
                 s.reset_page();
                 let mut units = vec![];
                 for &b in bx {
-                    units.push(s.recognize_unit((&g).into(), b)?);
+                    units.push(s.recognize_unit((&g).into(), b, UnitWerd::from_crop(b))?);
                 }
                 Ok(tesseroxide::multilang::MultiLineOutput::from_units(units))
             }

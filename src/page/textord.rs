@@ -139,6 +139,25 @@ pub fn single_word_box_lp(
     pageseg_mode: i32,
     lp: &super::lparams::LayoutParams,
 ) -> super::geom::TBox {
+    single_word(bin, pageseg_mode, lp).map_or(super::geom::TBox::NULL, |w| w.line_box)
+}
+
+/// The single word of PSM 8 / 13: see [`single_word`].
+pub(crate) struct SingleWord {
+    /// `LSTMRecognizeWord` box: `werd_box` with the baseline extension
+    pub line_box: super::geom::TBox,
+    /// `WERD::bounding_box`
+    pub werd_box: super::geom::TBox,
+    /// number of blobs (`WERD::cblob_list`)
+    pub blobs: usize,
+}
+
+/// The word behind [`single_word_box_lp`]; `None` if the image has none.
+pub(crate) fn single_word(
+    bin: &Bitmap,
+    pageseg_mode: i32,
+    lp: &super::lparams::LayoutParams,
+) -> Option<SingleWord> {
     let (h, blocks) = super::api::segment_page(
         bin,
         super::colfind::K_MIN_CREDIBLE_RESOLUTION,
@@ -146,19 +165,19 @@ pub fn single_word_box_lp(
         false,
         lp,
     );
-    let Some(&block) = blocks.first() else {
-        return super::geom::TBox::NULL;
-    };
+    let block = *blocks.first()?;
     let rl = h.ocr.blocks[block as usize].rows;
     let row = h.ocr.rowl.first(rl);
     if row == super::elist::NIL {
-        return super::geom::TBox::NULL;
+        return None;
     }
     let word = h.ocr.werdl.first(h.ocr.rows[row as usize].words);
     if word == super::elist::NIL {
-        return super::geom::TBox::NULL;
+        return None;
     }
-    let mut wb = h.werd_box(word);
+    let werd_box = h.werd_box(word);
+    let blobs = h.cbl.ids(h.ocr.werds[word as usize].cblobs).len();
+    let mut wb = werd_box;
     let r = &h.ocr.rows[row as usize];
     let baseline = r.base_line(((wb.l + wb.r) / 2) as f32);
     if baseline + r.descdrop < wb.b as f32 {
@@ -167,7 +186,11 @@ pub fn single_word_box_lp(
     if baseline + r.xheight + r.ascrise > wb.t as f32 {
         wb.set_top((baseline + r.xheight + r.ascrise) as i32);
     }
-    wb
+    Some(SingleWord {
+        line_box: wb,
+        werd_box,
+        blobs,
+    })
 }
 
 /// The line and baseline part of `TextordPage` (TO_BLOCKs ready).

@@ -124,6 +124,8 @@ TESSEROXIDE_IO_REF=$PWD/../ref/io cargo test --release --lib io::   # image read
 - `tests/fixtures.rs` — `tests/data/` (22 PNG, ~290 KB) + `expected.tsv` (Tesseract 5.5.3 PSM 13 text, unchanged in 5.5.4);
   only the system tessdata (`TESSDATA_PREFIX`, Homebrew, `/usr/share/tesseract-ocr/5/tessdata`) is required,
   otherwise it is skipped. It is text-level (certainty bits are platform-dependent, see FMA below)
+- `tests/multilang.rs` — `-l eng+tur` on words that one of the languages cannot read (Tesseract 5.5.4 text);
+  needs the eng and tur models of the system tessdata, otherwise it is skipped
 - `tests/reference.rs` — with `TESSEROXIDE_REF`: forward (fast bit-exact, best `TESSEROXIDE_FLOAT_TOL`=1e-4),
   preprocessing, beam, end to end, PSM 13 corpus. `--release` is recommended for speed
 - the tesseroxide API is used only in `tests/common/mod.rs`; if the API changes, only that file is adapted.
