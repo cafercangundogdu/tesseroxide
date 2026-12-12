@@ -374,6 +374,11 @@ impl TessApi {
             self.set_page_image(p.image, p.file)
                 .inspect(|()| crate::memprof::mark("to_pix"))
                 .and_then(|()| self.recognize().map(|_| ()))
+        } else if let Some(m) = super::osd::too_large(p.image.w, p.image.h) {
+            // FindLines fails
+            self.threshold_warning();
+            self.log(&m);
+            return false;
         } else {
             self.set_decoded_image(p.image, p.file)
         };

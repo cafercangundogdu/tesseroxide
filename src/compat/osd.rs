@@ -16,8 +16,10 @@
 //! - `-l eng+osd --psm 0`: since the main language is LSTM the classifier stays empty; if there are enough blobs Tesseract
 //!   throws `std::out_of_range` (CLI "exception: vector"); tesseroxide returns `Error::Panic("vector")`.
 use super::TessApi;
+use crate::Pix;
 use crate::error::{Error, Result};
 use crate::osd::{OsdCtx, OsdModel, OsdParams, OsdResult};
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -84,6 +86,11 @@ pub fn load_osd_model(datapath: &str) -> std::result::Result<Arc<OsdModel>, Vec<
         g.get_or_insert_with(HashMap::new).insert(path, m.clone());
     }
     Ok(m)
+}
+
+/// `ImageThresholder::ThresholdToPix`: the message for an image over 32767 pixels per side, which fails there.
+pub(super) fn too_large(w: usize, h: usize) -> Option<String> {
+    (w.max(h) > i16::MAX as usize).then(|| format!("Image too large: ({w}, {h})"))
 }
 
 impl TessApi {
@@ -186,12 +193,7 @@ impl TessApi {
         let Some(img) = self.image.as_ref() else {
             return;
         };
-        let img = match self.rect {
-            Some((l, t, w, h)) if (l, t, w, h) != (0, 0, img.w(), img.h()) => {
-                super::crop_pix(img, l, t, w, h)
-            }
-            _ => img.clone(),
-        };
+        let img = self.osd_region(img);
         // SegmentPage reads a UNLV zone file in PSM 0 too (whatever the OSD model); with zones it runs
         // PSM_SINGLE_BLOCK (no OSD pass)
         if let Some((msg, zones)) = crate::page::uzn::segment_page_zones(
@@ -232,8 +234,18 @@ impl TessApi {
         }
     }
 
+    /// The part of the image OSD works on: the rectangle, if one is set.
+    fn osd_region<'a>(&self, img: &'a Pix) -> Cow<'a, Pix> {
+        match self.rect {
+            Some((l, t, w, h)) if (l, t, w, h) != (0, 0, img.w(), img.h()) => {
+                Cow::Owned(super::crop_pix(img, l, t, w, h))
+            }
+            _ => Cow::Borrowed(img),
+        }
+    }
+
     /// `TessBaseAPI::Threshold` warning (if the source resolution is implausible, except 0).
-    fn threshold_warning(&self) {
+    pub(super) fn threshold_warning(&self) {
         let dpi = self.dpi();
         if self.params().int("user_defined_dpi") == 0 && dpi != 0 && !(70..=2400).contains(&dpi) {
             self.log(&format!(
@@ -256,12 +268,11 @@ impl TessApi {
             ));
         }
         self.threshold_warning();
-        let img = match self.rect {
-            Some((l, t, w, h)) if (l, t, w, h) != (0, 0, img.w(), img.h()) => {
-                super::crop_pix(img, l, t, w, h)
-            }
-            _ => img.clone(),
-        };
+        let img = self.osd_region(img);
+        if let Some(m) = too_large(img.w(), img.h()) {
+            self.log(&m);
+            return Ok(None);
+        }
         let dpi = self.dpi();
         let mut opt = crate::page::api::PageOptions::from_params(self.params(), dpi);
         opt.threshold.binary_input = self.binary;
