@@ -12,7 +12,9 @@ The crate, the C library and the Python wheel share one version number.
 First public release, planned as 0.1.0. Compatibility target: Tesseract 5.5.4 with Leptonica 1.87
 (LSTM engine). "Identical" below means compared byte by byte (outputs) or bit by bit (pixels, network values)
 against those libraries on the reference sets recorded in `roadmap.md` (most of them recorded against
-Tesseract 5.5.3; the 5.5.4 changes are listed under "Changed" and in `docs/upstream-5.5.4.md`).
+Tesseract 5.5.3; the 5.5.4 changes are listed under "Changed" and in `docs/upstream-5.5.4.md`). The comparisons
+were made on macOS arm64, Linux arm64 and Linux x86-64, not every one on all three; parity with a Windows build
+of Tesseract has not been established.
 
 ### Added
 
@@ -20,9 +22,9 @@ Tesseract 5.5.3; the 5.5.4 changes are listed under "Changed" and in `docs/upstr
 - Reads Tesseract `.traineddata` files directly: network, unicharset (also embedded), recoder, dawgs and the
   model's config; all 321 models of tessdata_fast and tessdata_best load.
 - Full LSTM network forward pass (convolve, fully connected, maxpool, LSTM incl. 2D/softmax/encoded variants,
-  reversed, parallel, reconfig), bit-exact with Tesseract for int8 (fast) models; for float (best) models
-  bit-exact on arm64 and, against GCC builds, on x86-64 (x86-64 builds on the AVX2 and AVX-512 paths;
-  x86-64-v3 builds on the AVX2 path with `TESSEROXIDE_X86_MARCH=x86-64-v3`).
+  reversed, parallel, reconfig). Int8 (fast) models are bit-exact with Tesseract on macOS arm64, Linux arm64 and
+  Linux x86-64; float (best) models on arm64 and, against GCC builds, on Linux x86-64 (x86-64 builds on the AVX2
+  and AVX-512 paths; x86-64-v3 builds on the AVX2 path with `TESSEROXIDE_X86_MARCH=x86-64-v3`).
 - Beam search with dictionaries (`RecodeBeamSearch`, user words and patterns), `lstm_choice_mode`, word
   confidences, inverted-line retry, multilingual recognition (`-l eng+tur`) with Tesseract's per-word language
   choice, embedded sub-languages, RTL/bidirectional text order.
@@ -52,7 +54,10 @@ Tesseract 5.5.3; the 5.5.4 changes are listed under "Changed" and in `docs/upstr
 - Renderers identical to Tesseract: txt, TSV, hOCR, ALTO, PAGE XML, box, lstmbox, wordstrbox and searchable
   PDF (with ports of zlib deflate, the libjpeg-turbo encoder and a G4 encoder for identical PDF streams; PDF
   with the exception under "Known limitations").
-- 633 Tesseract parameters (`-c name=value`, config files, `--print-parameters`).
+- All 633 Tesseract parameters are accepted (`-c name=value`, config files) and listed by `--print-parameters`;
+  77 of them are applied, training modes and UNLV output (5) end in an error, the others have no effect. The
+  command line warns when a parameter is changed that Tesseract uses outside the legacy engine and tesseroxide
+  does not implement. `docs/parameters.md` lists all of them by status.
 
 #### Interfaces
 - `tesseroxide` command line, also installed as `tox`: Tesseract-compatible arguments, output files, messages
@@ -95,8 +100,8 @@ Tesseract 5.5.3; the 5.5.4 changes are listed under "Changed" and in `docs/upstr
 - Paragraph bounding boxes (TSV level 3, hOCR `ocr_par`, ALTO `TextBlock`) are the union of the paragraph's
   full row boxes, as in 5.5.4.
 - ALTO `<fileName>` and PAGE XML `imageFilename` / `externalRef` escape the input name (`&`, `<`, `>`, quotes).
-- Two parameters added by 5.5.4: `chop_max_seam_evals`, `chop_max_seam_evals_pass` (`--print-parameters`
-  identical, 633 parameters).
+- Two parameters added by 5.5.4: `chop_max_seam_evals`, `chop_max_seam_evals_pass` (accepted and listed;
+  Tesseract uses them in the legacy engine only).
 - Malformed models are rejected with Tesseract 5.5.4's messages (`Error: Failed to load the LSTM model from
   <path>`, `Failed loading language '<lang>'` and the specific unicharset/recoder/network checks, invalid
   inttemp counts in `osd.traineddata`) instead of tesseroxide's own error lines.
@@ -107,8 +112,14 @@ Tesseract 5.5.3; the 5.5.4 changes are listed under "Changed" and in `docs/upstr
   Tesseract cache key, and a reference run uploads `env.txt` (compiler and its default `-march`, CPU, the SIMD
   paths both engines chose), `forward_matrix.tsv` and unified diffs of the first differing pages. The MinGW
   reference job copies the WIN32 `libtesseract55.a` to the name the harness links and adds `-lws2_32`.
+- CI also tests the bindings on Linux x86-64 (GCC 13): the Rust tests of the C library and the Python module,
+  the C examples linked against libtesseract and `libtesseroxide_c` (`capi/examples/compare.sh`, which now
+  exits with 1 on any difference), and `python/tests` with the built wheel next to Tesseract 5.5.4.
 
 ### Fixed
+- Several languages (`-l eng+tur`): a language that recognizes nothing in a word is rated by the number of blobs in
+  the word, as in Tesseract, and no longer replaces what the other language read there (50 of 4,720 runs with
+  eng+tur and tur+eng differed from Tesseract 5.5.4, now none).
 - Searchable PDF: 1 bpp pages whose CCITT G4 data has an odd length now include the alignment byte libtiff
   adds, so the PDF is byte-identical to Tesseract's (76/76 over the 38 Tesseract test images x PSM 3/6; was
   42/76).
@@ -126,7 +137,13 @@ Tesseract 5.5.3; the 5.5.4 changes are listed under "Changed" and in `docs/upstr
   redirect or buffer that stream receive them (gosseract's `Init` error test passed only with Tesseract).
 - C ABI: `TessBaseAPISetImage2` finds Leptonica also when it was loaded with `RTLD_LOCAL` (.NET, Python
   `ctypes` on Linux), where the `Pix*` bridge failed before.
-
+- C ABI: `const char*` results stay valid for as long as libtesseract's. `TessBaseAPIGetUnichar`,
+  `GetStringVariable`, `GetDatapath`, `GetInputName`, `GetInitLanguagesAsString` and the script name of
+  `DetectOrientationScript` freed the previous result when called again; the language name of a word, choice
+  texts and `TessResultRendererExtention` were freed with their iterator or renderer. The `TessDelete*`
+  functions no longer depend on the contents of the text or array, which the caller may have changed.
+- `capi.h` no longer declares `fputs` and `dlsym`: a C++ program that included it before `<dlfcn.h>` did not
+  compile with glibc.
 - x86-64: a Tesseract compiled for x86-64-v3 (GCC's default `-ffp-contract=fast` with FMA available) can now
   be matched: `TESSEROXIDE_X86_MARCH=x86-64-v3` switches the FMA contraction table (activation interpolation,
   LSTM cell update, word/choice confidences, layout multiply-adds, `LLSQ`) and the DotProductAVX/SSE/Generic
@@ -157,6 +174,8 @@ Tesseract 5.5.3; the 5.5.4 changes are listed under "Changed" and in `docs/upstr
   written to stderr (seen on 1 of 72 images).
 - 16 bpp images are thresholded from the high byte only (Tesseract uses two 8-bit channels); ordinary 16-bit
   scans give identical results, a file whose high bytes are all zero does not.
-- `tessedit_write_images` is not implemented.
+- 178 parameters that Tesseract uses outside the legacy engine, mostly in the page layout, have no effect, for
+  example `textord_tabfind_find_tables`, `paragraph_text_based` and `tessedit_write_images`. For a few applied
+  ones some values give a different result (`docs/parameters.md`).
 
 [Unreleased]: https://github.com/cafercangundogdu/tesseroxide/commits/main
