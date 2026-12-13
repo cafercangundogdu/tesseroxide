@@ -97,7 +97,22 @@ cargo install tesseroxide                   # installs the commands `tesseroxide
 cargo add tesseroxide                       # or: use it as a library
 ```
 
-The C library and the Python package are built from source:
+Compiled archives with the commands and the C library are attached to the
+[GitHub releases](https://github.com/cafercangundogdu/tesseroxide/releases):
+
+| system | archive |
+|---|---|
+| Linux x86-64, glibc 2.35 or newer | `…-x86_64-unknown-linux-gnu.tar.gz` |
+| Linux x86-64, any distribution (static; C library as `.a` only) | `…-x86_64-unknown-linux-musl.tar.gz` |
+| Linux arm64, glibc 2.35 or newer | `…-aarch64-unknown-linux-gnu-pgo.tar.gz` |
+| macOS, Apple silicon | `…-aarch64-apple-darwin-pgo.tar.gz` |
+| macOS, Intel | `…-x86_64-apple-darwin.tar.gz` |
+| Windows x86-64 | `…-x86_64-pc-windows-msvc.zip` |
+
+The macOS files are not notarized: after a download with a browser, run
+`xattr -dr com.apple.quarantine <unpacked directory>` once.
+
+The C library and the Python package can also be built from source:
 
 ```sh
 git clone https://github.com/cafercangundogdu/tesseroxide && cd tesseroxide
@@ -484,8 +499,8 @@ OSD, eng+tur, `--jobs`), `llvm-profdata merge` (`rustup component add llvm-tools
 `-Cprofile-use` build into `target/<triple>/release/`. `--verify` checks that the PGO binary and the plain
 release binary produce byte-identical output on the whole training set (`scripts/pgo_verify.sh`, 77 cases).
 `scripts/pgo_bench.sh A B lines.lst pages.lst` compares speed (single thread, interleaved runs).
-CI: `.github/workflows/pgo.yml` (manual or `v*` tags) produces PGO archives for linux x86_64/aarch64 and
-macOS arm64.
+CI: `.github/workflows/release.yml` (manual or `v*` tags) builds the release archives; those for Linux aarch64 and
+macOS arm64 are PGO builds, the others plain release builds.
 
 | platform | lines (PSM 7, fast eng, 180 lines) | pages (PSM 3, 8 pages) |
 |---|---|---|

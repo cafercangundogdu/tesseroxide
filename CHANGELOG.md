@@ -9,6 +9,10 @@ The crate, the C library and the Python wheel share one version number.
 
 ## [Unreleased]
 
+### Added
+- Compiled archives for Linux x86-64 (glibc and static musl), Intel macOS and Windows x86-64, besides Linux arm64 and
+  Apple silicon; every archive is tested on its own operating system before it is attached to the release.
+
 ## [0.1.0] - 2026-12-12
 
 First public release. Compatibility target: Tesseract 5.5.4 with Leptonica 1.87

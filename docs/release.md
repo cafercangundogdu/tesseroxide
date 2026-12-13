@@ -101,7 +101,7 @@ Run from the repository root. `ref/` is the local, uncommitted reference tree (s
      `licenses/README.ijg` (required by IJG license condition 1); the binary packages (wheel, release
      archives, deb/rpm) also `THIRD-PARTY-LICENSES` and the notices of the Rust standard library, which is linked into
      them: `$(rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html` of the toolchain that built them.
-     `pgo.yml` adds the file to its archives; the wheel does not have it yet (copy it to `python/licenses/` and list
+     `release.yml` adds the file to its archives; the wheel does not have it yet (copy it to `python/licenses/` and list
      it in `license-files` before publishing wheels).
 9. **Crate package** — `cargo package --list -p tesseroxide`: only `Cargo.toml`, `Cargo.lock`, `README.md`,
    `LICENSE`, `NOTICE`, `licenses/README.ijg`, `docs/cxxsort-libstdcxx.md`, `src/**` (with `src/render/pdf.ttf` and the two unit-test JPEGs in `src/io/testdata`,
@@ -147,7 +147,7 @@ git tag -a v<version> -m "tesseroxide <version>" && git push origin v<version>
 - Order: CI green on the release commit, the repository public (the README on crates.io links to it), publish, then
   tag. A published version cannot be replaced, only yanked; `cargo publish` needs a crates.io account with a verified
   e-mail address and `cargo login`.
-- The tag starts `pgo.yml`, which attaches its archives to a **draft** GitHub release; delete or publish it by hand.
+- The tag starts `release.yml`, which attaches its archives to a **draft** GitHub release; delete or publish it by hand.
 - `Cargo.toml`: `description`, `license = "Apache-2.0"`, `repository`, `homepage`, `readme`, `keywords`,
   `categories`, `rust-version`, `include`. No extra docs.rs configuration is needed (no build script, no
   native dependencies).
@@ -158,6 +158,14 @@ git tag -a v<version> -m "tesseroxide <version>" && git push origin v<version>
 
 Targets: `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`, `x86_64-unknown-linux-musl`,
 `aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-pc-windows-msvc`.
+`.github/workflows/release.yml` builds them on `v*` tags and on manual dispatch (`tag=v<version>` rebuilds the
+archives of an existing tag) and attaches them to the release once all builds have passed. The aarch64 archives are
+PGO builds (`-pgo` in the name), the others plain. Every build runs the unit tests and recognizes Tesseract's
+`phototest.tif` with the packed files on its own operating system; the text must be identical everywhere. The glibc
+archives are built on Ubuntu 22.04 and need glibc 2.35. The musl build was compared with the glibc build on the 77
+cases of `scripts/pgo_verify.sh`: identical except for the region group `id` in PAGE XML, a string hash for which
+musl builds use the libc++ function.
+
 Archive contents: `bin/tesseroxide`, `bin/tox`, `lib/libtesseroxide_c.{so,dylib,dll,a}`,
 `include/tesseract/capi.h`, `LICENSE`, `NOTICE`, `THIRD-PARTY-LICENSES`, `licenses/README.ijg` (step 8), `README.md`;
 `lib/pkgconfig/tesseroxide.pc` and the compat layout come from `scripts/install_capi.sh --prefix <staging> --compat`
@@ -170,8 +178,7 @@ Archive contents: `bin/tesseroxide`, `bin/tox`, `lib/libtesseroxide_c.{so,dylib,
   no measurable gain (line p50/throughput ±1%, M2 Pro) — the hot kernels (sdot/i8mm GEMM, tanh/
   logistic, IDCT/DWT) are already compiled with `target_feature`, the rest vectorizes with the NEON
   baseline set. That is why it was not added to `.cargo/config.toml`.
-- **PGO release binaries** (`.github/workflows/pgo.yml`, on `v*` tags and manual dispatch; needs working
-  GitHub Actions, see step 4): per target (x86_64-unknown-linux-gnu, aarch64-unknown-linux-gnu,
+- **PGO release binaries** (the `pgo-*` builds of `release.yml`): per target (x86_64-unknown-linux-gnu, aarch64-unknown-linux-gnu,
   aarch64-apple-darwin) `scripts/pgo.sh --target <t> --verify`:
   1. `scripts/pgo_data.sh`: training data, downloaded (cached in CI): tessdata_fast/best eng+tur, fast osd,
      Tesseract's `phototest`/`eurotext` test pages (tesseract-ocr/test, pinned commit) converted with Pillow to
@@ -190,7 +197,7 @@ Archive contents: `bin/tesseroxide`, `bin/tox`, `lib/libtesseroxide_c.{so,dylib,
   Gains: README "PGO builds" (M2 Pro: lines +3%, pages +2%; i9-14900K E-cores Linux: −2..3% / −1.5% — PGO
   is not a win on x86_64 there: publish x86_64 PGO archives only if the workflow's `bench=1` shows a gain). PGO changes
   only inlining/layout decisions; the kernels and their arithmetic are the same code, so results do not change
-  (and the verification step proves it per build). Windows/macOS x86_64 are not covered (plain builds).
+  (and the verification step proves it per build). Windows and macOS x86_64 are plain builds.
 - `cargo-c` (`cargo cinstall`) could be considered for the C library: `.pc` file, soname
   (`libtesseroxide_c.so.0`), macOS `install_name` (`@rpath/libtesseroxide_c.dylib`) automatic.
 

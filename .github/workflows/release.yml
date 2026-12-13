@@ -1,0 +1,338 @@
+# Release archives: the tesseroxide/tox CLI and libtesseroxide_c for six targets.
+#
+# Runs on version tags (v*) and on manual trigger; NOT on push/PR (ci.yml covers correctness):
+#   gh workflow run release.yml                                  # what a tag builds, artifacts only
+#   gh workflow run release.yml -f tag=v0.1.0                    # rebuild the archives of an existing tag
+#   gh workflow run release.yml -f platforms="pgo-linux-x86_64" -f bench=1
+#
+# plain-*: the normal release build, tested on its own operating system before it is packed.
+# pgo-*:   profile-guided build, only where it was measured to help: scripts/pgo.sh (training data ->
+#   instrumented build -> scripts/pgo_train.sh -> llvm-profdata merge -> -Cprofile-use build) with --verify:
+#   the PGO binary and the plain release binary must produce byte-identical outputs on the whole training set
+#   (scripts/pgo_verify.sh; lines fast/best, PSM 3/6/11 pages in every format and renderer, OSD, eng+tur,
+#   batch). `bench=1` adds an A/B speed comparison (scripts/pgo_bench.sh) to the job summary.
+# On a tag, all archives are attached to the GitHub release (created as a draft) once every build has passed.
+#
+# The glibc targets are built on Ubuntu 22.04, so that they run with glibc 2.35 and newer; the musl target is
+# static and runs on any x86-64 Linux.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      platforms:
+        description: "Space-separated, or `default` (what a tag builds): plain-linux-x86_64 plain-linux-x86_64-musl plain-macos-x86_64 plain-windows-x86_64 pgo-linux-aarch64 pgo-macos-arm64 pgo-linux-x86_64"
+        default: "default"
+        required: true
+      tag:
+        description: "Build this existing tag and attach the archives to its release (empty: artifacts only)"
+        default: ""
+      bench:
+        description: "Also measure PGO vs plain release speed (1/0)"
+        default: "0"
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_VERSION: "1.94.0"
+  REL_TAG: ${{ inputs.tag || (github.ref_type == 'tag' && github.ref_name) || '' }}
+
+jobs:
+  plan:
+    name: plan
+    runs-on: ubuntu-24.04
+    outputs:
+      pgo: ${{ steps.p.outputs.pgo }}
+      plain: ${{ steps.p.outputs.plain }}
+      tag: ${{ steps.p.outputs.tag }}
+    steps:
+      - id: p
+        env:
+          SEL: ${{ github.event_name == 'workflow_dispatch' && inputs.platforms || 'default' }}
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os, re, sys
+          # PGO: aarch64 +3.2% lines / +2.3% pages on M2; on x86_64 it measured 1.5-3% SLOWER (hand-written SIMD
+          # kernels dominate), so that one is built on request only, to re-measure (bench=1).
+          builds = {
+              "plain-linux-x86_64": ("ubuntu-22.04", "x86_64-unknown-linux-gnu", ""),
+              "plain-linux-x86_64-musl": ("ubuntu-24.04", "x86_64-unknown-linux-musl", ""),
+              "plain-macos-x86_64": ("macos-15-intel", "x86_64-apple-darwin", ""),
+              # no Visual C++ runtime needed on the user's machine
+              "plain-windows-x86_64": ("windows-2025", "x86_64-pc-windows-msvc", "-Ctarget-feature=+crt-static"),
+              "pgo-linux-aarch64": ("ubuntu-22.04-arm", "aarch64-unknown-linux-gnu", ""),
+              "pgo-macos-arm64": ("macos-15", "aarch64-apple-darwin", ""),
+              "pgo-linux-x86_64": ("ubuntu-22.04", "x86_64-unknown-linux-gnu", ""),
+          }
+          sel = os.environ["SEL"].replace(",", " ").split() or ["default"]
+          if "default" in sel:
+              sel = [b for b in builds if b != "pgo-linux-x86_64"]
+          unknown = [b for b in sel if b not in builds]
+          if unknown:
+              sys.exit(f"unknown platforms: {unknown}")
+          tag = os.environ["REL_TAG"]
+          if tag and not re.fullmatch(r"v[0-9A-Za-z.+-]+", tag):
+              sys.exit("not a version tag")
+          for kind in ("pgo", "plain"):
+              include = [dict(zip(("plat", "os", "target", "rustflags"), (b[len(kind) + 1:], *builds[b])))
+                         for b in sel if b.startswith(kind + "-")]
+              print(f"{kind}=" + (json.dumps({"include": include}) if include else ""))
+          print("tag=" + tag)
+          PY
+
+  plain:
+    name: plain (${{ matrix.plat }})
+    needs: plan
+    if: needs.plan.outputs.plain != ''
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.plain) }}
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      TARGET: ${{ matrix.target }}
+      RUSTFLAGS: ${{ matrix.rustflags }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.REL_TAG || github.ref }}
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: plain-${{ matrix.target }}
+      - name: Unit tests
+        run: cargo test --release --locked --lib --target "$TARGET"
+      - name: Build
+        run: |
+          cargo build --release --locked --target "$TARGET" -p tesseroxide --bins
+          cargo build --release --locked --target "$TARGET" -p tesseroxide-capi --lib
+      - name: Package
+        id: pkg
+        shell: bash
+        run: |
+          V=${REL_TAG#v}
+          [ -n "$V" ] || V=$(git rev-parse --short HEAD)
+          D=tesseroxide-$V-$TARGET
+          R=target/$TARGET/release
+          mkdir -p "$D/bin" "$D/lib" "$D/include/tesseract" "$D/licenses"
+          case $TARGET in
+          *windows*)
+            cp "$R/tesseroxide.exe" "$R/tox.exe" "$D/bin/"
+            cp "$R/tesseroxide_c.dll" "$R/tesseroxide_c.dll.lib" "$D/lib/" ;;
+          *)
+            cp "$R/tesseroxide" "$R/tox" "$D/bin/"
+            cp "$R/libtesseroxide_c.a" "$D/lib/" ;;
+          esac
+          case $TARGET in
+          *linux-gnu) cp "$R/libtesseroxide_c.so" "$D/lib/" ;;
+          *darwin)
+            cp "$R/libtesseroxide_c.dylib" "$D/lib/"
+            # rustc records the build directory as the library's install name
+            install_name_tool -id @rpath/libtesseroxide_c.dylib "$D/lib/libtesseroxide_c.dylib"
+            codesign --force --sign - "$D/lib/libtesseroxide_c.dylib" ;;
+          esac
+          cp capi/include/tesseract/capi.h "$D/include/tesseract/"
+          cp LICENSE NOTICE THIRD-PARTY-LICENSES README.md "$D/"
+          cp licenses/README.ijg "$D/licenses/"
+          # notices of the Rust standard library, which is linked into the binaries
+          cp "$(rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html" "$D/licenses/"
+          case $TARGET in
+          *windows*) A=$D.zip && 7z a -bso0 "$A" "$D" ;;
+          *) A=$D.tar.gz && tar -czf "$A" "$D" ;;
+          esac
+          echo "dir=$D" >> "$GITHUB_OUTPUT"
+          echo "archive=$A" >> "$GITHUB_OUTPUT"
+      - name: Smoke test of the packed files
+        shell: bash
+        env:
+          DIR: ${{ steps.pkg.outputs.dir }}
+        run: |
+          mkdir smoke
+          curl -fsSL --retry 3 -o smoke/eng.traineddata \
+            https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/eng.traineddata
+          curl -fsSL --retry 3 -o smoke/phototest.tif \
+            https://raw.githubusercontent.com/tesseract-ocr/test/232ff181c66516116ec0e84c4963f70de15050fd/testing/phototest.tif
+          "$DIR/bin/tesseroxide" --version
+          "$DIR/bin/tox" smoke/phototest.tif smoke/out --tessdata-dir smoke -l eng txt tsv pdf
+          cat smoke/out.txt
+          test -s smoke/out.tsv
+          test -s smoke/out.pdf
+          # Tesseract's text for its own test page, the same on every platform
+          PY=python3
+          [ "$RUNNER_OS" != Windows ] || PY=python
+          "$PY" - <<'PY'
+          import ctypes, glob, hashlib, os, sys
+          got = hashlib.sha256(open("smoke/out.txt", "rb").read()).hexdigest()
+          if got != "76ef157baeb6ab275b7d90f310477a8060d5822aea2b2e05d480f459b016a6ed":
+              sys.exit(f"unexpected text: {got}")
+          lib = [f for e in ("so", "dylib", "dll") for f in glob.glob(os.environ["DIR"] + "/lib/*." + e)]
+          if lib:
+              c = ctypes.CDLL(os.path.abspath(lib[0]))
+              c.TessVersion.restype = ctypes.c_char_p
+              print(lib[0], c.TessVersion().decode())
+          PY
+          case $TARGET in *linux-gnu)
+            G=$(objdump -T "$DIR/bin/tox" "$DIR/lib/libtesseroxide_c.so" | grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -1)
+            echo "newest glibc symbol: $G"
+            [ "$(printf '%s\n' "$G" GLIBC_2.35 | sort -V | tail -1)" = GLIBC_2.35 ] ;;
+          esac
+      - uses: actions/upload-artifact@v6
+        with:
+          name: tesseroxide-plain-${{ matrix.plat }}
+          path: ${{ steps.pkg.outputs.archive }}
+
+  pgo:
+    name: pgo (${{ matrix.plat }})
+    needs: plan
+    if: needs.plan.outputs.pgo != ''
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.pgo) }}
+    runs-on: ${{ matrix.os }}
+    env:
+      TARGET: ${{ matrix.target }}
+      PGO_DATA: ${{ github.workspace }}/target/pgo-data
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.REL_TAG || github.ref }}
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+          # llvm-profdata of the same LLVM as rustc
+          components: llvm-tools
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: pgo-${{ matrix.target }}
+      - name: Pillow (training image formats, incl. JPEG 2000)
+        shell: bash
+        run: python3 -m pip install --user --break-system-packages pillow || python3 -m pip install --user pillow
+      - name: Training data cache
+        uses: actions/cache@v5
+        with:
+          path: ${{ env.PGO_DATA }}
+          key: pgo-data-v1-${{ hashFiles('scripts/pgo_data.sh', 'tests/data/*.png') }}
+      - name: Unit tests
+        run: cargo test --release --lib
+      - name: PGO build + verification (PGO == plain release, byte for byte)
+        run: bash scripts/pgo.sh --data "$PGO_DATA" --target ${{ matrix.target }} --verify
+      - name: Speed (PGO vs plain)
+        if: github.event_name == 'workflow_dispatch' && inputs.bench == '1'
+        shell: bash
+        run: |
+          P=$PGO_DATA/pages
+          ls "$PGO_DATA"/lines/*.png "$PGO_DATA"/lines/*.png "$PGO_DATA"/lines/*.png > lines.lst
+          ls "$P"/*_300dpi.png "$P"/eurotext_gray.png "$P"/phototest.png > pages.lst
+          {
+            echo "### PGO speed (${{ matrix.plat }}): A = plain release, B = PGO"
+            echo '```'
+            TD=$PGO_DATA/tessdata/fast bash scripts/pgo_bench.sh target/release/tox \
+              target/${{ matrix.target }}/release/tox lines.lst pages.lst 9
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Package
+        id: pkg
+        shell: bash
+        run: |
+          V=${REL_TAG#v}
+          [ -n "$V" ] || V=$(git rev-parse --short HEAD)
+          D=tesseroxide-$V-$TARGET-pgo
+          R=target/$TARGET/release
+          mkdir -p "$D/bin" "$D/lib" "$D/include/tesseract" "$D/licenses"
+          case $TARGET in
+          *windows*)
+            cp "$R/tesseroxide.exe" "$R/tox.exe" "$D/bin/"
+            cp "$R/tesseroxide_c.dll" "$R/tesseroxide_c.dll.lib" "$D/lib/" ;;
+          *)
+            cp "$R/tesseroxide" "$R/tox" "$D/bin/"
+            cp "$R/libtesseroxide_c.a" "$D/lib/" ;;
+          esac
+          case $TARGET in
+          *linux-gnu) cp "$R/libtesseroxide_c.so" "$D/lib/" ;;
+          *darwin)
+            cp "$R/libtesseroxide_c.dylib" "$D/lib/"
+            # rustc records the build directory as the library's install name
+            install_name_tool -id @rpath/libtesseroxide_c.dylib "$D/lib/libtesseroxide_c.dylib"
+            codesign --force --sign - "$D/lib/libtesseroxide_c.dylib" ;;
+          esac
+          cp capi/include/tesseract/capi.h "$D/include/tesseract/"
+          cp LICENSE NOTICE THIRD-PARTY-LICENSES README.md "$D/"
+          cp licenses/README.ijg "$D/licenses/"
+          # notices of the Rust standard library, which is linked into the binaries
+          cp "$(rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html" "$D/licenses/"
+          case $TARGET in
+          *windows*) A=$D.zip && 7z a -bso0 "$A" "$D" ;;
+          *) A=$D.tar.gz && tar -czf "$A" "$D" ;;
+          esac
+          echo "dir=$D" >> "$GITHUB_OUTPUT"
+          echo "archive=$A" >> "$GITHUB_OUTPUT"
+      - name: Smoke test of the packed files
+        shell: bash
+        env:
+          DIR: ${{ steps.pkg.outputs.dir }}
+        run: |
+          mkdir smoke
+          curl -fsSL --retry 3 -o smoke/eng.traineddata \
+            https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/eng.traineddata
+          curl -fsSL --retry 3 -o smoke/phototest.tif \
+            https://raw.githubusercontent.com/tesseract-ocr/test/232ff181c66516116ec0e84c4963f70de15050fd/testing/phototest.tif
+          "$DIR/bin/tesseroxide" --version
+          "$DIR/bin/tox" smoke/phototest.tif smoke/out --tessdata-dir smoke -l eng txt tsv pdf
+          cat smoke/out.txt
+          test -s smoke/out.tsv
+          test -s smoke/out.pdf
+          # Tesseract's text for its own test page, the same on every platform
+          PY=python3
+          [ "$RUNNER_OS" != Windows ] || PY=python
+          "$PY" - <<'PY'
+          import ctypes, glob, hashlib, os, sys
+          got = hashlib.sha256(open("smoke/out.txt", "rb").read()).hexdigest()
+          if got != "76ef157baeb6ab275b7d90f310477a8060d5822aea2b2e05d480f459b016a6ed":
+              sys.exit(f"unexpected text: {got}")
+          lib = [f for e in ("so", "dylib", "dll") for f in glob.glob(os.environ["DIR"] + "/lib/*." + e)]
+          if lib:
+              c = ctypes.CDLL(os.path.abspath(lib[0]))
+              c.TessVersion.restype = ctypes.c_char_p
+              print(lib[0], c.TessVersion().decode())
+          PY
+          case $TARGET in *linux-gnu)
+            G=$(objdump -T "$DIR/bin/tox" "$DIR/lib/libtesseroxide_c.so" | grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -1)
+            echo "newest glibc symbol: $G"
+            [ "$(printf '%s\n' "$G" GLIBC_2.35 | sort -V | tail -1)" = GLIBC_2.35 ] ;;
+          esac
+      - uses: actions/upload-artifact@v6
+        with:
+          name: tesseroxide-pgo-${{ matrix.plat }}
+          path: ${{ steps.pkg.outputs.archive }}
+
+  attach:
+    name: attach to the GitHub release
+    needs: [plan, plain, pgo]
+    # a manual run may select only plain-* or only pgo-* builds, which skips the other job
+    if: >-
+      !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.tag != ''
+      && needs.plain.result != 'failure' && needs.pgo.result != 'failure'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          path: archives
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release view "$REL_TAG" > /dev/null 2>&1 ||
+            gh release create "$REL_TAG" --draft --verify-tag --title "$REL_TAG" --notes ""
+          gh release upload "$REL_TAG" archives/* --clobber
